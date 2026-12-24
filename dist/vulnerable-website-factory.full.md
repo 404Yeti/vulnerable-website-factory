@@ -2955,12 +2955,14 @@ repeats this hunt without trusting the builder's list.
 |---|---|---|
 | Laptop, one person | `local_isolated` | Bind `127.0.0.1:PORT`; no public ingress |
 | Laptop, classroom LAN | `local_isolated` (private network) | Bind the LAN interface only on a trusted network; restart between groups |
-| Cloud VM for a meetup/class | `internet_lab` with `ip_allowlist` | Owner authorization, security group limited to attendee/venue egress IPs (never `0.0.0.0/0`), TTL, deployment record, teardown verified |
+| Cloud VM for a meetup/class | `internet_lab` with `ip_allowlist` | Owner authorization, a public HTTPS endpoint (TLS proxy/tunnel), security group limited to attendee/venue egress IPs (never `0.0.0.0/0`), TTL, deployment record, teardown verified |
 
 The cloud VM case is an `internet_lab` deployment: write `artifacts/deployment-record.json`
-with `access_gate.type: ip_allowlist`, a TTL and owner, prove reachability from an allowed IP
-and refusal from a non-allowed one, and terminate the instance (not just the container) at the
-end. Only low-blast-radius classes may be exposed this way (`11-deployment.md` §1).
+with `access_gate.type: ip_allowlist` and `provider: platform_https`, a TTL and owner, prove
+reachability from an allowed IP and refusal from a non-allowed one, and terminate the instance
+(not just the container) at the end. An IP allowlist does not replace HTTPS: terminate TLS
+before the container, bind the app to loopback behind the proxy, and set the session cookie's
+`Secure` flag. Only low-blast-radius classes may be exposed this way (`11-deployment.md` §1).
 
 ## 10. Definition of done, mapped to the skill's gates
 
@@ -4049,17 +4051,22 @@ docker run --rm --name <LAB_NAME> -p 127.0.0.1:<APP_PORT>:<APP_PORT> -e LAB_FLAG
 
 Open http://localhost:<APP_PORT>, create an account, and start exploring.
 
-**On a cloud VM for a group (internet lab):**
+**On a cloud VM for a group (internet lab, HTTPS only):**
 
 1. Get the owner's approval and decide the session end time.
-2. In the VM's security group / firewall, allow inbound TCP <APP_PORT> **only** from the
-   attendees' or venue's egress IPs. Never `0.0.0.0/0`: the app is deliberately vulnerable.
-3. Run `docker run -d --rm --name <LAB_NAME> -p <APP_PORT>:<APP_PORT> -e LAB_FLAG="$LAB_FLAG" <LAB_NAME>`.
-4. Check from an allowed IP that `http://<VM_PUBLIC_IP>:<APP_PORT>/healthz` returns `ok`, and
-   from a non-allowed IP that it does not connect.
-5. Share `http://<VM_PUBLIC_IP>:<APP_PORT>` with the group only. Everyone self-registers on
-   the same shared instance.
-6. Record the deployment (`references/11-deployment.md`, gate `ip_allowlist`).
+2. Use a dedicated hostname and terminate TLS in a reverse proxy or tunnel on the VM (for
+   example Caddy), forwarding to `127.0.0.1:<APP_PORT>`. Do not serve the lab over plain HTTP
+   on a public IP: `references/11-deployment.md` requires a public HTTPS proof.
+3. In the VM's security group / firewall, allow inbound TCP 443 **only** from the attendees'
+   or venue's egress IPs. Never `0.0.0.0/0`; do not publish `<APP_PORT>` publicly.
+4. Run `docker run -d --rm --name <LAB_NAME> -p 127.0.0.1:<APP_PORT>:<APP_PORT> -e COOKIE_SECURE=1 -e TRUST_PROXY=1 -e LAB_FLAG="$LAB_FLAG" <LAB_NAME>`
+   (or the app's equivalents for Secure session cookies behind a trusted TLS proxy).
+5. Check from an allowed IP that `https://<LAB_HOST>/healthz` returns `ok` and that a
+   non-allowed IP cannot connect. Confirm the session cookie has the `Secure` attribute.
+6. Share `https://<LAB_HOST>` with the group only. Everyone self-registers on the same shared
+   instance.
+7. Record the deployment (`references/11-deployment.md`): mode `internet_lab`, gate
+   `ip_allowlist`, provider `platform_https`, TTL, owner, and public-HTTPS proof.
 
 ## 5. Stop and reset
 

@@ -25,7 +25,7 @@
   with Node 20, Express, EJS, vendored HTMX and better-sqlite3, styled with the design kit's
   finance theme. It has one declared IDOR slot (`invoice.read_by_id`) with secure and
   vulnerable variants, and each image keeps only its own variant under a neutral name. It
-  includes an org-scoped decoy, bounded sessions and rate limits, a stdlib dual oracle with 23
+  includes an org-scoped decoy, bounded sessions and rate limits, a stdlib dual oracle with 25
   checks (exploit or block, 15 unintended-path probes, decoy, shared-instance safety), a
   ground-truth manifest with the real image digests, and redacted evidence: oracle output, a
   leak scan of the image layers and logs, and a presentation check.
@@ -37,6 +37,9 @@
   whose class can read files or run code.
 - Removing a file in a later Dockerfile layer leaves it in an earlier one. The example selects
   the slot variant in the build stage so the other variant never reaches an image layer.
+- Review follow-up: redact flag-shaped titles from presentation evidence JSON, require HTTPS
+  for cloud-VM internet labs (with Secure session cookies), neutralize shipped package
+  metadata/comments, and add package-metadata checks to `check_lab.py`.
 
 ## 1.2.0 — 2026-12-24
 

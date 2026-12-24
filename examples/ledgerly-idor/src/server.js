@@ -10,6 +10,8 @@ const authRoutes = require('./routes/auth');
 const invoiceRoutes = require('./routes/invoices');
 
 const PORT = Number(process.env.APP_PORT || 3000);
+const COOKIE_SECURE = process.env.COOKIE_SECURE === '1';
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 
 const FLAG_SHAPE = /^FLAG\{[A-Za-z0-9_-]{24,}\}$/;
 
@@ -30,6 +32,7 @@ delete process.env.LAB_FLAG;
 
 const app = express();
 app.disable('x-powered-by');
+if (TRUST_PROXY) app.set('trust proxy', 1);
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
@@ -51,7 +54,7 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   store: new BoundedStore(),
-  cookie: { httpOnly: true, sameSite: 'lax', maxAge: 8 * 60 * 60 * 1000 },
+  cookie: { httpOnly: true, sameSite: 'lax', secure: COOKIE_SECURE, maxAge: 8 * 60 * 60 * 1000 },
 }));
 
 app.use((req, res, next) => {

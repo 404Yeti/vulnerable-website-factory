@@ -3,9 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 
-// Slot `invoice.read_by_id`: (db, invoiceId, orgId) -> invoice row or undefined.
-// Images contain only the variant chosen at build time, copied to invoice-read.js.
-// A source checkout holds every variant and picks one with LAB_VARIANT.
+// Resolve the invoice read module for this runtime.
 function loadInvoiceRead() {
   const built = path.join(__dirname, 'invoice-read.js');
   if (fs.existsSync(built)) return require(built);

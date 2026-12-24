@@ -1,0 +1,39 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Ledgerly — invoicing and billing for growing teams.">
+  <meta name="htmx-config" content="{&quot;includeIndicatorStyles&quot;:false,&quot;allowEval&quot;:false}">
+  <title>Sign in · Ledgerly</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/vendor/htmx.min.js" defer=""></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand__mark" aria-hidden="true">L</span>Ledgerly</a>
+    <nav class="topbar__nav" aria-label="Primary">
+      
+        <a href="/login">Sign in</a>
+        <a class="btn btn--primary" href="/register">Start free</a>
+      
+    </nav>
+  </header>
+  <main class="page" id="main">
+
+<section class="auth-card card">
+  <h1>Sign in</h1>
+  <p class="text-muted">Welcome back. Use your work email to continue.</p>
+  
+  <form class="stack" action="/login" method="post">
+    <div class="field"><label for="email">Work email</label><input class="input" id="email" name="email" type="email" autocomplete="username" required=""></div>
+    <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" autocomplete="current-password" required=""></div>
+    <button class="btn btn--primary" type="submit">Sign in</button>
+  </form>
+  <p class="text-muted">New to Ledgerly? <a href="/register">Create a workspace</a></p>
+</section>
+  </main>
+  <footer class="site-footer">© 2026 Ledgerly, Inc. · Invoicing and billing for growing teams</footer>
+
+
+
+</body></html>

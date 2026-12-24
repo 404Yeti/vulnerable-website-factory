@@ -109,6 +109,14 @@ class CheckLabTests(unittest.TestCase):
         self.edit("src/views/invoice-panel.ejs", "<article", "<%# victim memo renders here %>\n<article")
         self.assertFlags("tell-tale comment")
 
+    def test_package_metadata_leak(self) -> None:
+        self.edit(
+            "package.json",
+            "Ledgerly — invoicing and billing for growing teams.",
+            "Single-container vulnerable lab (IDOR/BOLA)",
+        )
+        self.assertFlags("package metadata")
+
     def test_runbook_placeholder(self) -> None:
         self.edit("docs/RUNBOOK.md", "http://localhost:3000", "http://localhost:<APP_PORT>")
         self.assertFlags("unfilled placeholders")
