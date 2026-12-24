@@ -1,0 +1,7 @@
+<%- include('partials/head', { title: 'Invoice #' + invoice.id }) %>
+<p><a href="/dashboard">← Back to invoices</a></p>
+<section class="card invoice-page">
+  <h1>Invoice #<%= invoice.id %></h1>
+  <%- include('invoice-panel', { fullPage: true }) %>
+</section>
+<%- include('partials/foot') %>

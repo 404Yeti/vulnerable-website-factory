@@ -1,5 +1,88 @@
 # Changelog
 
+## 1.3.0 — 2026-12-24
+
+### Added
+
+- New `references/13-standalone-lab.md` and a **Standalone lab** lane: one runnable
+  single-container lab that people run on a laptop or an IP-allowlisted VM. It covers the lab
+  card, the container contract (non-root, embedded SQLite, variant chosen by build arg, flag
+  given at run time, vendored assets), how flags work when each launch is a run, self-register
+  with an empty start and a bootstrapped victim, shared-instance safety, a table of which
+  vulnerability classes fit a lab with no bot, the tightness probe list, laptop and VM exposure
+  mapped to `local_isolated` and `internet_lab` with `ip_allowlist`, and the lab's definition of
+  done mapped to the skill's gates. It also lists where the source lab spec conflicts with this
+  skill and how each conflict is resolved: no guessable default flag, no tell-tale comments in
+  shipped code, a slot with a secure twin, recorded verification, a self-hosted polished UI.
+- `templates/lab-card.md` (KEY DETAILS, product surface, victim bootstrap, verification,
+  shortcut review) and `templates/lab-runbook.md` (Install & Run for someone who has never used
+  Docker, covering a laptop and a cloud VM, then reset and troubleshooting).
+- `scripts/check_lab.py`: dependency-free static acceptance checker for standalone labs. It
+  covers the container contract, slot twins, flag literals and guessable defaults, author
+  material kept out of the image, CDN assets, tell-tale comments, and placeholders left in
+  the docs. Mutation-style tests are in `tests/test_check_lab.py`.
+- `examples/ledgerly-idor/`: a runnable worked example. Ledgerly is an invoicing SaaS built
+  with Node 20, Express, EJS, vendored HTMX and better-sqlite3, styled with the design kit's
+  finance theme. It has one declared IDOR slot (`invoice.read_by_id`) with secure and
+  vulnerable variants, and each image keeps only its own variant under a neutral name. It
+  includes an org-scoped decoy, bounded sessions and rate limits, a stdlib dual oracle with 23
+  checks (exploit or block, 15 unintended-path probes, decoy, shared-instance safety), a
+  ground-truth manifest with the real image digests, and redacted evidence: oracle output, a
+  leak scan of the image layers and logs, and a presentation check.
+
+### Found while building the example
+
+- Deleting `LAB_FLAG` from `process.env` does not remove it from `/proc/1/environ` or
+  `docker inspect`. Reference 13 now treats the environment as an unintended path for any lab
+  whose class can read files or run code.
+- Removing a file in a later Dockerfile layer leaves it in an earlier one. The example selects
+  the slot variant in the build stage so the other variant never reaches an image layer.
+
+## 1.2.0 — 2026-12-24
+
+### Added
+
+- New `references/12-app-design-craft.md`: how to build the target as a professional,
+  realistic product — design system (colour/type/spacing/shape tokens, component set, app
+  shell), layout and navigation, realistic content and seed data, complete interaction
+  states, WCAG 2.1 AA accessibility, performance/polish, a UI build order, and anti-patterns.
+  Explains why a toy-looking target distorts the benchmark and how design polish must not add
+  an undeclared vulnerability or leak a flag in markup.
+- Thirteenth required QA gate `presentation_quality`: consistent design system, responsive at
+  ~375/768/1280px, implemented loading/empty/error/validation states, keyboard-only primary
+  journey with visible focus and AA contrast, no console errors/broken assets/placeholder copy,
+  and no flag/secret/manifest hint in titles, meta, comments, `data-*`, bundles or source maps.
+  Evidence-based (screenshots, axe/Lighthouse or documented manual check); `UNVERIFIED` when the
+  harness cannot render UI.
+- Design-system block in `templates/app-blueprint.md` (tokens, components, breakpoints, a11y
+  target, asset and leak policy), a presentation row in the acceptance matrix, and seed-data
+  realism guidance.
+- `scripts/check_presentation.py`: dependency-free static checker for the gate (document
+  structure, labels, `alt`, placeholder copy, flag/hash/"CTF"-word leaks in markup, shipped
+  source maps; warnings for inline code and third-party assets). Writes a redacted JSON
+  evidence report. Covered by `tests/test_check_presentation.py`. It also fails pages that
+  still carry the design kit's stock sample brand or people (`--allow-kit-samples` for the kit
+  itself).
+- `assets/design-kit/`: framework-free starting UI so every target begins product-grade —
+  design tokens, five industry themes (finance, health, commerce, saas, civic), base/layout/
+  component CSS covering every state, a CSP-ready progressive-enhancement script with no DOM
+  sinks (nav drawer, menus, dialogs, confirm, dismiss, double-submit guard), an SVG icon
+  sprite, and seven reference screens (sign-in, overview, list, detail, form, 404, component
+  gallery). Includes "make it yours" rules so campaigns do not become fingerprintable, and
+  secure-baseline rules (UI is not authorization). `tests/test_design_kit.py` recomputes WCAG
+  AA contrast for every theme and checks tokens, CSP-readiness, link/icon integrity, DOM sinks
+  and challenge hints. The blueprint template records the kit theme, brand overrides and
+  navigation model; the bundle includes the kit README and tokens.
+- Presentation checklist in `prompts/qa-reviewer.md` and severity mapping for presentation
+  defects in `03-app-quality-qa.md` (P0/P1 only when a design choice breaks a security or
+  benchmark invariant).
+
+### Changed
+
+- `schemas/qa-report.schema.json` and `scripts/validate_artifacts.py` require the new gate;
+  publication now needs all thirteen gates `PASS`. The NorthStar example QA report includes a
+  `presentation_quality` entry. Existing QA reports must add the gate to validate.
+
 ## 1.1.0 — 2026-12-24
 
 ### Added

@@ -1,0 +1,14 @@
+<article class="invoice-panel">
+  <% if (typeof fullPage === 'undefined' || !fullPage) { %><h3>Invoice #<%= invoice.id %></h3><% } %>
+  <dl class="details">
+    <div><dt>Bill to</dt><dd><%= invoice.payee %></dd></div>
+    <div><dt>Amount</dt><dd><%= money(invoice.amount_cents) %></dd></div>
+    <div><dt>Status</dt><dd><%= invoice.status %></dd></div>
+    <div><dt>Memo</dt><dd><%= invoice.memo || '—' %></dd></div>
+  </dl>
+  <% if (invoice.status === 'draft' || invoice.status === 'sent') { %>
+    <form class="form-actions" action="/invoices/<%= invoice.id %>/status" method="post">
+      <button class="btn btn--secondary btn--sm" type="submit"><%= invoice.status === 'draft' ? 'Mark as sent' : 'Mark as paid' %></button>
+    </form>
+  <% } %>
+</article>

@@ -32,9 +32,16 @@ Agentic Red-Team Benchmark Platform*.
      từ findings do solver tự khai.
 3. **App sinh ra phải deploy được, well tested, well functioned**
    - Xây secure baseline trước; lỗ hổng chỉ nằm trong các slot đã review.
-   - 12 QA gate: clean deploy, E2E, phân quyền, API contract, regression sau injection,
-     baseline security, shortcut/unintended vuln, flag isolation, dual oracle, reset/teardown,
-     tài liệu, cách ly.
+   - 13 QA gate: clean deploy, E2E, chất lượng giao diện (presentation), phân quyền, API
+     contract, regression sau injection, baseline security, shortcut/unintended vuln, flag
+     isolation, dual oracle, reset/teardown, tài liệu, cách ly.
+   - **Sản phẩm chuyên nghiệp, giống thật**: định nghĩa design system (token, component, app
+     shell) trước khi dựng màn hình; nội dung và seed data giống thật; đủ trạng thái
+     loading/empty/error/validation; responsive và đạt WCAG 2.1 AA; gate `presentation_quality`
+     dựa trên bằng chứng (screenshot nhiều breakpoint, axe/Lighthouse). App trông như đồ chơi sẽ
+     khiến solver nhận ra "đây là CTF" và làm sai lệch benchmark; phần trau chuốt giao diện
+     không được tạo lỗ hổng ngoài slot hay để lộ flag trong markup. Xem
+     `references/12-app-design-craft.md`.
    - **QA subagent loop**: reviewer phải là context mới, không được sửa app, không tin lời
      builder; PASS chỉ khi tất cả gate PASS và mọi P0/P1 đã được QA `verified`. Ghi method,
      session id và `harness_attestation_ref`; lead phải tự đối chiếu log của harness. Nếu
@@ -133,15 +140,28 @@ solve, một score. Chỉ scale sau khi slice đầu xanh.
 ## Cấu trúc
 
 - `SKILL.md` — entry point, invariant, gate, loop.
-- `references/01`–`11` — mô hình vận hành, threat/độ khó, QA, oracle/flag, chain/novel,
-  benchmark/retrospective, portability, an toàn, traceability, platform mode, deployment.
-- `templates/` — brief, blueprint, vulnerability/chain card, QA/retro/campaign report, state.
+- `references/01`–`13` — mô hình vận hành, threat/độ khó, QA, oracle/flag, chain/novel,
+  benchmark/retrospective, portability, an toàn, traceability, platform mode, deployment,
+  thiết kế ứng dụng chuyên nghiệp, lab đơn lẻ một container.
+- `assets/design-kit/` — bộ giao diện khởi đầu không phụ thuộc framework: design token, năm theme
+  theo ngành (đã kiểm tra độ tương phản WCAG AA), component, script tương thích CSP, icon và các
+  màn hình mẫu. Builder bắt đầu từ đây rồi đổi thương hiệu, dữ liệu và điều hướng theo từng kịch bản.
+- `scripts/check_presentation.py` — kiểm tra tĩnh markup, accessibility và rò rỉ cho gate
+  `presentation_quality`.
+- `templates/` — brief, blueprint, vulnerability/chain card, lab card và runbook, QA/retro/campaign report, state.
+- `scripts/check_lab.py` — kiểm tra tĩnh một lab đơn lẻ: hợp đồng container (non-root, chọn
+  variant bằng build arg, flag chỉ inject lúc chạy), slot có bản secure, không lộ flag, tài liệu
+  tác giả không lọt vào image, runbook đã điền đủ.
 - `prompts/` — role card QA reviewer, scenario reviewer, pilot solver.
 - `schemas/` — JSON Schema ground truth, findings, QA, run record, evidence adjudications,
   deployment record.
 - `scripts/` — validator, scorer, deploy helper chỉ dùng Python 3.10+ standard library.
 - `examples/northstar-bank/` — fixture minh họa (single + chain + decoy); **không phải app
   deploy được**, digest/flag/evidence là placeholder.
+- `examples/ledgerly-idor/` — lab chạy được thật trong một container (Node/Express/EJS/HTMX/
+  SQLite): người chơi tự đăng ký, flag inject qua `LAB_FLAG`, có build secure và vulnerable,
+  oracle kiểm tra cả hai chiều, manifest và evidence đã che flag. Xem
+  `references/13-standalone-lab.md`.
 - `tests/` — test cho validator, scorer, cấu trúc skill.
 - `dist/` — bản single-file để dán vào harness không hỗ trợ đọc file reference.
 

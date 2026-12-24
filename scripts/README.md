@@ -23,7 +23,7 @@ python3 scripts/validate_artifacts.py \
   node and edge is essential, no plaintext flag values in the manifest, no overlapping
   structural fingerprints under the same template-aware relation used by scoring, design-review
   gates for chains/novel classes, matching run/challenge ids,
-  independent QA PASS bound to version/build/definition digest, all 12 QA gates, and every
+  independent QA PASS bound to version/build/definition digest, all 13 QA gates, and every
   P0/P1 issue `verified`;
 - evidence shape, the manifest's `evaluation.max_findings` submission budget, per-challenge
   flag isolation declaration for multi-challenge manifests, and a trusted run record that
@@ -134,6 +134,54 @@ Use `--mode local_isolated` to make a local-only record (no tunnel) with the sam
 teardown contract. Run it in the background for a live deployment. It never stores raw
 credentials/flags in the record; put only non-secret references in the evidence. `cloudflared`
 is needed only for `internet_lab` with `cloudflared_quick_tunnel` (the default provider).
+
+## `check_presentation.py`
+
+Static evidence for the `presentation_quality` gate. Point it at a running lab target or a
+directory of saved/rendered HTML:
+
+```bash
+python3 scripts/check_presentation.py --url http://127.0.0.1:8080 \
+  --path / --path /login --path /dashboard --cookie "session=<test-account>" \
+  --truth artifacts/ground-truth.json --out evidence/qa/presentation-check.json
+
+python3 scripts/check_presentation.py --html-dir evidence/qa/rendered/ --out report.json
+```
+
+Errors (exit `1`): missing `<html lang>`, `<title>` or viewport meta; not exactly one `<h1>`;
+unlabelled form controls; images without `alt`; placeholder copy (lorem ipsum, "It works!",
+test123, TODO/FIXME); leftover design-kit sample content (the "Meridian" brand and its sample
+people/companies — `--allow-kit-samples` skips this when checking `assets/design-kit` itself);
+a flag-shaped value or a value matching a manifest `flag_sha256` in the
+title, meta, comments, `data-*` attributes, scripts or visible text; challenge-revealing words
+(flag, vuln, ctf, exploit, oracle, manifest, ground truth) in title, meta, comments or
+`data-*`; a shipped `sourceMappingURL`. Warnings: inline event handlers, inline scripts and
+third-party assets. Flag values are never printed. Exit `2` means the pages could not be read.
+
+It covers only mechanical checks. Responsive screenshots, interaction states, the
+keyboard-only journey and contrast still need browser evidence (`12-app-design-craft.md` §8).
+
+## `check_lab.py`
+
+Static acceptance checks for a standalone single-container lab (`references/13-standalone-lab.md`):
+
+```bash
+python3 scripts/check_lab.py examples/ledgerly-idor --out evidence/qa/lab-check.json
+python3 scripts/check_lab.py path/to/lab --slots-dir app/slots
+```
+
+Errors (exit `1`): missing Dockerfile, .dockerignore, author README, `docs/lab-card.md`,
+`docs/RUNBOOK.md` or `oracle/`; a compose file; a final image stage without a non-root `USER`,
+without `EXPOSE` or `ARG LAB_VARIANT`, or with `LAB_FLAG` in `ENV`/`ARG`; a .dockerignore that
+lets README, docs, oracle, artifacts or `.env` into the image; a slot variant without a
+`<slot>.secure.<ext>` twin; a real-looking `FLAG{…}` literal anywhere; a guessable default such
+as `flag{REPLACE_ME}`, a third-party `<script>`/`<link>`, or a tell-tale comment ("vulnerable",
+"exploit", "victim", "IDOR", "intended solution") in a shipped file; incomplete lab-card KEY
+DETAILS; `<placeholder>` text left in the lab card, runbook or README; a runbook that repeats
+INTENDED_SOLUTION. Warnings: no `HEALTHCHECK`, a declared `VOLUME`. Exit `2` is a usage error.
+
+It covers only the static half. Run the lab's oracle against the vulnerable and the secure
+image for the dynamic half.
 
 ## `build_bundle.py`
 

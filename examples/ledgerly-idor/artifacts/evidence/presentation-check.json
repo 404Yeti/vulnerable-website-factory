@@ -1,0 +1,33 @@
+{
+  "gate": "presentation_quality",
+  "scope": "static markup checks only; screenshots, states, keyboard and contrast need browser evidence",
+  "pages_checked": 4,
+  "errors": 0,
+  "warnings": 0,
+  "results": [
+    {
+      "page": "/",
+      "title": "Invoicing for growing teams \u00b7 Ledgerly",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "page": "/login",
+      "title": "Sign in \u00b7 Ledgerly",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "page": "/register",
+      "title": "Create your workspace \u00b7 Ledgerly",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "page": "/dashboard",
+      "title": "Invoices \u00b7 Ledgerly",
+      "errors": [],
+      "warnings": []
+    }
+  ]
+}
