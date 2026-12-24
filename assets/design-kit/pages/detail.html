@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Payment details, approvals and history.">
+  <title>PAY-20418 · Northwind Logistics · Meridian</title>
+  <link rel="icon" href="../icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/themes/finance.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <script src="../js/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Primary">
+      <div class="sidebar__brand">
+        <a class="brand" href="dashboard.html"><span class="brand__mark" aria-hidden="true">M</span>Meridian</a>
+      </div>
+      <nav class="sidebar__nav" aria-label="Main">
+        <div class="nav">
+          <a class="nav__link" href="dashboard.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#home"></use></svg>Overview</a>
+          <a class="nav__link" href="list.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#credit-card"></use></svg>Payments<span class="nav__count">42</span></a>
+          <a class="nav__link" href="form.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#send"></use></svg>New payment</a>
+        </div>
+        <p class="nav__section">Workspace</p>
+        <div class="nav">
+          <a class="nav__link" href="styleguide.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#sliders"></use></svg>Components</a>
+          <a class="nav__link" href="login.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#log-out"></use></svg>Sign out</a>
+        </div>
+      </nav>
+      <div class="sidebar__footer">
+        <div class="cluster">
+          <span class="avatar" aria-hidden="true">DW</span>
+          <div class="text-sm">
+            <div>Dana Whitfield</div>
+            <div class="text-subtle text-xs">Finance manager</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <button class="scrim" type="button" tabindex="-1" aria-label="Close navigation" hidden></button>
+
+    <div class="app__main">
+      <header class="topbar">
+        <button class="icon-btn topbar__menu" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#menu"></use></svg>
+          <span class="visually-hidden">Open navigation</span>
+        </button>
+        <form class="topbar__search" role="search" action="list.html">
+          <label class="visually-hidden" for="global-search">Search payments and payees</label>
+          <svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#search"></use></svg>
+          <input class="input" id="global-search" name="q" type="search" placeholder="Search payments and payees" autocomplete="off">
+        </form>
+        <div class="topbar__actions">
+          <a class="icon-btn" href="list.html?status=pending">
+            <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#bell"></use></svg>
+            <span class="icon-btn__dot" aria-hidden="true"></span>
+            <span class="visually-hidden">Notifications (2 unread)</span>
+          </a>
+          <details class="menu">
+            <summary class="user-chip" aria-label="Account menu for Dana Whitfield">
+              <span class="avatar" aria-hidden="true">DW</span>
+              <svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#chevron-down"></use></svg>
+            </summary>
+            <div class="menu__list">
+              <a class="menu__item" href="form.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#user"></use></svg>Profile</a>
+              <a class="menu__item" href="styleguide.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#sliders"></use></svg>Preferences</a>
+              <hr class="menu__divider">
+              <a class="menu__item" href="login.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#log-out"></use></svg>Sign out</a>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      <main class="page" id="main">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <ol>
+            <li><a href="list.html">Payments</a></li>
+            <li><span aria-current="page">PAY-20418</span></li>
+          </ol>
+        </nav>
+        <div class="page__header">
+          <div>
+            <div class="page__title">
+              <h1>Northwind Logistics</h1>
+              <span class="badge badge--warning">Pending approval</span>
+            </div>
+            <p class="page__subtitle">$12,400.00 wire · Created Dec 22, 2026 by Dana Whitfield</p>
+          </div>
+          <div class="cluster">
+            <button class="btn btn--secondary" type="button" data-dialog-open="reject-dialog">Reject</button>
+            <form action="detail.html" method="post" data-confirm="Approve the $12,400.00 wire to Northwind Logistics? It will be sent before today's 5:00 PM cut-off.">
+              <button class="btn btn--primary" type="submit"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#check"></use></svg>Approve payment</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="stack stack--lg">
+          <nav class="tabs" aria-label="Payment sections">
+            <a class="tabs__link" href="detail.html" aria-current="page">Overview</a>
+            <a class="tabs__link" href="detail.html?tab=documents">Documents <span class="text-subtle">2</span></a>
+            <a class="tabs__link" href="detail.html?tab=history">History</a>
+          </nav>
+
+          <div class="split">
+            <div class="stack stack--lg">
+              <section class="card" aria-labelledby="details-title">
+                <div class="card__header"><h2 id="details-title">Payment details</h2></div>
+                <div class="card__body">
+                  <dl class="details-list">
+                    <div><dt>Payment ID</dt><dd>PAY-20418</dd></div>
+                    <div><dt>Amount</dt><dd>$12,400.00 USD</dd></div>
+                    <div><dt>Method</dt><dd>Domestic wire · $25.00 fee</dd></div>
+                    <div><dt>Send date</dt><dd>Dec 24, 2026</dd></div>
+                    <div><dt>From</dt><dd>Operating account ••••4821</dd></div>
+                    <div><dt>To</dt><dd>First Harbor Bank ••••0937</dd></div>
+                    <div><dt>Reference</dt><dd>Freight December</dd></div>
+                    <div><dt>Approvals</dt><dd>1 of 2 required</dd></div>
+                  </dl>
+                </div>
+              </section>
+
+              <section class="card" aria-labelledby="lines-title">
+                <div class="card__header"><h2 id="lines-title">Invoices covered</h2></div>
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead><tr><th scope="col">Invoice</th><th scope="col">Issued</th><th scope="col" class="numeric">Amount</th></tr></thead>
+                    <tbody>
+                      <tr><td>NWL-88412</td><td>Dec 1, 2026</td><td class="numeric">$7,150.00</td></tr>
+                      <tr><td>NWL-88457</td><td>Dec 8, 2026</td><td class="numeric">$5,250.00</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="card__footer cluster cluster--between"><span class="text-muted">Total</span><strong class="numeric">$12,400.00</strong></div>
+              </section>
+            </div>
+
+            <div class="stack stack--lg">
+              <section class="card" aria-labelledby="payee-title">
+                <div class="card__header"><h2 id="payee-title">Payee</h2></div>
+                <div class="card__body stack stack--sm">
+                  <div class="cluster">
+                    <span class="avatar" aria-hidden="true">NL</span>
+                    <div>
+                      <p class="text-sm"><strong>Northwind Logistics</strong></p>
+                      <p class="text-xs text-subtle">ap@northwind-logistics.example</p>
+                    </div>
+                  </div>
+                  <p class="text-sm text-muted">Paid 14 times since March 2025. Average payment $9,870.</p>
+                </div>
+              </section>
+
+              <section class="card" aria-labelledby="history-title">
+                <div class="card__header"><h2 id="history-title">History</h2></div>
+                <div class="card__body">
+                  <ol class="timeline">
+                    <li class="timeline__item">
+                      <span class="avatar" aria-hidden="true">MO</span>
+                      <div><p class="text-sm">Waiting for <strong>Marcus Okafor</strong> to approve</p><p class="timeline__meta">Requested today, 9:13 AM</p></div>
+                    </li>
+                    <li class="timeline__item">
+                      <span class="avatar" aria-hidden="true">DW</span>
+                      <div><p class="text-sm"><strong>Dana Whitfield</strong> approved</p><p class="timeline__meta">Today, 9:12 AM</p></div>
+                    </li>
+                    <li class="timeline__item">
+                      <span class="avatar" aria-hidden="true">DW</span>
+                      <div><p class="text-sm"><strong>Dana Whitfield</strong> created the payment</p><p class="timeline__meta">Today, 9:10 AM</p></div>
+                    </li>
+                  </ol>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </main>
+      <footer class="site-footer">© 2026 Meridian Financial · Deposits insured up to applicable limits</footer>
+    </div>
+  </div>
+  <dialog class="dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <div class="dialog__body">
+        <h2 id="confirm-title">Are you sure?</h2>
+        <p data-confirm-message>Please confirm this action.</p>
+      </div>
+      <div class="dialog__actions">
+        <button class="btn btn--secondary" type="submit" value="cancel">Go back</button>
+        <button class="btn btn--primary" type="submit" value="confirm">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="dialog" id="reject-dialog" aria-labelledby="reject-title">
+    <form action="detail.html" method="post">
+      <div class="dialog__body">
+        <h2 id="reject-title">Reject this payment?</h2>
+        <p>Dana Whitfield will be notified and the payment will not be sent.</p>
+        <div class="field">
+          <label class="field__label" for="reject-reason">Reason</label>
+          <textarea class="textarea" id="reject-reason" name="reason" rows="3" required></textarea>
+        </div>
+      </div>
+      <div class="dialog__actions">
+        <button class="btn btn--secondary" type="button" data-dialog-close>Cancel</button>
+        <button class="btn btn--danger" type="submit">Reject payment</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

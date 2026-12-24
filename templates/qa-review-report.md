@@ -38,6 +38,7 @@
 | `scope_and_isolation` | | | |
 | `clean_deploy` | | | |
 | `functional_e2e` | | | |
+| `presentation_quality` | | | |
 | `role_boundaries` | | | |
 | `api_contract_and_errors` | | | |
 | `regression_after_injection` | | | |

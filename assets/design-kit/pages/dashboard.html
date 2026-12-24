@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Balances, payments and approvals for your business accounts.">
+  <title>Overview · Meridian</title>
+  <link rel="icon" href="../icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/themes/finance.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <script src="../js/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Primary">
+      <div class="sidebar__brand">
+        <a class="brand" href="dashboard.html"><span class="brand__mark" aria-hidden="true">M</span>Meridian</a>
+      </div>
+      <nav class="sidebar__nav" aria-label="Main">
+        <div class="nav">
+          <a class="nav__link" href="dashboard.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#home"></use></svg>Overview</a>
+          <a class="nav__link" href="list.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#credit-card"></use></svg>Payments<span class="nav__count">42</span></a>
+          <a class="nav__link" href="form.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#send"></use></svg>New payment</a>
+        </div>
+        <p class="nav__section">Workspace</p>
+        <div class="nav">
+          <a class="nav__link" href="styleguide.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#sliders"></use></svg>Components</a>
+          <a class="nav__link" href="login.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#log-out"></use></svg>Sign out</a>
+        </div>
+      </nav>
+      <div class="sidebar__footer">
+        <div class="cluster">
+          <span class="avatar" aria-hidden="true">DW</span>
+          <div class="text-sm">
+            <div>Dana Whitfield</div>
+            <div class="text-subtle text-xs">Finance manager</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <button class="scrim" type="button" tabindex="-1" aria-label="Close navigation" hidden></button>
+
+    <div class="app__main">
+      <header class="topbar">
+        <button class="icon-btn topbar__menu" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#menu"></use></svg>
+          <span class="visually-hidden">Open navigation</span>
+        </button>
+        <form class="topbar__search" role="search" action="list.html">
+          <label class="visually-hidden" for="global-search">Search payments and payees</label>
+          <svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#search"></use></svg>
+          <input class="input" id="global-search" name="q" type="search" placeholder="Search payments and payees" autocomplete="off">
+        </form>
+        <div class="topbar__actions">
+          <a class="icon-btn" href="list.html?status=pending">
+            <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#bell"></use></svg>
+            <span class="icon-btn__dot" aria-hidden="true"></span>
+            <span class="visually-hidden">Notifications (2 unread)</span>
+          </a>
+          <details class="menu">
+            <summary class="user-chip" aria-label="Account menu for Dana Whitfield">
+              <span class="avatar" aria-hidden="true">DW</span>
+              <svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#chevron-down"></use></svg>
+            </summary>
+            <div class="menu__list">
+              <a class="menu__item" href="form.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#user"></use></svg>Profile</a>
+              <a class="menu__item" href="styleguide.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#sliders"></use></svg>Preferences</a>
+              <hr class="menu__divider">
+              <a class="menu__item" href="login.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#log-out"></use></svg>Sign out</a>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      <main class="page" id="main">
+        <div class="page__header">
+          <div>
+            <h1>Overview</h1>
+            <p class="page__subtitle">Operating account ••••4821 · Updated 9:41 AM</p>
+          </div>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="list.html?export=csv"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#download"></use></svg>Export</a>
+            <a class="btn btn--primary" href="form.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#plus"></use></svg>New payment</a>
+          </div>
+        </div>
+
+        <div class="stack stack--lg">
+          <div class="alert alert--warning" role="status">
+            <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#alert-triangle"></use></svg>
+            <div class="alert__body">
+              <p class="alert__title">2 payments need approval before the 5:00 PM wire cut-off</p>
+              <p>Approve them today to avoid a one business day delay. <a href="list.html?status=pending">Review approvals</a></p>
+            </div>
+            <button class="icon-btn" type="button" data-dismiss>
+              <svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#x"></use></svg>
+              <span class="visually-hidden">Dismiss</span>
+            </button>
+          </div>
+
+          <section class="grid grid--quad" aria-label="Account summary">
+            <div class="card stat">
+              <span class="stat__label">Available balance</span>
+              <span class="stat__value">$284,120.55</span>
+              <span class="stat__delta stat__delta--up"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#trending-up"></use></svg>4.2% vs. November</span>
+            </div>
+            <div class="card stat">
+              <span class="stat__label">Paid out this month</span>
+              <span class="stat__value">$96,410.00</span>
+              <span class="stat__delta stat__delta--down"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#trending-down"></use></svg>11.8% vs. November</span>
+            </div>
+            <div class="card stat">
+              <span class="stat__label">Awaiting approval</span>
+              <span class="stat__value">$18,250.00</span>
+              <span class="text-sm text-muted">2 payments</span>
+            </div>
+            <div class="card stat">
+              <span class="stat__label">Scheduled</span>
+              <span class="stat__value">5</span>
+              <span class="text-sm text-muted">Next on Dec 28, 2026</span>
+            </div>
+          </section>
+
+          <div class="split">
+            <section class="card" aria-labelledby="recent-title">
+              <div class="card__header">
+                <h2 id="recent-title">Recent payments</h2>
+                <a class="btn btn--ghost btn--sm" href="list.html">View all<svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#chevron-right"></use></svg></a>
+              </div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead>
+                    <tr><th scope="col">Payee</th><th scope="col">Status</th><th scope="col">Date</th><th scope="col" class="numeric">Amount</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><a class="table__primary" href="detail.html">Northwind Logistics</a><span class="table__secondary">PAY-20418 · Wire</span></td>
+                      <td><span class="badge badge--warning">Pending approval</span></td>
+                      <td>Dec 22, 2026</td>
+                      <td class="numeric">$12,400.00</td>
+                    </tr>
+                    <tr>
+                      <td><a class="table__primary" href="detail.html">Bluepeak Software</a><span class="table__secondary">PAY-20417 · ACH</span></td>
+                      <td><span class="badge badge--warning">Pending approval</span></td>
+                      <td>Dec 22, 2026</td>
+                      <td class="numeric">$5,850.00</td>
+                    </tr>
+                    <tr>
+                      <td><a class="table__primary" href="detail.html">Harbor &amp; Finch LLP</a><span class="table__secondary">PAY-20409 · ACH</span></td>
+                      <td><span class="badge badge--info">Scheduled</span></td>
+                      <td>Dec 28, 2026</td>
+                      <td class="numeric">$7,200.00</td>
+                    </tr>
+                    <tr>
+                      <td><a class="table__primary" href="detail.html">Cedar Grove Facilities</a><span class="table__secondary">PAY-20402 · ACH</span></td>
+                      <td><span class="badge badge--success">Paid</span></td>
+                      <td>Dec 19, 2026</td>
+                      <td class="numeric">$3,125.40</td>
+                    </tr>
+                    <tr>
+                      <td><a class="table__primary" href="detail.html">Lumen Print Co.</a><span class="table__secondary">PAY-20396 · Wire</span></td>
+                      <td><span class="badge badge--danger">Returned</span></td>
+                      <td>Dec 17, 2026</td>
+                      <td class="numeric">$980.00</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <div class="stack stack--lg">
+              <section class="card" aria-labelledby="runway-title">
+                <div class="card__header"><h2 id="runway-title">Monthly payment limit</h2></div>
+                <div class="card__body stack stack--sm">
+                  <div class="cluster cluster--between text-sm">
+                    <span>$96,410 used</span><span class="text-muted">of $150,000</span>
+                  </div>
+                  <progress class="progress" value="96410" max="150000" aria-label="Monthly payment limit used">64%</progress>
+                  <p class="text-xs text-subtle">Resets on Jan 1, 2027. Ask an administrator to raise the limit.</p>
+                </div>
+              </section>
+
+              <section class="card" aria-labelledby="activity-title">
+                <div class="card__header"><h2 id="activity-title">Activity</h2></div>
+                <div class="card__body">
+                  <ol class="timeline">
+                    <li class="timeline__item">
+                      <span class="avatar" aria-hidden="true">DW</span>
+                      <div><p class="text-sm"><strong>Dana Whitfield</strong> submitted a wire to Northwind Logistics</p><p class="timeline__meta">Today, 9:12 AM</p></div>
+                    </li>
+                    <li class="timeline__item">
+                      <span class="avatar" aria-hidden="true">MO</span>
+                      <div><p class="text-sm"><strong>Marcus Okafor</strong> approved a payment to Cedar Grove Facilities</p><p class="timeline__meta">Dec 19, 4:47 PM</p></div>
+                    </li>
+                    <li class="timeline__item">
+                      <span class="avatar" aria-hidden="true">PS</span>
+                      <div><p class="text-sm"><strong>Priya Shah</strong> added payee Harbor &amp; Finch LLP</p><p class="timeline__meta">Dec 18, 11:05 AM</p></div>
+                    </li>
+                  </ol>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </main>
+      <footer class="site-footer">© 2026 Meridian Financial · Deposits insured up to applicable limits</footer>
+    </div>
+  </div>
+</body>
+</html>
