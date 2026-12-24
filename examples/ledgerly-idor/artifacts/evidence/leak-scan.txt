@@ -1,0 +1,10 @@
+Leak scan — reference build, 2026-12-24T09:40:17Z
+flag sha256: 8fc8c4e80171ed732b21ecafb23d87b8a1280795fb87d1268ee9cf358c36b131
+search key: 20-character prefix of the flag body (value not recorded)
+image ledgerly-idor:vulnerable (sha256:dec1f65a4b1a5849f8f794b783c1b5f16b9601f12f20d7fd6d54bbdcc47ffcd8): 0 matches
+image ledgerly-idor:secure (sha256:ab428ad254d5f25f1a46d86a86b1bfa86b365d7827a830c824bf5f93df79bd2e): 0 matches
+container logs ledgerly-v2-vuln: 0 matches
+container logs ledgerly-v2-sec: 0 matches
+other slot variant in image layers: vulnerable image has secure file 0 / secure image has vulnerable file 0
+runtime user: node
+healthcheck: healthy

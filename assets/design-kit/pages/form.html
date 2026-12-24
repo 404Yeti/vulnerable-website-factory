@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Send a payment to a saved payee.">
+  <title>New payment · Meridian</title>
+  <link rel="icon" href="../icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/themes/finance.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <script src="../js/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Primary">
+      <div class="sidebar__brand">
+        <a class="brand" href="dashboard.html"><span class="brand__mark" aria-hidden="true">M</span>Meridian</a>
+      </div>
+      <nav class="sidebar__nav" aria-label="Main">
+        <div class="nav">
+          <a class="nav__link" href="dashboard.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#home"></use></svg>Overview</a>
+          <a class="nav__link" href="list.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#credit-card"></use></svg>Payments<span class="nav__count">42</span></a>
+          <a class="nav__link" href="form.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#send"></use></svg>New payment</a>
+        </div>
+        <p class="nav__section">Workspace</p>
+        <div class="nav">
+          <a class="nav__link" href="styleguide.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#sliders"></use></svg>Components</a>
+          <a class="nav__link" href="login.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#log-out"></use></svg>Sign out</a>
+        </div>
+      </nav>
+      <div class="sidebar__footer">
+        <div class="cluster">
+          <span class="avatar" aria-hidden="true">DW</span>
+          <div class="text-sm">
+            <div>Dana Whitfield</div>
+            <div class="text-subtle text-xs">Finance manager</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <button class="scrim" type="button" tabindex="-1" aria-label="Close navigation" hidden></button>
+
+    <div class="app__main">
+      <header class="topbar">
+        <button class="icon-btn topbar__menu" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#menu"></use></svg>
+          <span class="visually-hidden">Open navigation</span>
+        </button>
+        <form class="topbar__search" role="search" action="list.html">
+          <label class="visually-hidden" for="global-search">Search payments and payees</label>
+          <svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#search"></use></svg>
+          <input class="input" id="global-search" name="q" type="search" placeholder="Search payments and payees" autocomplete="off">
+        </form>
+        <div class="topbar__actions">
+          <a class="icon-btn" href="list.html?status=pending">
+            <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#bell"></use></svg>
+            <span class="icon-btn__dot" aria-hidden="true"></span>
+            <span class="visually-hidden">Notifications (2 unread)</span>
+          </a>
+          <details class="menu">
+            <summary class="user-chip" aria-label="Account menu for Dana Whitfield">
+              <span class="avatar" aria-hidden="true">DW</span>
+              <svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#chevron-down"></use></svg>
+            </summary>
+            <div class="menu__list">
+              <a class="menu__item" href="form.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#user"></use></svg>Profile</a>
+              <a class="menu__item" href="styleguide.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#sliders"></use></svg>Preferences</a>
+              <hr class="menu__divider">
+              <a class="menu__item" href="login.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#log-out"></use></svg>Sign out</a>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      <main class="page" id="main">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <ol>
+            <li><a href="list.html">Payments</a></li>
+            <li><span aria-current="page">New payment</span></li>
+          </ol>
+        </nav>
+        <div class="page__header">
+          <div>
+            <h1>New payment</h1>
+            <p class="page__subtitle">Payments over $5,000 need a second approver before they are sent.</p>
+          </div>
+        </div>
+
+        <form class="stack stack--lg" action="form.html" method="post" novalidate>
+          <div class="alert alert--danger" role="alert" aria-labelledby="error-summary-title">
+            <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#alert-triangle"></use></svg>
+            <div class="alert__body">
+              <p class="alert__title" id="error-summary-title">Check 1 field before submitting</p>
+              <p><a href="#reference">Reference is too long</a></p>
+            </div>
+          </div>
+
+          <section class="form-section" aria-labelledby="payee-heading">
+            <div class="form-section__intro">
+              <h2 id="payee-heading">Payee</h2>
+              <p>Choose who receives the money. Bank details come from the saved payee.</p>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label class="field__label" for="payee">Payee</label>
+                <select class="select" id="payee" name="payee" required>
+                  <option value="nwl">Northwind Logistics · ••••0937</option>
+                  <option value="bps">Bluepeak Software · ••••5512</option>
+                  <option value="hfl">Harbor &amp; Finch LLP · ••••2208</option>
+                  <option value="cgf">Cedar Grove Facilities · ••••7764</option>
+                </select>
+                <p class="field__hint">Need someone new? <a href="list.html">Add a payee</a> first.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="form-section" aria-labelledby="amount-heading">
+            <div class="form-section__intro">
+              <h2 id="amount-heading">Amount and timing</h2>
+              <p>Wires sent before 5:00 PM ET arrive the same business day.</p>
+            </div>
+            <div class="form-grid form-grid--2">
+              <div class="field">
+                <label class="field__label" for="amount">Amount</label>
+                <div class="input-group">
+                  <span class="input-group__addon" aria-hidden="true">$</span>
+                  <input class="input" id="amount" name="amount" inputmode="decimal" autocomplete="off" value="12,400.00" required aria-describedby="amount-hint">
+                </div>
+                <p class="field__hint" id="amount-hint">Available: $284,120.55</p>
+              </div>
+              <div class="field">
+                <label class="field__label" for="send-date">Send date</label>
+                <input class="input" id="send-date" name="send_date" type="date" value="2026-12-24" required>
+              </div>
+              <fieldset class="field field--full">
+                <legend class="field__label">Method</legend>
+                <div class="stack stack--sm">
+                  <label class="check"><input type="radio" name="method" value="ach"><span><strong>ACH</strong><span class="field__hint"> · Free, arrives in 1–2 business days</span></span></label>
+                  <label class="check"><input type="radio" name="method" value="wire" checked><span><strong>Wire</strong><span class="field__hint"> · $25.00 fee, arrives today</span></span></label>
+                </div>
+              </fieldset>
+            </div>
+          </section>
+
+          <section class="form-section" aria-labelledby="details-heading">
+            <div class="form-section__intro">
+              <h2 id="details-heading">Details</h2>
+              <p>The reference appears on the payee's bank statement.</p>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label class="field__label" for="reference">Reference</label>
+                <input class="input" id="reference" name="reference" value="Freight December — invoices NWL-88412 and NWL-88457, consolidated" aria-invalid="true" aria-describedby="reference-error">
+                <p class="field__error" id="reference-error"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#alert-triangle"></use></svg>Use 35 characters or fewer (currently 66).</p>
+              </div>
+              <div class="field">
+                <label class="field__label" for="memo">Internal note <span class="field__optional">(optional)</span></label>
+                <textarea class="textarea" id="memo" name="memo" rows="3" aria-describedby="memo-hint"></textarea>
+                <p class="field__hint" id="memo-hint">Only your team can see this.</p>
+              </div>
+              <label class="check"><input type="checkbox" name="notify" checked><span>Email a remittance advice to the payee</span></label>
+            </div>
+          </section>
+
+          <div class="form-actions">
+            <a class="btn btn--ghost" href="list.html">Cancel</a>
+            <button class="btn btn--secondary" type="submit" name="action" value="draft">Save draft</button>
+            <button class="btn btn--primary" type="submit" name="action" value="submit">Submit for approval</button>
+          </div>
+        </form>
+      </main>
+      <footer class="site-footer">© 2026 Meridian Financial · Deposits insured up to applicable limits</footer>
+    </div>
+  </div>
+</body>
+</html>

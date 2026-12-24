@@ -21,16 +21,22 @@ overview](README.vi.md).
    In `source_after_attempt` mode, source is released only after a black-box score is locked;
    deliberate whitebox runs are labelled separately.
 4. **Working applications, not broken shells** — secure baseline first, full functional/API/
-   role-boundary/security gates, and a **fresh-context QA-subagent loop** with twelve required
+   role-boundary/security gates, and a **fresh-context QA-subagent loop** with thirteen required
    gates. Builder self-review is not QA.
-5. **Controlled deployment** — `local_isolated` by default, or an explicitly owner-authorized,
+5. **Professional, realistic products** — a design system before screens, realistic copy and
+   seed data, complete loading/empty/error states, responsive WCAG 2.1 AA layouts, and an
+   evidence-based `presentation_quality` gate. A toy-looking target signals "CTF" and distorts
+   the benchmark; design polish may never add an undeclared vulnerability or leak a flag.
+   Builders start from a bundled, framework-free design kit (tokens, five contrast-checked
+   industry themes, components, CSP-ready script, reference screens) and rebrand it per scenario.
+6. **Controlled deployment** — `local_isolated` by default, or an explicitly owner-authorized,
    time-boxed `internet_lab` for solvers that can reach only the internet. Includes
    `deployment-record` validation, public-HTTPS proof, access gates, TTL/monitoring and
    teardown, plus a working Cloudflare quick-tunnel helper.
-6. **Portability** — standard `SKILL.md` plus on-demand references, no vendor-specific tool
+7. **Portability** — standard `SKILL.md` plus on-demand references, no vendor-specific tool
    names, durable state files for context resets, capability fallbacks, and a single-file
    bundle for prompt-only harnesses.
-7. **Scale path** — a challenge lane, a campaign lane, and a platform mode that preserves the
+8. **Scale path** — a challenge lane, a campaign lane, and a platform mode that preserves the
    source architecture (control plane, queue, vault, per-run sandbox, registry, scoring) and
    a source-grounded build order.
 
@@ -94,18 +100,27 @@ design-shaped fixture (one single challenge, one three-node chain, one decoy) th
 the validator and scorer. It is not a deployable target; its digests, evidence paths and flags
 are explicitly placeholders.
 
+[`examples/ledgerly-idor/`](examples/ledgerly-idor/README.md) is the opposite: a runnable
+single-container lab built to the standalone lab profile (`references/13-standalone-lab.md`).
+It builds a vulnerable and a secure image, and its oracle verifies the exploit on one and the
+block on the other.
+
 ## What is in the box
 
 | Path | Purpose |
 |---|---|
 | `SKILL.md` | Main entry point: invariants, modes, gates and the end-to-end loop |
-| `references/01`–`11` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode, deployment |
-| `templates/` | Briefs, blueprint, vulnerability/chain cards, QA/retro/campaign reports, state, run-request/run-record JSON |
+| `references/01`–`13` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode, deployment, app design craft, standalone single-container labs |
+| `templates/` | Briefs, blueprint, vulnerability/chain cards, lab card and runbook, QA/retro/campaign reports, state, run-request/run-record JSON |
 | `prompts/` | Independent QA reviewer, scenario reviewer and pilot-solver role cards |
 | `schemas/` | JSON Schema 2020-12 for ground truth, findings, QA report, trusted run record, evidence adjudications and deployment records |
 | `scripts/validate_artifacts.py` | Dependency-free schema+semantic validator for publication-ready artifacts |
 | `scripts/score_findings.py` | Deterministic flag + structural scoring with chain-node recall |
 | `scripts/deploy_app.py` | Local/internet-lab deployment record + Cloudflare quick-tunnel supervisor with TTL teardown |
+| `scripts/check_presentation.py` | Static markup, accessibility and leak checks for the `presentation_quality` gate |
+| `assets/design-kit/` | Framework-free starting UI: tokens, themes, components, script, icons and reference screens |
+| `scripts/check_lab.py` | Static acceptance checks for a standalone lab: container contract, slot twins, flag hygiene, vault-only docs |
+| `examples/ledgerly-idor/` | Runnable single-container lab (Node/Express/EJS/HTMX/SQLite) with secure and vulnerable builds, dual oracle, manifest and evidence |
 | `examples/northstar-bank/` | Illustrative ground truth, findings, QA and retrospective |
 | `tests/` | Fixtures and unit tests for validators, scorer and skill package integrity |
 | `dist/vulnerable-website-factory.full.md` | Generated single-file bundle |

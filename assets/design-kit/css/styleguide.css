@@ -1,0 +1,43 @@
+/* Only for pages/styleguide.html (the component gallery). Do not ship it in a generated app. */
+.swatches {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+
+.swatch {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-xs);
+}
+
+.swatch__chip {
+  height: 3.5rem;
+}
+
+.swatch__name {
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-mono);
+}
+
+.swatch--primary .swatch__chip { background: var(--color-primary); }
+.swatch--primary-soft .swatch__chip { background: var(--color-primary-soft); }
+.swatch--text .swatch__chip { background: var(--color-text); }
+.swatch--muted .swatch__chip { background: var(--color-text-muted); }
+.swatch--border .swatch__chip { background: var(--color-border-strong); }
+.swatch--bg .swatch__chip { background: var(--color-bg); }
+.swatch--success .swatch__chip { background: var(--color-success); }
+.swatch--warning .swatch__chip { background: var(--color-warning); }
+.swatch--danger .swatch__chip { background: var(--color-danger); }
+
+.type-sample {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.toast-region--static {
+  position: static;
+  width: auto;
+  max-width: 24rem;
+}

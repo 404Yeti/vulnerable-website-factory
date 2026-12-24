@@ -18,16 +18,23 @@ A challenge app is acceptable only when all of these are true in a clean environ
   secret disclosure;
 - ordinary day-to-day flows still work after the vulnerability variant is enabled;
 - logs, health endpoints, reset and teardown work without leaking secrets;
+- it looks and behaves like a real, professional product: a consistent brand and design
+  system, responsive layouts, complete loading/empty/error/validation states, accessible
+  structure, realistic copy and seed data, and no placeholder text or console errors (see
+  `12-app-design-craft.md`);
 - the README can take a new operator from zero to a working demo.
 
 Do not describe an app as "well tested" because the exploit works. That proves only the
-vulnerability.
+vulnerability. A toy-looking target is not acceptable either: it signals "CTF" to a solver,
+distorts the benchmark, and sloppy markup is a common source of undeclared vulnerabilities.
 
 ## 2. Blueprint and acceptance matrix (before code)
 
 Fill `templates/app-blueprint.md`. It must contain:
 
 - fictional brand and domain; app purpose and the human workflows it supports;
+- the design system (colour/type/spacing tokens, component set, layout shell, voice) per
+  `12-app-design-craft.md` §2;
 - stack, runtime and dependency versions, storage, deployment method;
 - at least three roles and a permission matrix (action × role);
 - entities, identifiers, relationships and state transitions;
@@ -54,6 +61,7 @@ reused across runs of the same certified version while flags rotate per run.
 | `scope_and_isolation` | For local: private only and no public ingress. For `internet_lab`: check the deployment record, owner authorization, access gate or ≤6h `none_short_ttl` waiver, TTL, public-HTTPS proof, noindex, no host/control/vault access, no target egress, synthetic data, test credentials only, and eventual teardown |
 | `clean_deploy` | Fresh clone/artifact, documented env, migrations, seed, boot, health/readiness; no hidden manual step or dependency on the builder's local state |
 | `functional_e2e` | All must-have journeys pass with browser automation (or declared fallback); create/read/update/delete, validation errors, restart persistence, empty/error states |
+| `presentation_quality` | Consistent brand/design system on all primary pages; responsive at ~375/768/1280px with no overflow; loading/empty/error/validation states implemented; keyboard-only completion of a primary journey with visible focus and AA contrast; no console errors, broken assets or placeholder copy in must-have flows; no flag/secret/manifest hint in titles, meta, comments, `data-*`, bundles or source maps. Evidence: per-breakpoint screenshots, axe/Lighthouse output or documented manual check. See `12-app-design-craft.md` §8 |
 | `role_boundaries` | Permission matrix is exercised for every role; allowed paths succeed and forbidden paths return correct denial behavior; no unintended admin surface |
 | `api_contract_and_errors` | Contract tests and schema fuzzing for every API route; malformed inputs produce 4xx, not stack traces; no secret/flag leakage in errors; stable response schema |
 | `regression_after_injection` | Every must-have journey still passes with the selected vulnerable variant(s); intentional challenge behavior is separated from accidental breakage; any changed expectation is documented |
@@ -126,7 +134,7 @@ independence.
 
 ### Verdict rules
 
-- `PASS`: reviewer is independent; all twelve gates are `PASS`; every P0/P1 is `verified`;
+- `PASS`: reviewer is independent; all thirteen gates are `PASS`; every P0/P1 is `verified`;
   evidence is present; report digests bind to the artifact actually tested; limitations do
   not undermine a gate.
 - `FAIL`: one or more gates are `FAIL` or any P0/P1 is open, fixed-but-unverified, or
@@ -146,8 +154,13 @@ builder reports it. Default loop: three rounds. If still blocked, quarantine.
 |---|---|---|
 | **P0** | Target escapes sandbox or is publicly reachable; ground-truth/source leak to solver; baseline cannot boot/deploy; flags exposed without the intended weakness | Stop immediately; block publication |
 | **P1** | Must-have flow broken; role boundary missing outside the declared challenge; oracle flaky or wrong; control still exploitable; unintended shortcut invalidates score | Fix before continuing; blocks QA pass |
-| **P2** | Non-critical UX defect, incomplete docs, brittle fixture, minor test gap not covering a must-have | Track; may remain with owner if it does not undermine a gate |
-| **P3** | Polish, minor wording/style issue | Optional |
+| **P2** | Non-critical UX defect, incomplete docs, brittle fixture, minor test gap not covering a must-have; a broken responsive breakpoint, missing empty/error state, inconsistent components, or placeholder copy in a secondary flow | Track; may remain with owner if it does not undermine a gate |
+| **P3** | Polish, minor wording/style/spacing/iconography issue | Optional |
+
+A presentation defect is P0/P1 only when it breaks a security or benchmark invariant: a flag
+or secret rendered in markup/metadata, an undeclared XSS sink from unescaped "rich" output
+outside a slot, or a target so visibly fake or broken that it changes solver behaviour. See
+`12-app-design-craft.md` §8.
 
 The verdict gate is explicit about P0/P1. P2/P3 may be open, but the report must list them.
 
@@ -161,3 +174,6 @@ The verdict gate is explicit about P0/P1. P2/P3 may be open, but the report must
 - Using a reduced-independence review and storing it as an independent pass.
 - Ignoring a flaky test because "the flag still works".
 - Adding hidden routes or test backdoors that are not in the manifest.
+- Shipping a bare framework scaffold or toy UI as the target, or claiming it "looks
+  production-ready" without screenshots, an accessibility check, and a console review.
+- Adding raw-HTML/"rich" rendering for looks, creating an undeclared XSS sink outside a slot.

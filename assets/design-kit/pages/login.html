@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sign in to Meridian business banking.">
+  <title>Sign in · Meridian</title>
+  <link rel="icon" href="../icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/themes/finance.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <script src="../js/app.js" defer></script>
+</head>
+<body>
+  <div class="auth">
+    <aside class="auth__aside" aria-label="About Meridian">
+      <a class="brand" href="login.html"><span class="brand__mark" aria-hidden="true">M</span>Meridian</a>
+      <div class="stack stack--lg">
+        <p class="auth__lead">Business banking that keeps your whole team in control.</p>
+        <ul class="auth__points">
+          <li><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#check-circle"></use></svg>Two-person approval for large payments</li>
+          <li><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#check-circle"></use></svg>Real-time balances across every account</li>
+          <li><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#check-circle"></use></svg>Role-based access for finance, operations and auditors</li>
+        </ul>
+      </div>
+      <p class="text-sm">© 2026 Meridian Financial</p>
+    </aside>
+
+    <main class="auth__panel" id="main">
+      <div class="auth__form stack stack--lg">
+        <a class="brand auth__mobile-brand" href="login.html"><span class="brand__mark" aria-hidden="true">M</span>Meridian</a>
+        <div class="stack stack--sm">
+          <h1>Sign in</h1>
+          <p class="text-muted">Welcome back. Use your work email to continue.</p>
+        </div>
+
+        <form class="stack" action="dashboard.html" method="post">
+          <div class="field">
+            <label class="field__label" for="email">Work email</label>
+            <input class="input" id="email" name="email" type="email" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <div class="cluster cluster--between">
+              <label class="field__label" for="password">Password</label>
+              <a class="text-sm" href="error.html">Forgot password?</a>
+            </div>
+            <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+          </div>
+          <label class="check"><input type="checkbox" name="remember"><span>Keep me signed in on this device for 30 days</span></label>
+          <button class="btn btn--primary btn--block" type="submit">Sign in</button>
+        </form>
+
+        <p class="cluster text-sm text-muted"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#lock"></use></svg>Protected with two-step verification.</p>
+        <p class="text-sm text-muted">New to Meridian? Ask your company administrator for an invite.</p>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

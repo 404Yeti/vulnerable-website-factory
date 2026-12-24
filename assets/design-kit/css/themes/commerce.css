@@ -1,0 +1,7 @@
+/* Retail, marketplaces, food delivery, travel: warm orange. */
+:root {
+  --color-primary: #c2410c;
+  --color-primary-hover: #9a3412;
+  --color-primary-soft: #fff0e6;
+  --color-primary-on-soft: #7c2d12;
+}
