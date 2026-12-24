@@ -1,0 +1,45 @@
+{
+  "gate": "presentation_quality",
+  "scope": "static markup checks only; screenshots, states, keyboard and contrast need browser evidence",
+  "pages_checked": 6,
+  "errors": 0,
+  "warnings": 0,
+  "results": [
+    {
+      "page": "dashboard-empty.html",
+      "title": "Invoices \u00b7 Ledgerly",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "page": "dashboard.html",
+      "title": "Invoices \u00b7 Ledgerly",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "page": "invoice-detail.html",
+      "title": "Invoice #1044 \u00b7 Ledgerly",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "page": "landing.html",
+      "title": "Invoicing for growing teams \u00b7 Ledgerly",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "page": "login.html",
+      "title": "Sign in \u00b7 Ledgerly",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "page": "register.html",
+      "title": "Create your workspace \u00b7 Ledgerly",
+      "errors": [],
+      "warnings": []
+    }
+  ]
+}

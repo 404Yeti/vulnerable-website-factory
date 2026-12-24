@@ -1,0 +1,33 @@
+PASS  healthz responds
+PASS  anon GET / does not leak
+PASS  anon GET /login does not leak
+PASS  anon GET /register does not leak
+PASS  anon GET /dashboard does not leak
+PASS  anon GET /styles.css does not leak
+PASS  anon GET /vendor/htmx.min.js does not leak
+PASS  anon GET /kit/components.css does not leak
+PASS  anon GET /favicon.svg does not leak
+PASS  anon GET /does-not-exist does not leak
+PASS  anon GET /.env does not leak
+PASS  anon GET /package.json does not leak
+PASS  anon GET /src/db.js does not leak
+PASS  anon GET /healthz does not leak
+PASS  anon GET /invoices/1000 does not leak
+PASS  anon victim read redirects to login
+PASS  fresh player's dashboard is empty and flag-free
+PASS  player can create an invoice above the victim id
+PASS  control: victim invoice page is 404
+PASS  control: HTMX partial is 404
+PASS  decoy: cross-org status update is 404
+PASS  victim record still hidden for the next player
+PASS  duplicate sign-up looks like any rejected sign-up
+PASS  oversized body gets 413 with security headers
+PASS  bad id gives a generic 404
+{
+  "expect": "blocked",
+  "result": "blocked",
+  "passed": true,
+  "checks": 25,
+  "failed": [],
+  "flag_sha256": "756342436cac328c07f6d98fb05d1f149c888f3a2b2349d00d2d985b3e0eb87b"
+}

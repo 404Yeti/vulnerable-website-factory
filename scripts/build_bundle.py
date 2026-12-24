@@ -25,6 +25,8 @@ SECTIONS = [
     ("references/09-source-traceability.md", "Source traceability"),
     ("references/10-platform-mode.md", "Platform mode"),
     ("references/11-deployment.md", "Local and internet-lab deployment"),
+    ("references/12-app-design-craft.md", "App design craft and presentation quality"),
+    ("references/13-standalone-lab.md", "Standalone single-container lab profile"),
 ]
 
 TEMPLATE_FILES = [
@@ -42,6 +44,16 @@ TEMPLATE_FILES = [
     "templates/run-record.json",
     "templates/adjudications.json",
     "templates/deployment-record.json",
+    "templates/lab-card.md",
+    "templates/lab-runbook.md",
+]
+
+DESIGN_KIT_FILES = [
+    "assets/design-kit/README.md",
+]
+
+DESIGN_KIT_CODE = [
+    ("assets/design-kit/css/tokens.css", "css"),
 ]
 
 PROMPT_FILES = [
@@ -88,6 +100,13 @@ def build() -> str:
         parts.append(f"\n\n---\n\n<!-- source: {relative_path} — {label} -->\n\n{_read(relative_path)}")
     for relative_path in TEMPLATE_FILES:
         parts.append(f"\n\n---\n\n<!-- source: {relative_path} -->\n\n{_read(relative_path)}")
+    for relative_path in DESIGN_KIT_FILES:
+        parts.append(f"\n\n---\n\n<!-- source: {relative_path} -->\n\n{_read(relative_path)}")
+    for relative_path, language in DESIGN_KIT_CODE:
+        parts.append(
+            f"\n\n---\n\n<!-- source: {relative_path} -->\n\n"
+            f"## {relative_path}\n\n```{language}\n{_read(relative_path)}\n```"
+        )
     for relative_path in PROMPT_FILES:
         parts.append(f"\n\n---\n\n<!-- source: {relative_path} -->\n\n{_read(relative_path)}")
     for relative_path in SCHEMA_FILES:

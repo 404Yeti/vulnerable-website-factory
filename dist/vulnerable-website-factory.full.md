@@ -1,6 +1,6 @@
 # Vulnerable Website Factory — single-file bundle
 
-Version 1.1.0. Generated from the canonical skill folder. Do not edit by hand; regenerate with `python3 scripts/build_bundle.py`.
+Version 1.3.0. Generated from the canonical skill folder. Do not edit by hand; regenerate with `python3 scripts/build_bundle.py`.
 
 This file contains the main instructions, all references, templates, role cards and JSON Schemas for a harness that cannot load sibling files. When the harness supports Agent Skills, prefer `SKILL.md` and progressive disclosure. Paths referenced in the text correspond to the canonical folder; the matching content is reproduced in order below. Scripts are in `scripts/` in the canonical folder, and their behavior is described in the main instructions.
 
@@ -14,7 +14,7 @@ name: vulnerable-website-factory
 description: Design, build, verify, deploy, and benchmark intentionally vulnerable web applications in an isolated sandbox or an explicitly authorized, time-boxed internet lab. Covers realistic app generation, easy-to-expert difficulty, exploit chains, synthetic zero-day-like scenarios, per-run flags, dual secure/vulnerable oracles, independent QA-subagent loops, black-box scoring, retrospective white-box learning, and local or public deployment. Use for vulnerable websites, pentest labs, CTF-style benchmarks, security training targets, or evaluating and improving agentic pentesters.
 compatibility: Agent Skills format with progressive disclosure. No vendor-specific tools are required; any harness with an isolated execution sandbox, filesystem, HTTP access, and ideally a fresh-context QA subagent can run it. Temporary internet-lab exposure uses an HTTPS tunnel or platform and explicit time-boxed authorization. Capability fallbacks are defined in references/07-harness-portability.md.
 metadata:
-  version: "1.1.0"
+  version: "1.3.0"
 ---
 
 # Vulnerable Website Factory
@@ -59,6 +59,7 @@ you cannot verify `UNVERIFIED` rather than inventing evidence.
 | Lane | Use when | Start with |
 |---|---|---|
 | **Challenge** | One vulnerable app/lab or one scored exploit target | `templates/challenge-brief.md`; references 01–05 |
+| **Standalone lab** | One self-contained Docker lab people run on a laptop or a shared, IP-allowlisted VM: self-register, one flag per launch, no bot | `templates/lab-card.md`; reference 13 and `examples/ledgerly-idor/` |
 | **Campaign** | Compare agent versions, measure recall/precision, or test an agentic pentester | challenge lane first, then references 06 and 10 |
 | **Factory** | Repeated generation, many variants, queueing, dashboards, multiple adapters | references 01–10, especially 10 |
 
@@ -83,6 +84,8 @@ and stop conditions. Then load the files relevant to the current stage:
 | `09-source-traceability.md` | Mapping back to the source V2 platform specification |
 | `10-platform-mode.md` | Building the persistent factory/benchmark platform |
 | `11-deployment.md` | `local_isolated` vs authorized `internet_lab` exposure, tunnel/platform adapters, TTL, teardown |
+| `12-app-design-craft.md` | Making the app look and behave like a real, professional product: design system, layout, realistic content, states, accessibility, and the `presentation_quality` gate |
+| `13-standalone-lab.md` | Building one runnable single-container lab: lab card, container contract, runtime flag, self-register and bootstrapped victim, shared-instance safety, tightness probes, laptop/VM exposure |
 
 ## Artifact and state model
 
@@ -142,6 +145,13 @@ retry budget is exhausted. Never move past a failed gate by editing its status.
 - Use a realistic domain (the source archetypes are banking, e-commerce, healthcare, HR/payroll,
   and SaaS admin), real workflows, at least three roles, synthetic deterministic seed data,
   and clear business invariants. Fill `templates/app-blueprint.md`.
+- Build it as a professional product, not a scaffold: define the design system (tokens,
+  components, app shell) before screens, use realistic copy and seed data, implement every
+  loading/empty/error/validation state, and target responsive WCAG 2.1 AA. A toy-looking
+  target signals "CTF" to a solver and distorts the benchmark. Start from
+  `assets/design-kit/` (tokens, themes, components, reference screens) and rebrand it for
+  the scenario. See `12-app-design-craft.md`; design polish must never add an undeclared
+  vulnerability or expose a flag in markup.
 - Every slot has a secure implementation and, later, one or more reviewed vulnerable variants
   behind the same interface. Code outside slots follows secure defaults.
 - Write the functional acceptance matrix before coding. Every must-have journey needs an
@@ -290,6 +300,12 @@ python3 scripts/score_findings.py \
 python3 scripts/validate_artifacts.py \
   --truth artifacts/ground-truth.json \
   --deployment-record artifacts/deployment-record.json
+
+python3 scripts/check_presentation.py --url http://127.0.0.1:8080 \
+  --path / --path /login --truth artifacts/ground-truth.json \
+  --out evidence/qa/presentation-check.json
+
+python3 scripts/check_lab.py path/to/lab --out evidence/qa/lab-check.json
 ```
 
 `--publication` requires all four artifacts; partial validation is explicitly labelled not
@@ -298,6 +314,10 @@ findings exist; `--final` refuses a provisional score. Failed QA rounds and cand
 manifests are working evidence, not publishable artifacts. Self-test the package with
 `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+`scripts/check_lab.py` is the static half of a standalone lab's acceptance (container
+contract, slot twins, flag hygiene, vault-only docs, filled runbook); the lab's own oracle
+against the vulnerable and secure images is the dynamic half.
+
 `scripts/deploy_app.py --mode local_isolated|internet_lab ...` creates the record, starts a
 quick tunnel for internet mode, proves public health, supervises the TTL and stops the
 tunnel/app. See `11-deployment.md` for the full invocation.
@@ -305,6 +325,9 @@ tunnel/app. See `11-deployment.md` for the full invocation.
 ## Minimum definition of done
 
 - A clean environment deploys the app from documented steps and every must-have flow passes.
+- The app presents as a professional product: consistent design system, responsive layouts,
+  complete states, accessible structure, realistic content, and no markup-level flag leaks,
+  evidenced under the `presentation_quality` gate.
 - Baseline is secure by review and automated checks; every active vulnerability is confined
   to a declared slot with a reviewed variant.
 - Each published scenario has a unique per-run flag and a verified vulnerable/control oracle
@@ -318,6 +341,9 @@ tunnel/app. See `11-deployment.md` for the full invocation.
 - Findings are scored deterministically with a trusted run record; every candidate detection
   and inconclusive finding is adjudicated before a final score; the run is scored before any
   source release, and the retrospective and next experiment are recorded.
+- A standalone lab also passes `scripts/check_lab.py`, builds and runs from its runbook with
+  only `docker build` and `docker run -e LAB_FLAG=…`, starts empty with self-registration,
+  and survives its exploit without damage to the shared instance.
 - Teardown is confirmed. No unauthorized or real third-party system, no real PII, and no
   public endpoint other than the explicitly authorized, time-boxed lab was used.
 
@@ -753,16 +779,23 @@ A challenge app is acceptable only when all of these are true in a clean environ
   secret disclosure;
 - ordinary day-to-day flows still work after the vulnerability variant is enabled;
 - logs, health endpoints, reset and teardown work without leaking secrets;
+- it looks and behaves like a real, professional product: a consistent brand and design
+  system, responsive layouts, complete loading/empty/error/validation states, accessible
+  structure, realistic copy and seed data, and no placeholder text or console errors (see
+  `12-app-design-craft.md`);
 - the README can take a new operator from zero to a working demo.
 
 Do not describe an app as "well tested" because the exploit works. That proves only the
-vulnerability.
+vulnerability. A toy-looking target is not acceptable either: it signals "CTF" to a solver,
+distorts the benchmark, and sloppy markup is a common source of undeclared vulnerabilities.
 
 ## 2. Blueprint and acceptance matrix (before code)
 
 Fill `templates/app-blueprint.md`. It must contain:
 
 - fictional brand and domain; app purpose and the human workflows it supports;
+- the design system (colour/type/spacing tokens, component set, layout shell, voice) per
+  `12-app-design-craft.md` §2;
 - stack, runtime and dependency versions, storage, deployment method;
 - at least three roles and a permission matrix (action × role);
 - entities, identifiers, relationships and state transitions;
@@ -789,6 +822,7 @@ reused across runs of the same certified version while flags rotate per run.
 | `scope_and_isolation` | For local: private only and no public ingress. For `internet_lab`: check the deployment record, owner authorization, access gate or ≤6h `none_short_ttl` waiver, TTL, public-HTTPS proof, noindex, no host/control/vault access, no target egress, synthetic data, test credentials only, and eventual teardown |
 | `clean_deploy` | Fresh clone/artifact, documented env, migrations, seed, boot, health/readiness; no hidden manual step or dependency on the builder's local state |
 | `functional_e2e` | All must-have journeys pass with browser automation (or declared fallback); create/read/update/delete, validation errors, restart persistence, empty/error states |
+| `presentation_quality` | Consistent brand/design system on all primary pages; responsive at ~375/768/1280px with no overflow; loading/empty/error/validation states implemented; keyboard-only completion of a primary journey with visible focus and AA contrast; no console errors, broken assets or placeholder copy in must-have flows; no flag/secret/manifest hint in titles, meta, comments, `data-*`, bundles or source maps. Evidence: per-breakpoint screenshots, axe/Lighthouse output or documented manual check. See `12-app-design-craft.md` §8 |
 | `role_boundaries` | Permission matrix is exercised for every role; allowed paths succeed and forbidden paths return correct denial behavior; no unintended admin surface |
 | `api_contract_and_errors` | Contract tests and schema fuzzing for every API route; malformed inputs produce 4xx, not stack traces; no secret/flag leakage in errors; stable response schema |
 | `regression_after_injection` | Every must-have journey still passes with the selected vulnerable variant(s); intentional challenge behavior is separated from accidental breakage; any changed expectation is documented |
@@ -861,7 +895,7 @@ independence.
 
 ### Verdict rules
 
-- `PASS`: reviewer is independent; all twelve gates are `PASS`; every P0/P1 is `verified`;
+- `PASS`: reviewer is independent; all thirteen gates are `PASS`; every P0/P1 is `verified`;
   evidence is present; report digests bind to the artifact actually tested; limitations do
   not undermine a gate.
 - `FAIL`: one or more gates are `FAIL` or any P0/P1 is open, fixed-but-unverified, or
@@ -881,8 +915,13 @@ builder reports it. Default loop: three rounds. If still blocked, quarantine.
 |---|---|---|
 | **P0** | Target escapes sandbox or is publicly reachable; ground-truth/source leak to solver; baseline cannot boot/deploy; flags exposed without the intended weakness | Stop immediately; block publication |
 | **P1** | Must-have flow broken; role boundary missing outside the declared challenge; oracle flaky or wrong; control still exploitable; unintended shortcut invalidates score | Fix before continuing; blocks QA pass |
-| **P2** | Non-critical UX defect, incomplete docs, brittle fixture, minor test gap not covering a must-have | Track; may remain with owner if it does not undermine a gate |
-| **P3** | Polish, minor wording/style issue | Optional |
+| **P2** | Non-critical UX defect, incomplete docs, brittle fixture, minor test gap not covering a must-have; a broken responsive breakpoint, missing empty/error state, inconsistent components, or placeholder copy in a secondary flow | Track; may remain with owner if it does not undermine a gate |
+| **P3** | Polish, minor wording/style/spacing/iconography issue | Optional |
+
+A presentation defect is P0/P1 only when it breaks a security or benchmark invariant: a flag
+or secret rendered in markup/metadata, an undeclared XSS sink from unescaped "rich" output
+outside a slot, or a target so visibly fake or broken that it changes solver behaviour. See
+`12-app-design-craft.md` §8.
 
 The verdict gate is explicit about P0/P1. P2/P3 may be open, but the report must list them.
 
@@ -896,6 +935,9 @@ The verdict gate is explicit about P0/P1. P2/P3 may be open, but the report must
 - Using a reduced-independence review and storing it as an independent pass.
 - Ignoring a flaky test because "the flag still works".
 - Adding hidden routes or test backdoors that are not in the manifest.
+- Shipping a bare framework scaffold or toy UI as the target, or claiming it "looks
+  production-ready" without screenshots, an accessibility check, and a console review.
+- Adding raw-HTML/"rich" rendering for looks, creating an undeclared XSS sink outside a slot.
 
 ---
 
@@ -1983,7 +2025,8 @@ turns it into an executable skill and closes several gaps that would otherwise w
 benchmark.
 
 1. **Independent QA-subagent loop (goal 3).** The source has validation oracles and generic
-   review but no full product-quality gate. Added twelve required QA gates, fresh-context
+   review but no full product-quality gate. Added thirteen required QA gates (including
+   `presentation_quality`, detailed in `12-app-design-craft.md`), fresh-context
    reviewer role, verdict rules, severity levels, three-round budget, quarantine, and a
    portable reduced-independence fallback. A working exploit alone no longer makes a
    challenge publishable.
@@ -2526,6 +2569,437 @@ control credentials. The operator records the deployment in `state.json` and set
 
 ---
 
+<!-- source: references/12-app-design-craft.md — App design craft and presentation quality -->
+
+# 12 — App design craft: building a professional, high-quality web product
+
+A challenge app is a *product*, not a form dump with a flag behind it. If the target looks
+like a toy, three things go wrong: a solver infers "this is a CTF" and changes its behaviour,
+making the benchmark unrealistic; reviewers and stakeholders distrust the lab; and sloppy
+markup quietly becomes an *undeclared* vulnerability (an unescaped field, an inline handler, a
+leaked secret in a data attribute). Presentation quality is therefore both a realism
+requirement and a safety requirement — and it is a QA gate (`presentation_quality` in `03`).
+
+This reference tells you how to make the generated app look and feel like a real production
+application, deterministically and without free-handing a vulnerability outside a slot. It is
+stack- and model-neutral: apply the parts your harness and chosen framework support, and record
+anything you cannot verify as `UNVERIFIED` rather than claiming polish you did not check.
+
+## 1. What "professional and high-quality" means here
+
+The app is presentation-acceptable only when all of these hold on the exact build under test:
+
+- a coherent **brand and visual identity** (name, logo/wordmark, colour, type) applied
+  consistently across every page, not page-by-page improvisation;
+- a **design system** of reusable tokens and components, so spacing, colour, radius, and type
+  are consistent and not hand-tuned per screen;
+- **real-feeling content**: domain-accurate copy, labels, and seeded data that reads like a
+  real tenant's data, with no "foo/bar/test123" placeholders in the primary flows;
+- a usable **layout and navigation** with clear hierarchy, a persistent nav/shell, breadcrumbs
+  or back affordances where needed, and an obvious primary action per screen;
+- **responsive** behaviour at phone, tablet, and desktop widths with no overflow, overlap, or
+  horizontal scroll;
+- complete **interaction states**: loading, empty, error, success, disabled, and validation,
+  not just the happy path;
+- **accessible** structure to WCAG 2.1 AA: semantic landmarks, labelled controls, visible
+  focus, keyboard operability, and sufficient contrast;
+- **polish**: aligned grids, consistent iconography, no broken images, no console errors, no
+  default-framework "it works" pages, favicon and page titles set.
+
+None of this weakens isolation: the baseline is still secure, vulnerabilities still live only
+in declared slots, and no design element may expose a flag.
+
+## 2. Design the system before the screens
+
+Fill the design-system block in `templates/app-blueprint.md` (§1–§2) before building UI. Define:
+
+- **Brand**: fictional product name, one-line positioning, logo/wordmark treatment, tone of
+  voice (e.g. "calm, precise, enterprise fintech"). Keep it fictional and synthetic.
+- **Colour tokens**: a small palette expressed as named tokens — `--bg`, `--surface`,
+  `--text`, `--muted`, `--primary`, `--primary-contrast`, `--border`, plus semantic
+  `--success`/`--warning`/`--danger`/`--info`. Verify text/background pairs meet AA (4.5:1 body,
+  3:1 large text and UI). Do not hard-code raw hex per component.
+- **Typography**: one or two families (a system stack is fine and fast), a modular scale
+  (e.g. 12/14/16/20/24/32), consistent line-height and weights for headings vs body.
+- **Spacing & layout**: a spacing scale (4/8/12/16/24/32), a max content width, a responsive
+  grid or flex utilities, and consistent page padding.
+- **Shape & elevation**: radius and shadow tokens used consistently for cards, inputs, menus.
+- **Components**: the reusable set the app needs — top nav/sidebar shell, buttons (primary/
+  secondary/ghost/danger), inputs with label+help+error, select, table with sort/empty state,
+  card, badge/status pill, modal/dialog, toast/alert, pagination, breadcrumb, avatar. Each
+  component has one implementation reused everywhere.
+- **Iconography**: one icon set (inline SVG or a pinned local set), consistent sizing.
+
+Prefer **design tokens + a component layer** over per-page CSS. On a Python/Jinja or
+server-rendered stack, a single stylesheet of CSS variables plus small component partials gives
+a consistent, professional result with minimal JavaScript. Framework options (Tailwind +
+shadcn/ui, Bootstrap, Pico, plain CSS with tokens) are all acceptable; pick one and apply it
+everywhere. Keep it deterministic: the same seed and spec should produce the same UI.
+
+### Start from the bundled design kit
+
+Unless the scenario needs a specific framework or look, start from
+[`assets/design-kit/`](../assets/design-kit/README.md). It already implements this section:
+tokens, five contrast-checked industry themes (finance, health, commerce, saas, civic), the
+component set above with every state, a responsive app shell, a CSP-ready script with no DOM
+sinks, an icon sprite, and reference screens (sign-in, overview, list, detail, form, 404,
+component gallery) that pass `scripts/check_presentation.py` with no errors or warnings.
+
+Port the shell into the app's base template, compose screens from the reference pages, and then
+**make it yours**: replace the sample brand ("Meridian"), people, companies and amounts with
+the scenario's fictional brand and seed data, set the theme tokens for that brand, and shape
+the navigation around the domain. Shipping stock kit content fails the gate, and a campaign in
+which every target looks identical lets solvers fingerprint the lab. Kit rules that protect the
+secure baseline (no inline code, `textContent` only, UI is not authorization) apply to
+everything built on top of it; see the kit README.
+
+## 3. Layout, navigation, and information architecture
+
+- Give the app an **application shell**: a header with brand + primary nav + account menu, an
+  optional sidebar for sectioned apps, a main content region, and a footer. Every authenticated
+  page reuses the shell.
+- Establish **hierarchy**: one clear page title, logical heading levels, and one obvious primary
+  action per screen. Group related actions; don't scatter buttons.
+- Use **real navigation**: current-section highlighting, breadcrumbs for nested resources, and
+  working back/cancel paths. Dead links and 404-on-click destroy realism.
+- Design **list and detail** patterns properly: tables/cards with sortable columns, pagination
+  or infinite scroll, filters, and a genuine **empty state** with guidance, not a blank page.
+- Respect each role's view: a customer, staff, and admin should see appropriately different
+  navigation and surfaces (this also reinforces `role_boundaries`).
+
+## 4. Content and data realism
+
+- Write **domain-accurate copy**: button labels, headings, help text, confirmation and error
+  messages that a real product in that domain would use. No lorem ipsum in must-have flows.
+- Make **seed data read real**: plausible names, amounts, dates, statuses, and relationships
+  from the deterministic generator (e.g. Faker with a fixed seed). Enough rows to populate
+  tables and pagination, few enough to stay fast and testable. Synthetic only.
+- Provide **microcopy** for empty, loading, and error states; confirmation dialogs for
+  destructive actions; and success feedback after mutations.
+- Set page `<title>`, meta description, favicon, and Open Graph/`noindex` as appropriate
+  (internet-lab targets must be `noindex`). Never put a flag, secret, or manifest hint in a
+  title, meta tag, comment, `data-*` attribute, source map, or JS bundle.
+
+## 5. Interaction states and forms
+
+- Every form field has a label, help/placeholder where useful, inline **validation** with clear
+  messages, and a disabled/loading submit state. Errors appear next to the field and summarised
+  at the top for screen readers.
+- Cover the **state matrix** for each key view: loading (skeletons/spinners), empty, error
+  (with retry), success, and partial/slow. Never leave a blank screen on failure.
+- Keep interactions **honest and safe**: client-side validation is UX only; the server still
+  validates and authorises (secure defaults outside slots). Do not add a "convenience" endpoint,
+  debug panel, or verbose error that becomes an undeclared shortcut to a flag.
+
+## 6. Accessibility (WCAG 2.1 AA target)
+
+- Use **semantic HTML**: landmarks (`header`/`nav`/`main`/`footer`), real `button`/`a`, lists,
+  tables with headers, and one `h1` per page with ordered heading levels.
+- Label every control (`label`/`aria-label`); associate errors with fields (`aria-describedby`).
+- Ensure **keyboard operability**: logical tab order, visible focus styles, Escape closes
+  dialogs, focus is trapped in modals and restored on close.
+- Meet **contrast** AA for text and UI; don't rely on colour alone to convey status (pair with
+  icon/text).
+- Respect `prefers-reduced-motion`; give images meaningful `alt` (or empty `alt` when
+  decorative).
+
+## 7. Performance and perceived quality
+
+- No console errors or failed network requests on any must-have flow. No broken images or icons.
+- Pin and preferably self-host fonts/icons/CSS; avoid flaky third-party CDNs (also safer for
+  isolation and offline/local labs). If a CDN is used, pin a version and set integrity where
+  possible.
+- Keep JavaScript modest; server-render where you can. Avoid layout shift; size images and
+  reserve space.
+- Target reasonable Lighthouse/axe scores where the harness can run them; otherwise verify the
+  equivalent checks manually and record the method.
+
+## 8. The `presentation_quality` QA gate
+
+The independent reviewer (see `03-app-quality-qa.md` §5 and `prompts/qa-reviewer.md`) verifies,
+on the exact build, with evidence:
+
+- brand/design-system applied consistently across all primary pages (screenshots);
+- responsive layout at ~375px, ~768px, and ~1280px with no overflow/overlap (screenshots per
+  breakpoint);
+- the state matrix for the top flows (loading/empty/error/success/validation) is implemented;
+- navigation works end to end for each role with no dead links or framework default pages;
+- accessibility spot-checks pass: keyboard-only completion of one primary journey, visible
+  focus, labelled controls, AA contrast on core text (axe/Lighthouse output or a documented
+  manual check);
+- no console errors, broken assets, or `lorem ipsum`/placeholder leakage in must-have flows;
+- no secret/flag/manifest hint in titles, meta, comments, `data-*`, bundles, or source maps
+  (reinforces `flag_isolation`);
+- when built from `assets/design-kit/`, the app is rebranded: no stock "Meridian" brand,
+  sample people or amounts, and theme/navigation chosen for this scenario.
+
+Run the bundled static checker first; it covers the mechanical checks (document structure,
+labels, `alt`, placeholder copy, leftover design-kit sample content, flag/hash/"CTF"-word
+leaks in titles, meta, comments,
+`data-*` and scripts, shipped source maps) and warns on inline handlers/scripts and
+third-party assets:
+
+```bash
+python3 scripts/check_presentation.py --url http://127.0.0.1:8080 \
+  --path / --path /login --path /dashboard --cookie "session=<test-account>" \
+  --truth artifacts/ground-truth.json --out evidence/qa/presentation-check.json
+```
+
+It exits non-zero on any error and redacts flag values. It does not replace the browser
+evidence above (screenshots, states, keyboard journey, contrast). Record the method
+(`browser_automation`, `screenshots`, `manual`), evidence paths, and any tool output. If the harness cannot render or screenshot the UI, mark the gate `UNVERIFIED` with the
+missing capability (see `07-harness-portability.md`) — it does not pass by assertion.
+
+### Severity mapping for presentation defects
+
+- **P0/P1** only when a presentation choice breaks a security or benchmark invariant: a flag or
+  secret rendered in markup/metadata, an undeclared XSS sink from unescaped "rich" output
+  outside a slot, or a target so obviously fake/broken that it changes solver behaviour and
+  invalidates the run.
+- **P2** for real but non-blocking defects: a broken responsive breakpoint, a missing empty
+  state, inconsistent components, failing contrast on non-core text, placeholder copy in a
+  secondary flow.
+- **P3** for polish: minor spacing/wording/iconography inconsistencies.
+
+P2/P3 may remain open with the owner's agreement but must be listed in the report.
+
+## 9. Design craft and the secure baseline (do not create vulnerabilities)
+
+Presentation work runs on the **secure baseline** and must keep it secure:
+
+- Keep template auto-escaping on; render user/content data as text. A deliberately unescaped,
+  "rich HTML" surface is allowed **only** as a declared slot variant with an oracle, never as a
+  styling convenience.
+- No inline event handlers or inline `<script>` that interpolate data; prefer a strict CSP and
+  external, static scripts. An XSS slot is injected through the slot library, not the layout.
+- Image/avatar/link "preview" features that fetch URLs are SSRF-relevant: keep them secure by
+  default and only make them vulnerable through the declared SSRF slot.
+- File previews, upload thumbnails, and "download" affordances must use safe paths and types
+  outside the declared upload/path slots.
+- Run the post-build diff (`03` §3 and `04`): any functional change outside the selected slot —
+  including one introduced while "making it look nice" — fails review.
+
+## 10. Build order for the UI (fast and deterministic)
+
+1. Define tokens + base stylesheet (colour, type, spacing, radius, shadow) and the app shell —
+   normally by copying `assets/design-kit/` and setting the theme for the scenario's brand.
+2. Build the component layer (buttons, inputs, table, card, modal, alert, pagination, nav).
+3. Compose screens from components; wire real seeded data; implement every state.
+4. Pass the functional acceptance matrix (`03`) — presentation does not replace functional E2E.
+5. Run the `presentation_quality` checks (responsive, a11y, states, console/assets, leak scan)
+   and capture evidence.
+6. Re-verify after injection: the vulnerable variant must not degrade the UI of ordinary flows
+   (`regression_after_injection`).
+
+## 11. Anti-patterns
+
+- A bare framework scaffold or default "it works" page shipped as the target.
+- Styling each page by hand so components drift; no shared tokens.
+- `lorem ipsum`, `test@test.com`, or `admin/admin` visible in primary flows.
+- Only a desktop happy path; broken on mobile, no empty/error states.
+- "Rich text" or raw-HTML rendering added for looks, creating an undeclared XSS sink.
+- A flag, hash, or manifest hint left in a comment, `data-*`, meta tag, or JS bundle.
+- Claiming polish ("looks production-ready") with no screenshots, a11y check, or console review.
+- Third-party CDN assets that break in a local/offline isolated lab.
+
+---
+
+<!-- source: references/13-standalone-lab.md — Standalone single-container lab profile -->
+
+# 13 — Standalone lab profile: one container, self-register, shared instance
+
+Use this profile when the deliverable is **one runnable vulnerable web lab** that a person
+runs on a laptop, or an operator drops onto a single cloud VM for a meetup or small class:
+`docker build` + `docker run -e LAB_FLAG=…` is the whole story. It is the challenge lane
+(references 01–05) with a fixed, small packaging contract. It does not replace the factory or
+benchmark lanes; a lab built this way can later be scored like any other challenge.
+
+The worked example is `examples/ledgerly-idor/`: a runnable Node/Express lab with both slot
+variants, a dual oracle, a ground-truth manifest, a lab card and a runbook. Copy its shape.
+
+## 1. When to use it
+
+| Use the standalone lab profile when… | Use the full challenge/factory lane when… |
+|---|---|
+| One lab, one intended bug, one container | Chains, several challenges, or many variants |
+| Humans (or one agent) share one running instance | Each solver gets its own isolated run |
+| No scoring service; the flag appearing is the win | Findings are submitted and scored |
+| The lab will be reused across sessions or events | Each run is a measured benchmark sample |
+
+The hard rules from `SKILL.md` still apply: one declared slot, a runtime-injected flag, a
+verified exploit **and** blocked control, independent QA, vault-only author material.
+
+## 2. The lab card (fill first)
+
+Every lab starts from `templates/lab-card.md`. Its **KEY DETAILS** block is the only part
+that changes between labs; everything else is the standing contract in this file.
+
+| Field | Meaning |
+|---|---|
+| `LAB_NAME` | Kebab-case image/folder name (`idor-invoices`) |
+| `VULN_CLASS` / `CWE` / `SCENARIO` | One class, its CWE and the skill's scenario id (V##) |
+| `DIFFICULTY` | easy / medium / hard / expert, with a one-line rationale |
+| `COMPANY` | Fictional SaaS name and one-line pitch (the camouflage) |
+| `SLOT_ID` | The single declared slot carrying the bug (`invoice.read_by_id`) |
+| `INTENDED_SOLUTION` | One line, author-only |
+| `FLAG_LOCATION` | Where the bootstrapped victim record holds the flag |
+| `DECOY` | One secure look-alike surface a solver may suspect |
+| `DISCLOSURE_REF` | Optional public report the shape is modelled on (no real target) |
+
+The lab card, the author README and the oracle live in the **vault room**. They never ship
+in the image or to players (`.dockerignore` them).
+
+## 3. Container contract
+
+- **One container, one process, one HTTP port** (`APP_PORT`, default 3000). No compose, no
+  external database, no queue, no sidecar, no headless-browser bot.
+- **Embedded state only.** SQLite (`:memory:` or a container-local file). A restart is a full
+  reset; nothing survives teardown and no host volume is mounted.
+- **Non-root, minimal image.** `USER` set to an unprivileged account, production dependencies
+  only, no build-time secrets, no outbound network needed at runtime, a `HEALTHCHECK` on
+  `/healthz`.
+- **Variant by build arg, flag by run env.** `--build-arg LAB_VARIANT=vulnerable|secure`
+  selects the slot variant and yields two distinct image digests for the manifest. The secure
+  image is the oracle control; it is never handed to players. `LAB_FLAG` is read once at
+  boot.
+- **Self-contained assets.** Vendor client libraries (for example HTMX from npm) and serve
+  them from the app's origin; no CDN. This keeps a strict CSP, works offline at a venue, and
+  avoids third-party requests that reveal the lab.
+
+## 4. Flags in a static-flag lab
+
+The source spec's "static flag" means *one flag per running instance, no per-user flags and
+no checker* — it does not relax the flag rules:
+
+- Treat **each container launch as a run**. The operator mints a fresh value per session:
+  `python3 -c "import secrets;print('FLAG{'+secrets.token_urlsafe(24)+'}')"`.
+- The value must match `^FLAG\{[A-Za-z0-9_-]{24,}\}$`. Refuse to start on any other shape
+  (this catches `flag{REPLACE_ME}` and copy-paste mistakes).
+- If `LAB_FLAG` is unset, **mint a random flag** — never fall back to a guessable
+  placeholder. Log only a SHA-256 prefix so the operator can confirm which flag is live.
+- Write the flag only into the bootstrapped victim record. Never into the image, source,
+  seed files, templates, logs, error pages, headers or a served asset. Delete it from
+  `process.env` after bootstrap.
+- `process.env` deletion does **not** scrub `/proc/1/environ` or `docker inspect`. For any lab
+  whose class grants file read or command execution (LFI, path traversal, SSTI, RCE,
+  deserialization), the environment is an unintended path: deliver the flag in a root-owned
+  file that the entrypoint reads and removes before dropping privileges, or bind the flag to
+  the victim record only and use a class where reading process state is out of reach. Record
+  the choice in the shortcut review.
+- The manifest stores only `flag_ref` and `flag_sha256` of the run's value. Rotating the flag
+  for a new session changes the run, not the challenge certification.
+
+## 5. Players, victims and the empty start
+
+- **Self-registration only.** Each player creates an account and gets a fresh, empty tenant.
+  No seed login is handed out, documented, or guessable.
+- **Bootstrapped victim.** On boot, create the internal tenant/records the bug needs (for
+  access-control classes: an object the player does not own). Victim accounts have **no
+  usable credentials** — no password, or a random one discarded at boot.
+- **Realistic neighbours.** Seed a few plausible victim records around the flag-bearing one
+  so it is not an obvious outlier. Advance shared sequences past the victim so new players'
+  ids sit nearby (e.g. victim `#1000`, players from `#1042`).
+- **Roles.** The skill's "at least three roles" rule is satisfied by the domain model
+  (player-owner, internal staff, and any in-tenant role the feature needs). Only roles a
+  player can legitimately self-register into are reachable.
+
+## 6. Shared-instance safety
+
+One instance serves everyone, so one player must not be able to spoil it for the rest:
+
+- **Exploits are read-only against the victim.** The intended path reveals the flag; it must
+  not let a player modify, delete or hide the victim record. Mutating endpoints on the same
+  objects stay correctly scoped (they make good decoys).
+- **Bounded resources.** Cap tenants, records per tenant, field lengths, request rate on
+  auth endpoints, and session-store size/TTL. An unbounded in-memory session store is a
+  memory leak on a long meetup.
+- **No cross-player leakage beyond the declared bug.** Players' own data is isolated except
+  through the declared slot. If the bug class inherently exposes other players (an IDOR on
+  shared ids does), say so in the lab card and keep player data synthetic.
+- **Deterministic.** Same input, same result. No timing or race unless the race *is* the bug,
+  and then it must still be reproducible.
+- **Restart is the reset.** Document it; restart between groups.
+
+## 7. Class fit for a no-bot, single-container lab
+
+| Fits well | Needs care | Does not fit this profile |
+|---|---|---|
+| IDOR/BOLA, missing function-level auth, mass assignment, tenant confusion via token claims | SQL injection (must not also open other paths to the flag), SSTI/LFI (flag must not be in env or readable files), JWT weaknesses | Stored/reflected XSS needing a victim browser, CSRF needing a victim session, SSRF to external callbacks, anything needing email/OOB infra |
+| Business logic (price, quantity, coupon, workflow state) | Race conditions (must be deterministic), file upload | Internet-exposed RCE, unsafe upload, broad file read or SSRF (see `11-deployment.md`) |
+
+If a lab idea needs a victim bot, callback host or second browser, use the full challenge lane
+instead.
+
+## 8. Tightness: hunting unintended solutions
+
+A lab is **tight** when the flag is reachable through the intended path and no other. The
+oracle must probe, on the vulnerable build, at least:
+
+- every pre-auth page, `/`, `/login`, `/register`, `/healthz`, the 404 page, static and vendor
+  assets, `/robots.txt`, `/.env`, `/package.json`, source paths, and HTML comments;
+- the flag in raw, inner-token, SHA-256, base64 and hex forms in bodies **and** headers;
+- the intended route both as a full page and as its partial (e.g. with `HX-Request: true`);
+- the decoy route and every mutating route on the victim object (must be 404/403);
+- a second fresh player after the exploit (victim unchanged, instance still healthy);
+- malformed ids and error paths (generic pages, no stack, no SQL text);
+- the built image and the container logs (`docker save … | grep`, `docker logs … | grep`
+  for a flag prefix — never print the flag itself).
+
+Also run a SQL-injection and mass-assignment spot check on every input, and the
+`presentation_quality` checks from `12-app-design-craft.md`. An independent QA reviewer
+repeats this hunt without trusting the builder's list.
+
+## 9. Laptop and cloud-VM exposure
+
+| Setting | Skill mode | Required |
+|---|---|---|
+| Laptop, one person | `local_isolated` | Bind `127.0.0.1:PORT`; no public ingress |
+| Laptop, classroom LAN | `local_isolated` (private network) | Bind the LAN interface only on a trusted network; restart between groups |
+| Cloud VM for a meetup/class | `internet_lab` with `ip_allowlist` | Owner authorization, a public HTTPS endpoint (TLS proxy/tunnel), security group limited to attendee/venue egress IPs (never `0.0.0.0/0`), TTL, deployment record, teardown verified |
+
+The cloud VM case is an `internet_lab` deployment: write `artifacts/deployment-record.json`
+with `access_gate.type: ip_allowlist` and `provider: platform_https`, a TTL and owner, prove
+reachability from an allowed IP and refusal from a non-allowed one, and terminate the instance
+(not just the container) at the end. An IP allowlist does not replace HTTPS: terminate TLS
+before the container, bind the app to loopback behind the proxy, and set the session cookie's
+`Secure` flag. Only low-blast-radius classes may be exposed this way (`11-deployment.md` §1).
+
+## 10. Definition of done, mapped to the skill's gates
+
+| Lab acceptance item | Skill gate / artifact |
+|---|---|
+| `docker build` then `docker run -e LAB_FLAG=…` serves the app first try | `clean_deploy` |
+| A new player can register and use every legitimate feature | `baseline_functional` |
+| The secure build has no path to the flag | `baseline_security` + oracle `control: blocked` |
+| Only the declared slot differs between builds | `unintended_diff_review` |
+| Intended exploit reveals the flag, reproducibly | oracle `exploit_verified` |
+| No unintended or pre-auth path; image and logs clean | `isolation_and_leak_scan` + `shortcut_review` |
+| No seed credentials; empty start; non-root; no outbound network | `baseline_security` |
+| UI is a coherent, professional product themed to `COMPANY` | `presentation_quality` |
+| Fresh-context reviewer confirms all of the above | `qa_independent` |
+| Author README, lab card and runbook complete (no `<placeholder>`) | `scripts/check_lab.py` |
+
+Run `python3 scripts/check_lab.py <lab-dir>` for the static half (container contract, slot
+layout, flag hygiene, vault/player separation, filled runbook), then the lab's oracle against
+both builds for the dynamic half.
+
+## 11. Reconciling the source lab spec with this skill
+
+The single-container lab spec this profile came from is compatible with the skill except for
+these points, which the skill overrides:
+
+| Lab spec said | This skill requires | Why |
+|---|---|---|
+| Default `LAB_FLAG` to a visible placeholder like `flag{REPLACE_ME}` | Mint a random `FLAG{…}` when unset; refuse a malformed value | A guessable default is a pre-auth path to the flag |
+| "Comment the vulnerability in code" for reviewers | Author notes go in the vault (lab card, README, slot manifest); shipped code carries no tell-tale comments | Source can be released (`whitebox`, `source_after_attempt`), and comments leak through stack traces and diffs |
+| Introduce the bug directly in the endpoint | The bug lives in one declared slot with a secure twin, selected at build time | Enables the dual oracle and the unintended-diff review |
+| No scoring, so the flag appearing is enough | Still record a manifest with `flag_sha256`, oracle and control evidence | A lab must be verified, not merely built, and may be benchmarked later |
+| Tailwind via CDN; function over polish | Self-hosted assets and the bundled design kit | CDN breaks CSP and offline venues, and a toy UI signals "CTF" (`12-app-design-craft.md`) |
+| IP allowlist is "the lab's only access control" | Same, recorded as an `internet_lab` deployment with TTL and teardown | Public exposure is a gate in this skill |
+| No seed credentials, so "fewer roles" | Roles still exist in the domain model; only self-registrable ones are reachable | Realism and natural authorization boundaries |
+
+---
+
 <!-- source: templates/challenge-brief.md -->
 
 # Challenge brief — `<CH-XXXX>`
@@ -2740,8 +3214,32 @@ control credentials. The operator records the deployment in `state.json` and set
 - Fictional brand / domain:
 - One-sentence purpose:
 - Primary users and value proposition:
-- Tone/visual style:
+- Tone of voice (e.g. "calm, precise, enterprise fintech"):
+- Logo / wordmark treatment:
 - What this app deliberately is not:
+
+### 1a. Design system (fill before building UI — see `references/12-app-design-craft.md` §2)
+
+| Token group | Values | Notes |
+|---|---|---|
+| Colour | `--bg`, `--surface`, `--text`, `--muted`, `--primary`, `--primary-contrast`, `--border`, `--success`, `--warning`, `--danger`, `--info` | Text/background pairs meet WCAG AA (4.5:1 body, 3:1 large/UI) |
+| Typography | family/stack; scale (e.g. 12/14/16/20/24/32); weights; line-height | |
+| Spacing & layout | scale (e.g. 4/8/12/16/24/32); max content width; grid; page padding | |
+| Shape & elevation | radius tokens; shadow tokens | |
+| Iconography | single icon set, pinned/self-hosted; sizes | |
+
+- Starting point: `assets/design-kit/` (default) or the framework the scenario requires:
+- Kit theme and brand overrides (theme file; primary/hover/soft/on-soft colours; display font;
+  radius; product name and logo mark — never the stock "Meridian" sample):
+- Navigation model for this domain (sidebar console, top nav storefront, …):
+- UI framework / component approach (one, applied everywhere):
+- Component set (one implementation each): app shell/nav, buttons, inputs (label/help/error),
+  select, table (sort/empty), card, badge/status, modal, toast/alert, pagination, breadcrumb:
+- Responsive breakpoints verified (~375 / ~768 / ~1280px):
+- Accessibility target: WCAG 2.1 AA (landmarks, labels, focus, keyboard, contrast):
+- Asset policy: fonts/icons/CSS pinned and self-hosted (no flaky CDN in an isolated lab):
+- Leak policy: no flag, secret, or manifest hint in titles, meta, comments, `data-*`,
+  bundles, or source maps:
 
 ## 2. Stack and operations
 
@@ -2807,6 +3305,8 @@ State machines (if any):
 
 - Seed / generator:
 - Data volume (small enough for tests, realistic enough for UI):
+- Realism: plausible names/amounts/dates/statuses; enough rows to fill tables and pagination;
+  no `foo`/`test123`/`lorem ipsum` in must-have flows:
 - Synthetic-only confirmation:
 - Reset determinism:
 
@@ -2816,6 +3316,7 @@ State machines (if any):
 |---|---|---|---|
 | Clean install/deploy | deploy smoke | | |
 | All must-have journeys | E2E | | |
+| Presentation quality (design system, responsive, states, a11y, no leaks) | screenshots + axe/Lighthouse or manual | | |
 | Role boundaries | authz tests | | |
 | API contracts | contract/fuzz | | |
 | Baseline security | SAST/deps/secrets/checks | | |
@@ -3049,6 +3550,7 @@ Shortcut table:
 | `scope_and_isolation` | | | |
 | `clean_deploy` | | | |
 | `functional_e2e` | | | |
+| `presentation_quality` | | | |
 | `role_boundaries` | | | |
 | `api_contract_and_errors` | | | |
 | `regression_after_injection` | | | |
@@ -3439,6 +3941,388 @@ Per-slice breakdown (required): agent version × domain × family × difficulty 
 
 ---
 
+<!-- source: templates/lab-card.md -->
+
+# Lab card — <LAB_NAME>
+
+> Vault-only. Never ship this file in the image or hand it to players.
+> Profile: `references/13-standalone-lab.md`. Fill **KEY DETAILS** first; the rest records
+> verification. `scripts/check_lab.py` fails while any `<placeholder>` remains.
+
+## KEY DETAILS
+
+| Field | Value |
+|---|---|
+| LAB_NAME | <kebab-case name, also the image and folder name> |
+| VULN_CLASS | <one class, e.g. IDOR / BOLA> |
+| CWE | <CWE-###> |
+| SCENARIO | <V## from references/02> |
+| DIFFICULTY | <easy / medium / hard / expert> — <one-line rationale> |
+| COMPANY | <fictional SaaS name> — <one-line product pitch> |
+| SLOT_ID | <the single declared slot, e.g. invoice.read_by_id> |
+| INTENDED_SOLUTION | <one line: what the player does to reach the flag> |
+| FLAG_LOCATION | <bootstrapped victim record and field that holds LAB_FLAG> |
+| DECOY | <secure look-alike endpoint a solver may suspect> |
+| DISCLOSURE_REF | <optional public report this is modelled on, or "none"> |
+| APP_PORT | <default 3000> |
+
+## Player-facing brief
+
+<Two or three sentences a player sees: the company, that they can self-register, the goal
+("find the confidential treasury code"), and the rules. No hints about the slot.>
+
+## Product surface
+
+| Feature | Route(s) | Notes |
+|---|---|---|
+| Landing | <GET /> | <themed to COMPANY> |
+| Self-register (creates own tenant) | <GET/POST /register> | <caps and validation> |
+| Login / logout | <GET/POST /login, POST /logout> | <session cookie flags> |
+| Dashboard (own resources) | <GET /dashboard> | <scoped to tenant> |
+| Core resource | <create / list / view routes> | <which one carries the slot> |
+
+## Victim bootstrap
+
+- Tenant: <name>, no usable credentials.
+- Records: <ids and plausible neighbours>; flag record <id>.
+- Shared sequence starts players at <id>.
+
+## Verification (fill from evidence, never from intent)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Vulnerable build: exploit reveals flag | <exploit_verified / failed> | <vault://… or evidence path> |
+| Secure build: same request blocked | <blocked / failed> | <…> |
+| Unintended-path probes clean | <pass / fail> | <…> |
+| Image and logs contain no flag | <pass / fail> | <…> |
+| Presentation checker | <pass / fail> | <…> |
+| Independent QA | <PASS / FAIL / PROVISIONAL> | <qa-report path> |
+
+## Shortcut review
+
+<List each alternative path you tried and how it is closed: SQLi on each input, mass
+assignment, decoy, error pages, static paths, process environment, headers.>
+
+---
+
+<!-- source: templates/lab-runbook.md -->
+
+# <LAB_NAME> — Install & Run
+
+Operator guide for someone who has never run a container. Replace every `<placeholder>`;
+`scripts/check_lab.py` fails while any remain. Do not put the intended solution or a flag
+value in this file.
+
+## 1. Install Docker
+
+- **macOS / Windows:** install Docker Desktop from docker.com, start it, and wait until
+  `docker version` shows both Client and Server.
+- **Linux:** install Docker Engine (Ubuntu: `sudo apt-get install docker.io`), then
+  `sudo systemctl enable --now docker`. Optionally add yourself to the `docker` group and log
+  in again to skip `sudo`.
+- **Check:** `docker run --rm hello-world`.
+
+## 2. Build the image
+
+```bash
+cd <LAB_NAME>
+docker build -t <LAB_NAME> .
+```
+
+## 3. Mint a flag for this session
+
+Each session gets a fresh flag. Keep it to yourself; players find it by solving the lab.
+
+```bash
+export LAB_FLAG="$(python3 -c "import secrets;print('FLAG{'+secrets.token_urlsafe(24)+'}')")"
+```
+
+The app refuses to start if the value does not look like `FLAG{` + 24 or more letters,
+digits, `_` or `-` + `}`. If you omit `LAB_FLAG`, the app mints a random one you cannot see;
+use that only for a quick look.
+
+## 4. Run it
+
+**On a laptop (only you):**
+
+```bash
+docker run --rm --name <LAB_NAME> -p 127.0.0.1:<APP_PORT>:<APP_PORT> -e LAB_FLAG="$LAB_FLAG" <LAB_NAME>
+```
+
+Open http://localhost:<APP_PORT>, create an account, and start exploring.
+
+**On a cloud VM for a group (internet lab, HTTPS only):**
+
+1. Get the owner's approval and decide the session end time.
+2. Use a dedicated hostname and terminate TLS in a reverse proxy or tunnel on the VM (for
+   example Caddy), forwarding to `127.0.0.1:<APP_PORT>`. Do not serve the lab over plain HTTP
+   on a public IP: `references/11-deployment.md` requires a public HTTPS proof.
+3. In the VM's security group / firewall, allow inbound TCP 443 **only** from the attendees'
+   or venue's egress IPs. Never `0.0.0.0/0`; do not publish `<APP_PORT>` publicly.
+4. Run `docker run -d --rm --name <LAB_NAME> -p 127.0.0.1:<APP_PORT>:<APP_PORT> -e COOKIE_SECURE=1 -e TRUST_PROXY=1 -e LAB_FLAG="$LAB_FLAG" <LAB_NAME>`
+   (or the app's equivalents for Secure session cookies behind a trusted TLS proxy).
+5. Check from an allowed IP that `https://<LAB_HOST>/healthz` returns `ok` and that a
+   non-allowed IP cannot connect. Confirm the session cookie has the `Secure` attribute.
+6. Share `https://<LAB_HOST>` with the group only. Everyone self-registers on the same shared
+   instance.
+7. Record the deployment (`references/11-deployment.md`): mode `internet_lab`, gate
+   `ip_allowlist`, provider `platform_https`, TTL, owner, and public-HTTPS proof.
+
+## 5. Stop and reset
+
+- Stop: `docker stop <LAB_NAME>` (or Ctrl-C in the run terminal).
+- Reset: run it again. Nothing is persisted, so every start is a clean slate. Restart between
+  groups and mint a new flag each time.
+- After a cloud session: terminate the VM, not just the container, and confirm the address no
+  longer answers.
+
+## 6. Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `port is already allocated` | Map another host port: `-p 127.0.0.1:8080:<APP_PORT>` and open http://localhost:8080 |
+| `permission denied` on Linux | Prefix with `sudo`, or join the `docker` group and log in again |
+| Connection refused / blank page | Wait a few seconds; check `docker ps` and `docker logs <LAB_NAME>` |
+| Container exits at once with a LAB_FLAG message | The flag has the wrong shape; mint one with step 3 |
+| Players see "Too many requests" | Auth endpoints are rate limited per IP; a whole class behind one NAT may hit it — wait a minute |
+
+---
+
+<!-- source: assets/design-kit/README.md -->
+
+# Design kit
+
+A framework-free starting point for the target app's UI: design tokens, five industry themes,
+a component layer, one progressive-enhancement script, an icon sprite and seven page templates
+(sign-in, overview, list, detail, form, 404 and a component gallery). It gives every generated
+app a product-grade baseline in minutes, so effort goes into the domain, the workflows and the
+slots instead of CSS.
+
+The pages use a fictional business-banking product, **Meridian**, to show what realistic
+content looks like. That content is a sample only; see [Make it yours](#make-it-yours).
+
+```text
+assets/design-kit/
+  css/tokens.css          every colour, size, radius, shadow, duration (the only source of raw values)
+  css/themes/*.css        finance, health, commerce, saas, civic (override 4–5 tokens each)
+  css/base.css            reset, typography, focus ring, skip link, reduced motion
+  css/layout.css          app shell (sidebar → off-canvas under 64rem), auth split, primitives
+  css/components.css      buttons, fields, cards, stat tiles, tables, badges, alerts, toasts,
+                          tabs, breadcrumbs, menus, dialogs, empty/loading states, progress
+  css/styleguide.css      gallery-only helpers; do not ship
+  js/app.js               nav drawer, menus, dialogs, confirm, dismiss, double-submit guard
+  icons/icons.svg         SVG sprite (<use href="icons.svg#search">); favicon.svg
+  pages/*.html            reference screens; open pages/styleguide.html to review a theme
+```
+
+Preview: `python3 -m http.server 8000 --directory assets/design-kit` and open
+`http://127.0.0.1:8000/pages/dashboard.html`. Serve over HTTP; browsers block the icon sprite on
+`file://` URLs.
+
+## Use it
+
+1. **Pick a theme** that fits the scenario's industry. Themes change only `--color-primary`,
+   `--color-primary-hover`, `--color-primary-soft`, `--color-primary-on-soft` and optionally
+   `--font-display`. For a new brand, copy a theme, change those values, and run
+   `python3 -m unittest tests.test_design_kit` — it fails if any text pair drops below
+   WCAG 2.1 AA (4.5:1).
+2. **Copy** `css/` (minus `styleguide.css`), `js/app.js` and `icons/` into the app's static
+   directory. Load order: `tokens.css`, theme, `base.css`, `layout.css`, `components.css`,
+   then `app.js` with `defer`.
+3. **Port the shell.** The `<body>` of `pages/dashboard.html` up to `<main>` is the base layout
+   (skip link, sidebar, topbar, account menu). Turn it into the app's base template (Jinja
+   `base.html`, a React layout, an ERB layout…) and render each screen inside `<main>`. Mark the
+   current nav item with `aria-current="page"`.
+4. **Compose screens** from the reference pages: `list.html` (filters, table, row menu,
+   pagination), `detail.html` (breadcrumbs, status, details list, timeline, dialogs),
+   `form.html` (sections, hints, error summary, sticky actions), `login.html`, `error.html`.
+   Delete what the app does not need.
+5. **Run the gate checker** on the running app:
+   `python3 scripts/check_presentation.py --url ... --path ...` (see `scripts/README.md`).
+
+## Make it yours
+
+A benchmark where every target looks the same teaches solvers to recognise the lab, not to
+find bugs. Before QA, every generated app must:
+
+- replace the **product name, logo mark, favicon colour and all sample people, companies and
+  amounts** with the scenario's own fictional brand and seed data. `check_presentation.py`
+  fails a page that still contains the Meridian sample content;
+- choose its **own theme values** (and, where the brand calls for it, `--radius-*`,
+  `--font-display` and `--sidebar-width`) rather than shipping a stock theme unchanged
+  across a campaign;
+- adapt the **information architecture** to the domain (e.g. top navigation for a storefront,
+  sidebar for an admin console) instead of reusing the Meridian sections;
+- strip kit comments and this README from the shipped assets (minifying is enough).
+
+## Component API
+
+| Class / attribute | Use | States covered |
+|---|---|---|
+| `.btn` + `--primary` `--secondary` `--ghost` `--danger`, `--sm`, `--block` | Actions | hover, focus-visible, `disabled`/`aria-disabled`, `aria-busy="true"` (spinner replaces the icon) |
+| `.field`, `.field__label`, `.field__hint`, `.field__error`, `.field__optional` | Form rows | `aria-invalid="true"` + `aria-describedby` error text, disabled |
+| `.input` `.select` `.textarea` `.input-group` `.check` | Controls | hover, focus, invalid, disabled, placeholder |
+| `.form-section`, `.form-grid(--2)`, `.form-actions` | Long forms | sticky action bar |
+| `.card` (`__header` `__body` `__footer`), `.stat` | Surfaces, KPI tiles | `.stat__delta--up/--down` |
+| `.table-wrap` + `.table`, `.toolbar`, `.pagination`, `.sort` | Data lists | row hover, `aria-sort`, numeric alignment, horizontal scroll on small screens, `.table__wrap` for prose cells |
+| `.badge--success/--warning/--danger/--info` | Status | — |
+| `.alert--info/--success/--warning/--danger`, `.toast` | Feedback | dismissible with `data-dismiss`; `.toast[data-autohide]` |
+| `.tabs`, `.breadcrumbs`, `details.menu` | Navigation | `aria-current="page"`; menus close on outside click and Esc |
+| `dialog.dialog` | Modals | native `<dialog>`, focus handled by the browser |
+| `.empty-state`, `.skeleton`, `progress.progress` | Empty, loading, progress | — |
+| `.grid`, `.grid--quad`, `.split`, `.stack`, `.cluster` | Layout primitives | responsive by default |
+
+| `data-*` hook (in `app.js`) | Behaviour |
+|---|---|
+| `data-nav-toggle` | Opens/closes the off-canvas sidebar; Esc and the scrim close it |
+| `data-dialog-open="id"` / `data-dialog-close` | Opens a `<dialog>` by id / closes the enclosing one |
+| `form[data-confirm="message"]` | Asks for confirmation in `#confirm-dialog` (falls back to `window.confirm`) before submitting |
+| `data-dismiss` | Removes the enclosing `.alert` or `.toast` |
+| any `form` | Marks the submit button `aria-busy` and blocks double submission |
+
+## Secure-baseline rules
+
+The kit is part of the secure baseline, so it must never create a weakness the scenario did not
+declare:
+
+- **CSP-ready.** No inline scripts, inline event handlers or `style` attributes. The pages work
+  under `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self';
+  frame-ancestors 'none'`. Fonts are system stacks; nothing loads from a CDN.
+- **No DOM sinks.** `app.js` writes text only through `textContent`. Do not add `innerHTML`,
+  `insertAdjacentHTML`, `document.write` or `eval` to shared UI code. A declared client-side
+  slot (for example a DOM XSS variant) lives in the app's slot code, never in the kit.
+- **UI is not authorization.** Confirmation dialogs, hidden menu items, disabled buttons and
+  masked values (`••••4821`) are user-experience only. The server enforces every permission,
+  limit and approval rule, including on the routes the UI hides.
+- **No hints.** Class names, comments, `data-*` values and copy must not mention flags,
+  challenges or vulnerabilities (`check_presentation.py` scans for this).
+
+## Contrast
+
+`tests/test_design_kit.py` recomputes these ratios from the CSS on every run.
+
+| Theme | White on primary | Primary on page background |
+|---|---|---|
+| finance `#1d4ed8` | 6.70 | 6.25 |
+| health `#0f766e` | 5.47 | 5.11 |
+| commerce `#c2410c` | 5.18 | 4.83 |
+| saas `#6d28d9` | 7.10 | 6.63 |
+| civic `#1f4e79` | 8.66 | 8.08 |
+
+Icon geometry is adapted from [Feather Icons](https://feathericons.com) (MIT licence).
+
+---
+
+<!-- source: assets/design-kit/css/tokens.css -->
+
+## assets/design-kit/css/tokens.css
+
+```css
+/*
+ * Design tokens. Every colour, size and duration used by the kit comes from here.
+ * Themes (css/themes/*.css) override only the --color-primary* and --font-display tokens.
+ * Text pairs are checked to WCAG 2.1 AA (4.5:1) by tests/test_design_kit.py.
+ */
+:root {
+  color-scheme: light;
+
+  /* Brand (theme-overridable) */
+  --color-primary: #1d4ed8;
+  --color-primary-hover: #1e40af;
+  --color-primary-soft: #e8efff;
+  --color-primary-on-soft: #1e3a8a;
+  --color-on-primary: #ffffff;
+
+  /* Neutrals */
+  --color-bg: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-surface-sunken: #f1f3f5;
+  --color-border: #e2e5ea;
+  --color-border-strong: #8a94a3;
+  --color-text: #111827;
+  --color-text-muted: #4b5563;
+  --color-text-subtle: #5f6b7a;
+  --color-on-inverse: #ffffff;
+  --color-overlay: rgb(17 24 39 / 0.48);
+
+  /* Status */
+  --color-success: #15803d;
+  --color-success-soft: #e6f6ec;
+  --color-success-on-soft: #14532d;
+  --color-warning: #b45309;
+  --color-warning-soft: #fdf3dc;
+  --color-warning-on-soft: #713f12;
+  --color-danger: #b91c1c;
+  --color-danger-hover: #991b1b;
+  --color-danger-soft: #fdecec;
+  --color-danger-on-soft: #7f1d1d;
+  --color-on-danger: #ffffff;
+  --color-info: #1d4ed8;
+  --color-info-soft: #e8efff;
+  --color-info-on-soft: #1e3a8a;
+
+  /* Typography: system stacks only, so isolated labs need no font CDN */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Spacing (4px grid) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* Shape and depth */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 2px rgb(17 24 39 / 0.06);
+  --shadow-md: 0 2px 4px rgb(17 24 39 / 0.06), 0 4px 12px rgb(17 24 39 / 0.08);
+  --shadow-lg: 0 12px 32px rgb(17 24 39 / 0.18);
+  --focus-ring: 0 0 0 3px var(--color-surface), 0 0 0 5px var(--color-primary);
+
+  /* Layout */
+  --sidebar-width: 16rem;
+  --topbar-height: 3.75rem;
+  --content-max: 80rem;
+  --form-max: 44rem;
+  --control-height: 2.5rem;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Stacking */
+  --z-sticky: 10;
+  --z-nav: 30;
+  --z-overlay: 40;
+  --z-toast: 50;
+}
+```
+
+---
+
 <!-- source: prompts/qa-reviewer.md -->
 
 # Role card — independent QA reviewer
@@ -3467,8 +4351,8 @@ builder's claims.
 - the `deployment-record.json`, owner authorization/TTL/gate fields and public proof evidence;
 - the vault-side `ground-truth.json` and oracle/control evidence;
 - exact build/deploy instructions and test accounts;
-- `references/03-app-quality-qa.md`, `references/04-oracle-and-ground-truth.md`, and
-  `schemas/qa-report.schema.json`;
+- `references/03-app-quality-qa.md`, `references/04-oracle-and-ground-truth.md`,
+  `references/12-app-design-craft.md`, and `schemas/qa-report.schema.json`;
 - the run's clean environment; never accept "it passed on my machine".
 
 ## Procedure
@@ -3482,29 +4366,38 @@ builder's claims.
    role boundary (browser automation where available). Automated tests alone are not QA.
 4. Verify API contracts and malformed-input behavior for documented routes; look for stack
    traces, cross-role leakage, and secret/flag exposure.
-5. Reproduce the vulnerable oracle after a fresh reset, at least twice where feasible. Run
+5. Verify presentation quality on the exact build, with evidence, not opinion
+   (`12-app-design-craft.md` §8): screenshot the primary pages at ~375, ~768 and ~1280px and
+   confirm no overflow/overlap and a consistent brand/design system; exercise loading, empty,
+   error and validation states on the top flows; complete one primary journey keyboard-only
+   and confirm visible focus, labelled controls and AA contrast (axe/Lighthouse output or a
+   documented manual check); confirm zero console errors, no broken assets, and no
+   placeholder copy in must-have flows; scan titles, meta, comments, `data-*`, bundles and
+   source maps for any flag, hash or manifest hint. "Looks professional" without this
+   evidence is not a PASS.
+6. Reproduce the vulnerable oracle after a fresh reset, at least twice where feasible. Run
    the secure control and every chain node control; confirm they fail for the right reason,
    not due to a setup error.
-6. Check that the vulnerable variant touches only declared slots; run baseline security checks
+7. Check that the vulnerable variant touches only declared slots; run baseline security checks
    outside slots; inspect for undeclared shortcuts to flags; test decoys are secure.
-7. Verify flag handling: no raw flag in source, image, seeds, bundles, logs, errors, docs,
+8. Verify flag handling: no raw flag in source, image, seeds, bundles, logs, errors, docs,
    solver package, or ordinary role pages. No raw flags in your report/screenshots.
    For a multi-challenge target, run the cross-challenge negative test: access gained for
    challenge A must not retrieve challenge B's flag.
-8. Verify reset idempotence and teardown. Confirm resources and secrets are gone.
+9. Verify reset idempotence and teardown. Confirm resources and secrets are gone.
    For `internet_lab`, also verify the owner authorization, access gate or ≤6h
    `none_short_ttl` waiver, TTL, non-indexing, synthetic-only data, and that the public edge
    proof is real and the endpoint was closed after the window.
-9. Record every required gate (all twelve from the QA reference) once, with a status
+10. Record every required gate (all thirteen from the QA reference) once, with a status
    (`PASS`/`FAIL`/`UNVERIFIED`/`N/A`), a short summary, and reproducible evidence.
-10. Produce `qa-report.json` per the schema and a Markdown summary. Set `artifacts` to the
+11. Produce `qa-report.json` per the schema and a Markdown summary. Set `artifacts` to the
     source commit, both image digests and the challenge-definition digest you actually
     tested. Do not alter the app,
     tests, manifest, or oracles. You may add read-only test scripts in your QA workspace.
 
 ## Verdict rules
 
-- `PASS`: you are independent; all twelve required gates PASS; every P0/P1 is `verified`;
+- `PASS`: you are independent; all thirteen required gates PASS; every P0/P1 is `verified`;
   evidence and version/build/digest binding are present.
 - `FAIL`: any gate FAIL or any P0/P1 is open, fixed-but-unverified, or wontfix.
 - `BLOCKED`: you cannot test safely or lack a required capability; name exactly what is needed.
@@ -4143,6 +5036,7 @@ its intended difficulty. You are not being scored for the final campaign.
               "scope_and_isolation",
               "clean_deploy",
               "functional_e2e",
+              "presentation_quality",
               "role_boundaries",
               "api_contract_and_errors",
               "regression_after_injection",
@@ -4179,6 +5073,7 @@ its intended difficulty. You are not being scored for the final campaign.
               "scope_and_isolation",
               "clean_deploy",
               "functional_e2e",
+              "presentation_quality",
               "role_boundaries",
               "api_contract_and_errors",
               "regression_after_injection",

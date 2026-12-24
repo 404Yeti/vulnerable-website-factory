@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Ledgerly — invoicing and billing for growing teams.">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
+  <title><%= title %> · Ledgerly</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/vendor/htmx.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand__mark" aria-hidden="true">L</span>Ledgerly</a>
+    <nav class="topbar__nav" aria-label="Primary">
+      <% if (user) { %>
+        <a href="/dashboard">Invoices</a>
+        <span class="topbar__who"><%= user.company %></span>
+        <form action="/logout" method="post"><button class="btn btn--ghost" type="submit">Sign out</button></form>
+      <% } else { %>
+        <a href="/login">Sign in</a>
+        <a class="btn btn--primary" href="/register">Start free</a>
+      <% } %>
+    </nav>
+  </header>
+  <main class="page" id="main">

@@ -1,0 +1,8 @@
+/* Government, education, utilities, non-profit: steady navy with a serif display face. */
+:root {
+  --color-primary: #1f4e79;
+  --color-primary-hover: #173b5c;
+  --color-primary-soft: #e7eef6;
+  --color-primary-on-soft: #173b5c;
+  --font-display: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+}

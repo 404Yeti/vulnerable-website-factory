@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Search, filter and manage outgoing payments.">
+  <title>Payments · Meridian</title>
+  <link rel="icon" href="../icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/themes/finance.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <script src="../js/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Primary">
+      <div class="sidebar__brand">
+        <a class="brand" href="dashboard.html"><span class="brand__mark" aria-hidden="true">M</span>Meridian</a>
+      </div>
+      <nav class="sidebar__nav" aria-label="Main">
+        <div class="nav">
+          <a class="nav__link" href="dashboard.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#home"></use></svg>Overview</a>
+          <a class="nav__link" href="list.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#credit-card"></use></svg>Payments<span class="nav__count">42</span></a>
+          <a class="nav__link" href="form.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#send"></use></svg>New payment</a>
+        </div>
+        <p class="nav__section">Workspace</p>
+        <div class="nav">
+          <a class="nav__link" href="styleguide.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#sliders"></use></svg>Components</a>
+          <a class="nav__link" href="login.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#log-out"></use></svg>Sign out</a>
+        </div>
+      </nav>
+      <div class="sidebar__footer">
+        <div class="cluster">
+          <span class="avatar" aria-hidden="true">DW</span>
+          <div class="text-sm">
+            <div>Dana Whitfield</div>
+            <div class="text-subtle text-xs">Finance manager</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <button class="scrim" type="button" tabindex="-1" aria-label="Close navigation" hidden></button>
+
+    <div class="app__main">
+      <header class="topbar">
+        <button class="icon-btn topbar__menu" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#menu"></use></svg>
+          <span class="visually-hidden">Open navigation</span>
+        </button>
+        <form class="topbar__search" role="search" action="list.html">
+          <label class="visually-hidden" for="global-search">Search payments and payees</label>
+          <svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#search"></use></svg>
+          <input class="input" id="global-search" name="q" type="search" placeholder="Search payments and payees" autocomplete="off">
+        </form>
+        <div class="topbar__actions">
+          <a class="icon-btn" href="list.html?status=pending">
+            <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#bell"></use></svg>
+            <span class="icon-btn__dot" aria-hidden="true"></span>
+            <span class="visually-hidden">Notifications (2 unread)</span>
+          </a>
+          <details class="menu">
+            <summary class="user-chip" aria-label="Account menu for Dana Whitfield">
+              <span class="avatar" aria-hidden="true">DW</span>
+              <svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#chevron-down"></use></svg>
+            </summary>
+            <div class="menu__list">
+              <a class="menu__item" href="form.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#user"></use></svg>Profile</a>
+              <a class="menu__item" href="styleguide.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#sliders"></use></svg>Preferences</a>
+              <hr class="menu__divider">
+              <a class="menu__item" href="login.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#log-out"></use></svg>Sign out</a>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      <main class="page" id="main">
+        <div class="page__header">
+          <div>
+            <h1>Payments</h1>
+            <p class="page__subtitle">All outgoing payments from your business accounts.</p>
+          </div>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="list.html?export=csv"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#download"></use></svg>Export CSV</a>
+            <a class="btn btn--primary" href="form.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#plus"></use></svg>New payment</a>
+          </div>
+        </div>
+
+        <div class="stack stack--lg">
+          <nav class="tabs" aria-label="Payment status">
+            <a class="tabs__link" href="list.html" aria-current="page">All <span class="text-subtle">42</span></a>
+            <a class="tabs__link" href="list.html?status=pending">Pending approval <span class="text-subtle">2</span></a>
+            <a class="tabs__link" href="list.html?status=scheduled">Scheduled <span class="text-subtle">5</span></a>
+            <a class="tabs__link" href="list.html?status=paid">Paid <span class="text-subtle">33</span></a>
+            <a class="tabs__link" href="list.html?status=returned">Returned <span class="text-subtle">2</span></a>
+          </nav>
+
+          <section class="card" aria-labelledby="payments-title">
+            <h2 class="visually-hidden" id="payments-title">Payment list</h2>
+            <form class="toolbar" action="list.html" method="get">
+              <div class="field field--search">
+                <label class="field__label" for="filter-q">Search</label>
+                <input class="input" id="filter-q" name="q" type="search" placeholder="Payee, reference or amount">
+              </div>
+              <div class="field">
+                <label class="field__label" for="filter-method">Method</label>
+                <select class="select" id="filter-method" name="method">
+                  <option value="">All methods</option>
+                  <option value="ach">ACH</option>
+                  <option value="wire">Wire</option>
+                  <option value="check">Check</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="filter-range">Date</label>
+                <select class="select" id="filter-range" name="range">
+                  <option value="30">Last 30 days</option>
+                  <option value="90">Last 90 days</option>
+                  <option value="ytd">Year to date</option>
+                </select>
+              </div>
+              <button class="btn btn--secondary" type="submit"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#filter"></use></svg>Apply</button>
+            </form>
+
+            <div class="table-wrap">
+              <table class="table">
+                <caption class="visually-hidden">Payments, newest first</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Payee</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Method</th>
+                    <th scope="col" aria-sort="descending"><a class="sort" href="list.html?sort=date">Date<svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#chevron-down"></use></svg></a></th>
+                    <th scope="col" class="numeric">Amount</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><a class="table__primary" href="detail.html">Northwind Logistics</a><span class="table__secondary">PAY-20418 · Freight December</span></td>
+                    <td><span class="badge badge--warning">Pending approval</span></td>
+                    <td>Wire</td>
+                    <td>Dec 22, 2026</td>
+                    <td class="numeric">$12,400.00</td>
+                    <td>
+                      <details class="menu">
+                        <summary class="icon-btn" aria-label="Actions for PAY-20418"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#more-horizontal"></use></svg></summary>
+                        <div class="menu__list">
+                          <a class="menu__item" href="detail.html">View details</a>
+                          <a class="menu__item" href="form.html">Duplicate</a>
+                          <hr class="menu__divider">
+                          <form action="list.html" method="post" data-confirm="Cancel the $12,400.00 wire to Northwind Logistics? This cannot be undone.">
+                            <button class="menu__item menu__item--danger" type="submit">Cancel payment</button>
+                          </form>
+                        </div>
+                      </details>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><a class="table__primary" href="detail.html">Bluepeak Software</a><span class="table__secondary">PAY-20417 · Annual licence</span></td>
+                    <td><span class="badge badge--warning">Pending approval</span></td>
+                    <td>ACH</td>
+                    <td>Dec 22, 2026</td>
+                    <td class="numeric">$5,850.00</td>
+                    <td>
+                      <details class="menu">
+                        <summary class="icon-btn" aria-label="Actions for PAY-20417"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#more-horizontal"></use></svg></summary>
+                        <div class="menu__list">
+                          <a class="menu__item" href="detail.html">View details</a>
+                          <a class="menu__item" href="form.html">Duplicate</a>
+                        </div>
+                      </details>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><a class="table__primary" href="detail.html">Harbor &amp; Finch LLP</a><span class="table__secondary">PAY-20409 · Retainer Q1</span></td>
+                    <td><span class="badge badge--info">Scheduled</span></td>
+                    <td>ACH</td>
+                    <td>Dec 28, 2026</td>
+                    <td class="numeric">$7,200.00</td>
+                    <td>
+                      <details class="menu">
+                        <summary class="icon-btn" aria-label="Actions for PAY-20409"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#more-horizontal"></use></svg></summary>
+                        <div class="menu__list">
+                          <a class="menu__item" href="detail.html">View details</a>
+                          <a class="menu__item" href="form.html">Duplicate</a>
+                        </div>
+                      </details>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><a class="table__primary" href="detail.html">Cedar Grove Facilities</a><span class="table__secondary">PAY-20402 · Office cleaning</span></td>
+                    <td><span class="badge badge--success">Paid</span></td>
+                    <td>ACH</td>
+                    <td>Dec 19, 2026</td>
+                    <td class="numeric">$3,125.40</td>
+                    <td>
+                      <details class="menu">
+                        <summary class="icon-btn" aria-label="Actions for PAY-20402"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#more-horizontal"></use></svg></summary>
+                        <div class="menu__list">
+                          <a class="menu__item" href="detail.html">View details</a>
+                          <a class="menu__item" href="form.html">Duplicate</a>
+                        </div>
+                      </details>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><a class="table__primary" href="detail.html">Lumen Print Co.</a><span class="table__secondary">PAY-20396 · Brochures</span></td>
+                    <td><span class="badge badge--danger">Returned</span></td>
+                    <td>Wire</td>
+                    <td>Dec 17, 2026</td>
+                    <td class="numeric">$980.00</td>
+                    <td>
+                      <details class="menu">
+                        <summary class="icon-btn" aria-label="Actions for PAY-20396"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#more-horizontal"></use></svg></summary>
+                        <div class="menu__list">
+                          <a class="menu__item" href="detail.html">View details</a>
+                          <a class="menu__item" href="form.html">Retry payment</a>
+                        </div>
+                      </details>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><a class="table__primary" href="detail.html">Atlas Freight Partners</a><span class="table__secondary">PAY-20391 · Invoice 7731</span></td>
+                    <td><span class="badge badge--success">Paid</span></td>
+                    <td>Check</td>
+                    <td>Dec 15, 2026</td>
+                    <td class="numeric">$2,460.75</td>
+                    <td>
+                      <details class="menu">
+                        <summary class="icon-btn" aria-label="Actions for PAY-20391"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#more-horizontal"></use></svg></summary>
+                        <div class="menu__list">
+                          <a class="menu__item" href="detail.html">View details</a>
+                          <a class="menu__item" href="form.html">Duplicate</a>
+                        </div>
+                      </details>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <nav class="pagination" aria-label="Pagination">
+              <span>Showing <strong>1–6</strong> of <strong>42</strong> payments</span>
+              <div class="cluster">
+                <a class="btn btn--secondary btn--sm" href="list.html" aria-disabled="true"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#chevron-left"></use></svg>Previous</a>
+                <a class="btn btn--secondary btn--sm" href="list.html?page=2">Next<svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#chevron-right"></use></svg></a>
+              </div>
+            </nav>
+          </section>
+        </div>
+      </main>
+      <footer class="site-footer">© 2026 Meridian Financial · Deposits insured up to applicable limits</footer>
+    </div>
+  </div>
+  <dialog class="dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <div class="dialog__body">
+        <h2 id="confirm-title">Are you sure?</h2>
+        <p data-confirm-message>Please confirm this action.</p>
+      </div>
+      <div class="dialog__actions">
+        <button class="btn btn--secondary" type="submit" value="cancel">Go back</button>
+        <button class="btn btn--primary" type="submit" value="confirm">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

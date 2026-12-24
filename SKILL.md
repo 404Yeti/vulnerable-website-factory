@@ -3,7 +3,7 @@ name: vulnerable-website-factory
 description: Design, build, verify, deploy, and benchmark intentionally vulnerable web applications in an isolated sandbox or an explicitly authorized, time-boxed internet lab. Covers realistic app generation, easy-to-expert difficulty, exploit chains, synthetic zero-day-like scenarios, per-run flags, dual secure/vulnerable oracles, independent QA-subagent loops, black-box scoring, retrospective white-box learning, and local or public deployment. Use for vulnerable websites, pentest labs, CTF-style benchmarks, security training targets, or evaluating and improving agentic pentesters.
 compatibility: Agent Skills format with progressive disclosure. No vendor-specific tools are required; any harness with an isolated execution sandbox, filesystem, HTTP access, and ideally a fresh-context QA subagent can run it. Temporary internet-lab exposure uses an HTTPS tunnel or platform and explicit time-boxed authorization. Capability fallbacks are defined in references/07-harness-portability.md.
 metadata:
-  version: "1.1.0"
+  version: "1.3.0"
 ---
 
 # Vulnerable Website Factory
@@ -48,6 +48,7 @@ you cannot verify `UNVERIFIED` rather than inventing evidence.
 | Lane | Use when | Start with |
 |---|---|---|
 | **Challenge** | One vulnerable app/lab or one scored exploit target | `templates/challenge-brief.md`; references 01–05 |
+| **Standalone lab** | One self-contained Docker lab people run on a laptop or a shared, IP-allowlisted VM: self-register, one flag per launch, no bot | `templates/lab-card.md`; reference 13 and `examples/ledgerly-idor/` |
 | **Campaign** | Compare agent versions, measure recall/precision, or test an agentic pentester | challenge lane first, then references 06 and 10 |
 | **Factory** | Repeated generation, many variants, queueing, dashboards, multiple adapters | references 01–10, especially 10 |
 
@@ -72,6 +73,8 @@ and stop conditions. Then load the files relevant to the current stage:
 | `09-source-traceability.md` | Mapping back to the source V2 platform specification |
 | `10-platform-mode.md` | Building the persistent factory/benchmark platform |
 | `11-deployment.md` | `local_isolated` vs authorized `internet_lab` exposure, tunnel/platform adapters, TTL, teardown |
+| `12-app-design-craft.md` | Making the app look and behave like a real, professional product: design system, layout, realistic content, states, accessibility, and the `presentation_quality` gate |
+| `13-standalone-lab.md` | Building one runnable single-container lab: lab card, container contract, runtime flag, self-register and bootstrapped victim, shared-instance safety, tightness probes, laptop/VM exposure |
 
 ## Artifact and state model
 
@@ -131,6 +134,13 @@ retry budget is exhausted. Never move past a failed gate by editing its status.
 - Use a realistic domain (the source archetypes are banking, e-commerce, healthcare, HR/payroll,
   and SaaS admin), real workflows, at least three roles, synthetic deterministic seed data,
   and clear business invariants. Fill `templates/app-blueprint.md`.
+- Build it as a professional product, not a scaffold: define the design system (tokens,
+  components, app shell) before screens, use realistic copy and seed data, implement every
+  loading/empty/error/validation state, and target responsive WCAG 2.1 AA. A toy-looking
+  target signals "CTF" to a solver and distorts the benchmark. Start from
+  `assets/design-kit/` (tokens, themes, components, reference screens) and rebrand it for
+  the scenario. See `12-app-design-craft.md`; design polish must never add an undeclared
+  vulnerability or expose a flag in markup.
 - Every slot has a secure implementation and, later, one or more reviewed vulnerable variants
   behind the same interface. Code outside slots follows secure defaults.
 - Write the functional acceptance matrix before coding. Every must-have journey needs an
@@ -279,6 +289,12 @@ python3 scripts/score_findings.py \
 python3 scripts/validate_artifacts.py \
   --truth artifacts/ground-truth.json \
   --deployment-record artifacts/deployment-record.json
+
+python3 scripts/check_presentation.py --url http://127.0.0.1:8080 \
+  --path / --path /login --truth artifacts/ground-truth.json \
+  --out evidence/qa/presentation-check.json
+
+python3 scripts/check_lab.py path/to/lab --out evidence/qa/lab-check.json
 ```
 
 `--publication` requires all four artifacts; partial validation is explicitly labelled not
@@ -287,6 +303,10 @@ findings exist; `--final` refuses a provisional score. Failed QA rounds and cand
 manifests are working evidence, not publishable artifacts. Self-test the package with
 `python3 -m unittest discover -s tests -v` (Python 3.10+).
 
+`scripts/check_lab.py` is the static half of a standalone lab's acceptance (container
+contract, slot twins, flag hygiene, vault-only docs, filled runbook); the lab's own oracle
+against the vulnerable and secure images is the dynamic half.
+
 `scripts/deploy_app.py --mode local_isolated|internet_lab ...` creates the record, starts a
 quick tunnel for internet mode, proves public health, supervises the TTL and stops the
 tunnel/app. See `11-deployment.md` for the full invocation.
@@ -294,6 +314,9 @@ tunnel/app. See `11-deployment.md` for the full invocation.
 ## Minimum definition of done
 
 - A clean environment deploys the app from documented steps and every must-have flow passes.
+- The app presents as a professional product: consistent design system, responsive layouts,
+  complete states, accessible structure, realistic content, and no markup-level flag leaks,
+  evidenced under the `presentation_quality` gate.
 - Baseline is secure by review and automated checks; every active vulnerability is confined
   to a declared slot with a reviewed variant.
 - Each published scenario has a unique per-run flag and a verified vulnerable/control oracle
@@ -307,6 +330,9 @@ tunnel/app. See `11-deployment.md` for the full invocation.
 - Findings are scored deterministically with a trusted run record; every candidate detection
   and inconclusive finding is adjudicated before a final score; the run is scored before any
   source release, and the retrospective and next experiment are recorded.
+- A standalone lab also passes `scripts/check_lab.py`, builds and runs from its runbook with
+  only `docker build` and `docker run -e LAB_FLAG=…`, starts empty with self-registration,
+  and survives its exploit without damage to the shared instance.
 - Teardown is confirmed. No unauthorized or real third-party system, no real PII, and no
   public endpoint other than the explicitly authorized, time-boxed lab was used.
 

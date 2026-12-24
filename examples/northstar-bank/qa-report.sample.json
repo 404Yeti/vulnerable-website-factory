@@ -46,6 +46,17 @@
       ]
     },
     {
+      "gate": "presentation_quality",
+      "status": "PASS",
+      "summary": "Northstar brand and design tokens are applied consistently; layouts hold at 375/768/1280px; loading, empty, error and validation states render; keyboard-only completion of the invoice journey works with visible focus and AA contrast; no console errors, placeholder copy, or flag/secret in markup or bundles.",
+      "evidence": [
+        "evidence/qa/screens/responsive/ 375.png, 768.png, 1280.png",
+        "evidence/qa/a11y/axe-report.json: no serious or critical violations on core pages",
+        "evidence/qa/console-and-assets.txt: zero console errors and no failed requests",
+        "evidence/qa/markup-leak-scan.txt: no flag, hash, or manifest hint in titles, meta, data-* or bundles"
+      ]
+    },
+    {
       "gate": "role_boundaries",
       "status": "PASS",
       "summary": "The permission matrix was exercised in both directions for customer, teller, and admin; denial responses did not leak protected data.",

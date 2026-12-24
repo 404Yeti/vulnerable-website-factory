@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Ledgerly — invoicing and billing for growing teams.">
+  <meta name="htmx-config" content="{&quot;includeIndicatorStyles&quot;:false,&quot;allowEval&quot;:false}">
+  <title>Invoice #1044 · Ledgerly</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/vendor/htmx.min.js" defer=""></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand__mark" aria-hidden="true">L</span>Ledgerly</a>
+    <nav class="topbar__nav" aria-label="Primary">
+      
+        <a href="/dashboard">Invoices</a>
+        <span class="topbar__who">Harbour Design</span>
+        <form action="/logout" method="post"><button class="btn btn--ghost" type="submit">Sign out</button></form>
+      
+    </nav>
+  </header>
+  <main class="page" id="main">
+
+<p><a href="/dashboard">← Back to invoices</a></p>
+<section class="card invoice-page">
+  <h1>Invoice #1044</h1>
+  <article class="invoice-panel">
+  
+  <dl class="details">
+    <div><dt>Bill to</dt><dd>Harbour Print Co</dd></div>
+    <div><dt>Amount</dt><dd>$145.80</dd></div>
+    <div><dt>Status</dt><dd>draft</dd></div>
+    <div><dt>Memo</dt><dd>Spring campaign printing</dd></div>
+  </dl>
+  
+    <form class="form-actions" action="/invoices/1044/status" method="post">
+      <button class="btn btn--secondary btn--sm" type="submit">Mark as sent</button>
+    </form>
+  
+</article>
+
+</section>
+  </main>
+  <footer class="site-footer">© 2026 Ledgerly, Inc. · Invoicing and billing for growing teams</footer>
+
+
+
+</body></html>

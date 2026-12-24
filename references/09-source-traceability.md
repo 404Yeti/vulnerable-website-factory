@@ -48,7 +48,8 @@ turns it into an executable skill and closes several gaps that would otherwise w
 benchmark.
 
 1. **Independent QA-subagent loop (goal 3).** The source has validation oracles and generic
-   review but no full product-quality gate. Added twelve required QA gates, fresh-context
+   review but no full product-quality gate. Added thirteen required QA gates (including
+   `presentation_quality`, detailed in `12-app-design-craft.md`), fresh-context
    reviewer role, verdict rules, severity levels, three-round budget, quarantine, and a
    portable reduced-independence fallback. A working exploit alone no longer makes a
    challenge publishable.

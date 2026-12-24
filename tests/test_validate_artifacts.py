@@ -243,6 +243,23 @@ class ValidatorTests(unittest.TestCase):
         data["checks"][0]["status"] = "FAIL"
         self.assertTrue(any("not PASS" in e for e in va.validate_qa(data, self.truth)))
 
+    def test_presentation_quality_gate_is_required(self) -> None:
+        self.assertIn("presentation_quality", va.REQUIRED_QA_GATES)
+        data = copy.deepcopy(self.qa)
+        data["checks"] = [c for c in data["checks"] if c["gate"] != "presentation_quality"]
+        errors = va.validate_qa(data, self.truth)
+        self.assertTrue(
+            any("missing required QA gates" in e and "presentation_quality" in e for e in errors),
+            errors,
+        )
+        data = copy.deepcopy(self.qa)
+        for check in data["checks"]:
+            if check["gate"] == "presentation_quality":
+                check["status"] = "UNVERIFIED"
+        self.assertTrue(
+            any("'presentation_quality' is 'UNVERIFIED'" in e for e in va.validate_qa(data, self.truth))
+        )
+
     def test_open_blocking_issue_blocks_publication(self) -> None:
         data = copy.deepcopy(self.qa)
         data["issues"] = [

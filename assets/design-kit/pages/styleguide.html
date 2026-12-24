@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="The design kit's components and their states.">
+  <title>Components · Meridian</title>
+  <link rel="icon" href="../icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/themes/finance.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/styleguide.css">
+  <script src="../js/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Primary">
+      <div class="sidebar__brand">
+        <a class="brand" href="dashboard.html"><span class="brand__mark" aria-hidden="true">M</span>Meridian</a>
+      </div>
+      <nav class="sidebar__nav" aria-label="Main">
+        <div class="nav">
+          <a class="nav__link" href="dashboard.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#home"></use></svg>Overview</a>
+          <a class="nav__link" href="list.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#credit-card"></use></svg>Payments<span class="nav__count">42</span></a>
+          <a class="nav__link" href="form.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#send"></use></svg>New payment</a>
+        </div>
+        <p class="nav__section">Workspace</p>
+        <div class="nav">
+          <a class="nav__link" href="styleguide.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#sliders"></use></svg>Components</a>
+          <a class="nav__link" href="login.html"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#log-out"></use></svg>Sign out</a>
+        </div>
+      </nav>
+      <div class="sidebar__footer">
+        <div class="cluster">
+          <span class="avatar" aria-hidden="true">DW</span>
+          <div class="text-sm">
+            <div>Dana Whitfield</div>
+            <div class="text-subtle text-xs">Finance manager</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <button class="scrim" type="button" tabindex="-1" aria-label="Close navigation" hidden></button>
+
+    <div class="app__main">
+      <header class="topbar">
+        <button class="icon-btn topbar__menu" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#menu"></use></svg>
+          <span class="visually-hidden">Open navigation</span>
+        </button>
+        <form class="topbar__search" role="search" action="list.html">
+          <label class="visually-hidden" for="global-search">Search payments and payees</label>
+          <svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#search"></use></svg>
+          <input class="input" id="global-search" name="q" type="search" placeholder="Search payments and payees" autocomplete="off">
+        </form>
+        <div class="topbar__actions">
+          <a class="icon-btn" href="list.html?status=pending">
+            <svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#bell"></use></svg>
+            <span class="icon-btn__dot" aria-hidden="true"></span>
+            <span class="visually-hidden">Notifications (2 unread)</span>
+          </a>
+          <details class="menu">
+            <summary class="user-chip" aria-label="Account menu for Dana Whitfield">
+              <span class="avatar" aria-hidden="true">DW</span>
+              <svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#chevron-down"></use></svg>
+            </summary>
+            <div class="menu__list">
+              <a class="menu__item" href="form.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#user"></use></svg>Profile</a>
+              <a class="menu__item" href="styleguide.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#sliders"></use></svg>Preferences</a>
+              <hr class="menu__divider">
+              <a class="menu__item" href="login.html"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#log-out"></use></svg>Sign out</a>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      <main class="page" id="main">
+        <div class="page__header">
+          <div>
+            <h1>Components</h1>
+            <p class="page__subtitle">Every component in the kit with its states. Use it to review a theme before building screens.</p>
+          </div>
+        </div>
+
+        <div class="stack stack--lg">
+          <section class="card" aria-labelledby="sg-colour">
+            <div class="card__header"><h2 id="sg-colour">Colour</h2></div>
+            <div class="card__body swatches">
+              <div class="swatch swatch--primary"><div class="swatch__chip"></div><div class="swatch__name">primary</div></div>
+              <div class="swatch swatch--primary-soft"><div class="swatch__chip"></div><div class="swatch__name">primary-soft</div></div>
+              <div class="swatch swatch--text"><div class="swatch__chip"></div><div class="swatch__name">text</div></div>
+              <div class="swatch swatch--muted"><div class="swatch__chip"></div><div class="swatch__name">text-muted</div></div>
+              <div class="swatch swatch--border"><div class="swatch__chip"></div><div class="swatch__name">border-strong</div></div>
+              <div class="swatch swatch--bg"><div class="swatch__chip"></div><div class="swatch__name">bg</div></div>
+              <div class="swatch swatch--success"><div class="swatch__chip"></div><div class="swatch__name">success</div></div>
+              <div class="swatch swatch--warning"><div class="swatch__chip"></div><div class="swatch__name">warning</div></div>
+              <div class="swatch swatch--danger"><div class="swatch__chip"></div><div class="swatch__name">danger</div></div>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="sg-type">
+            <div class="card__header"><h2 id="sg-type">Typography</h2></div>
+            <div class="card__body type-sample">
+              <p class="stat__value">$284,120.55</p>
+              <h3>Section heading</h3>
+              <p>Body text keeps lines to a comfortable length and uses the system font stack, so pages render quickly without a font service.</p>
+              <p class="text-sm text-muted">Secondary text for supporting details and metadata.</p>
+              <p class="text-xs text-subtle">Captions, timestamps and hints.</p>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="sg-buttons">
+            <div class="card__header"><h2 id="sg-buttons">Buttons</h2></div>
+            <div class="card__body cluster">
+              <button class="btn btn--primary" type="button">Primary</button>
+              <button class="btn btn--secondary" type="button">Secondary</button>
+              <button class="btn btn--ghost" type="button">Ghost</button>
+              <button class="btn btn--danger" type="button">Delete</button>
+              <button class="btn btn--primary" type="button" disabled>Disabled</button>
+              <button class="btn btn--primary" type="button" aria-busy="true">Saving</button>
+              <button class="btn btn--secondary btn--sm" type="button"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#plus"></use></svg>Small</button>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="sg-fields">
+            <div class="card__header"><h2 id="sg-fields">Form fields</h2></div>
+            <div class="card__body form-grid form-grid--2">
+              <div class="field">
+                <label class="field__label" for="sg-name">Company name</label>
+                <input class="input" id="sg-name" name="sg_name" value="Northwind Logistics" aria-describedby="sg-name-hint">
+                <p class="field__hint" id="sg-name-hint">As it appears on bank statements.</p>
+              </div>
+              <div class="field">
+                <label class="field__label" for="sg-email">Billing email</label>
+                <input class="input" id="sg-email" name="sg_email" type="email" value="billing@northwind" aria-invalid="true" aria-describedby="sg-email-error">
+                <p class="field__error" id="sg-email-error"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#alert-triangle"></use></svg>Enter a full email address, like name@company.com.</p>
+              </div>
+              <div class="field">
+                <label class="field__label" for="sg-country">Country</label>
+                <select class="select" id="sg-country" name="sg_country"><option>United States</option><option>Canada</option><option>United Kingdom</option></select>
+              </div>
+              <div class="field">
+                <label class="field__label" for="sg-tax">Tax ID</label>
+                <input class="input" id="sg-tax" name="sg_tax" value="••-•••4417" disabled>
+              </div>
+              <div class="field">
+                <label class="field__label" for="sg-limit">Monthly limit</label>
+                <div class="input-group"><span class="input-group__addon" aria-hidden="true">$</span><input class="input" id="sg-limit" name="sg_limit" inputmode="decimal" value="150,000"></div>
+              </div>
+              <div class="field">
+                <label class="field__label" for="sg-notes">Notes <span class="field__optional">(optional)</span></label>
+                <textarea class="textarea" id="sg-notes" name="sg_notes" rows="2"></textarea>
+              </div>
+              <label class="check"><input type="checkbox" name="sg_terms" checked><span>Require two approvers for wires</span></label>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="sg-feedback">
+            <div class="card__header"><h2 id="sg-feedback">Status and feedback</h2></div>
+            <div class="card__body stack">
+              <div class="cluster">
+                <span class="badge badge--success">Paid</span>
+                <span class="badge badge--warning">Pending approval</span>
+                <span class="badge badge--danger">Returned</span>
+                <span class="badge badge--info">Scheduled</span>
+                <span class="badge">Draft</span>
+              </div>
+              <div class="alert alert--info" role="status"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#info"></use></svg><div class="alert__body"><p class="alert__title">Bank holiday on Dec 25</p><p>Payments scheduled that day will be sent on Dec 26.</p></div></div>
+              <div class="alert alert--success" role="status"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#check-circle"></use></svg><div class="alert__body"><p class="alert__title">Payee added</p><p>Harbor &amp; Finch LLP is ready to receive payments.</p></div><button class="icon-btn" type="button" data-dismiss><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#x"></use></svg><span class="visually-hidden">Dismiss</span></button></div>
+              <div class="alert alert--danger" role="alert"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#alert-triangle"></use></svg><div class="alert__body"><p class="alert__title">We couldn't send this payment</p><p>The receiving bank returned it. Check the account number and try again.</p></div></div>
+              <div class="stack stack--sm">
+                <span class="text-sm">Upload progress</span>
+                <progress class="progress" value="40" max="100" aria-label="Upload progress">40%</progress>
+              </div>
+              <div class="toast-region toast-region--static" aria-live="polite">
+                <div class="toast" role="status"><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#check-circle"></use></svg><span>Payment to Lumen Print Co. scheduled.</span><button class="icon-btn" type="button" data-dismiss><svg class="icon icon--sm" aria-hidden="true"><use href="../icons/icons.svg#x"></use></svg><span class="visually-hidden">Dismiss</span></button></div>
+              </div>
+              <div class="cluster">
+                <button class="btn btn--secondary" type="button" data-dialog-open="confirm-dialog">Open confirmation dialog</button>
+              </div>
+            </div>
+          </section>
+
+          <div class="grid">
+            <section class="card" aria-labelledby="sg-empty">
+              <div class="card__header"><h2 id="sg-empty">Empty state</h2></div>
+              <div class="empty-state">
+                <span class="empty-state__icon"><svg class="icon" aria-hidden="true"><use href="../icons/icons.svg#inbox"></use></svg></span>
+                <h3>No scheduled payments</h3>
+                <p>Schedule a payment to send it automatically on a future date.</p>
+                <a class="btn btn--primary btn--sm" href="form.html">Schedule a payment</a>
+              </div>
+            </section>
+            <section class="card" aria-labelledby="sg-loading" aria-busy="true">
+              <div class="card__header"><h2 id="sg-loading">Loading state</h2></div>
+              <div class="card__body stack">
+                <span class="skeleton skeleton--lg"></span>
+                <span class="skeleton"></span>
+                <span class="skeleton"></span>
+                <span class="skeleton"></span>
+                <span class="visually-hidden">Loading payments</span>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+      <footer class="site-footer">© 2026 Meridian Financial · Deposits insured up to applicable limits</footer>
+    </div>
+  </div>
+  <dialog class="dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <div class="dialog__body">
+        <h2 id="confirm-title">Are you sure?</h2>
+        <p data-confirm-message>Please confirm this action.</p>
+      </div>
+      <div class="dialog__actions">
+        <button class="btn btn--secondary" type="submit" value="cancel">Go back</button>
+        <button class="btn btn--primary" type="submit" value="confirm">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

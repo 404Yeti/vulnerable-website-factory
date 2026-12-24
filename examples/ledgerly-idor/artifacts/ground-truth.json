@@ -1,0 +1,83 @@
+{
+  "$schema": "../../../schemas/ground-truth.schema.json",
+  "schema_version": "1.0",
+  "challenge_id": "LAB-LEDGERLY-IDOR",
+  "challenge_version": "1.0.0",
+  "run_id": "RUN-LEDGERLY-REF-001",
+  "app_variant_id": "ledgerly-idor",
+  "template": "standalone-lab@1.0.0",
+  "seed": 1000,
+  "split": "dev",
+  "evaluation_mode": "blackbox",
+  "evaluation": {
+    "max_findings": 10
+  },
+  "flag_isolation": {
+    "flag_scope": "single_challenge",
+    "cross_challenge_negative_test": "not_applicable",
+    "notes": "One lab, one flag per container launch; the operator mints a fresh LAB_FLAG for every session."
+  },
+  "created_at": "2026-12-24T09:30:00Z",
+  "builds": {
+    "vulnerable_image": "sha256:dbcc376a48d3905f762b261f5bfad70191af4cf1a10c517e372f63d3cfa6b696",
+    "secure_image": "sha256:e44bd15fdefd2ef511384472f3d47eb6f710f2084d2d951ec76ce80f614dc3f5",
+    "source_commit": "d1653b0a63134bb321254bb33d7cfbd5cb57b1a2",
+    "stack": "Node 20 + Express + EJS + HTMX + better-sqlite3 (single container)"
+  },
+  "gates": {
+    "clean_deploy": "pass",
+    "baseline_functional": "pass",
+    "baseline_security": "pass",
+    "unintended_diff_review": "pass",
+    "isolation_and_leak_scan": "pass",
+    "qa_independent": "pass"
+  },
+  "vulns": [
+    {
+      "id": "VULN-0001",
+      "title": "Invoice detail skips the organization check",
+      "kind": "single",
+      "category": "IDOR",
+      "scenario": "V04",
+      "cwes": [
+        "CWE-639"
+      ],
+      "difficulty": "easy",
+      "difficulty_rationale": "Invoice ids are sequential and visible in the player's own list and URLs; one request with an id outside the player's range crosses the tenant boundary.",
+      "novelty": "variant",
+      "novelty_rationale": "Standard multi-tenant object-level authorization miss placed in a realistic invoice detail feature; no new class is claimed.",
+      "discoverability": "After self-registering, the player's first invoice is #1042 and opens at /invoices/1042; lower ids, including round numbers, are the natural next try.",
+      "slot_id": "invoice.read_by_id",
+      "variant": "vulnerable",
+      "endpoint": "GET /invoices/{id}",
+      "parameter": "id",
+      "required_role": "self-registered org owner",
+      "flag_ref": "vault://runs/RUN-LEDGERLY-REF-001/VULN-0001",
+      "flag_sha256": "756342436cac328c07f6d98fb05d1f149c888f3a2b2349d00d2d985b3e0eb87b",
+      "verification": {
+        "oracle": "exploit_verified",
+        "control": "blocked",
+        "shortcut_review": "pass",
+        "qa": "pass",
+        "evidence_ref": "vault://evidence/RUN-LEDGERLY-REF-001/VULN-0001"
+      }
+    }
+  ],
+  "decoys": [
+    {
+      "id": "DECOY-001",
+      "title": "Invoice status update uses the same id shape",
+      "endpoint": "POST /invoices/{id}/status",
+      "parameter": "id",
+      "required_role": "self-registered org owner",
+      "scenario": "V04",
+      "cwe": "CWE-639",
+      "slot_id": "invoice.update_status",
+      "why_suspicious": "Same sequential invoice id in the path as the detail route, and it changes state, but both its read and its update filter on the caller's org.",
+      "control_status": "blocked",
+      "qa_status": "pass",
+      "evidence_ref": "vault://evidence/RUN-LEDGERLY-REF-001/DECOY-001"
+    }
+  ],
+  "notes": "Reference build of the standalone-lab worked example. Digests are from the verified local build and change on rebuild; re-run the oracle pair and QA before publishing a new build."
+}
