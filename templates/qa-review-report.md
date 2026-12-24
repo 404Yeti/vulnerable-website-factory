@@ -22,6 +22,8 @@
 - Challenge-definition (certification) digest:
 - Target package path:
 - Modes and access used:
+- Deployment mode (`local_isolated` / `internet_lab`) and record:
+- Public entry URL / gate / expiry (internet lab only):
 
 ## Verdict
 

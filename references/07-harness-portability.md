@@ -35,12 +35,16 @@ tool exists because a reference names it.
 | Isolated container/VM/sandbox with private networking | Running an intentionally vulnerable target | **Do not run the target.** A design-only result is allowed, but it is not verified |
 | Local HTTP client or browser | Functional/oracle testing | Use the available client; if UI flows cannot be tested, mark `functional_e2e` UNVERIFIED; never claim a UI pass from unit tests |
 | Docker/Kubernetes/VM or equivalent | Deploy, reset, teardown | Do not fake deployment; stop at design or mark blocked |
+| HTTPS tunnel/platform + public probe | `internet_lab` mode only | Stay local; if the solver can only reach the internet, stop and record blocked — do not expose unisolated or ungated infrastructure |
 | Fresh-context subagent/session | Independent QA and calibration | Use reduced-independence review → `PROVISIONAL`; do not call it independent |
 | Scheduler/timer | TTL, retries, time-boxed runs | Use synchronous timeouts and manual controls; record limits |
 | Source control | Optional audit trail | Use immutable files and checksums |
 
-A harness that cannot network-isolate the target cannot publish a runnable vulnerable app
-through this skill. Building the code is fine; executing it without isolation is not.
+For `local_isolated`, a harness that cannot network-isolate the target cannot publish a
+runnable vulnerable app through this skill. Building the code is fine; executing it without
+isolation is not. For `internet_lab`, a tunnel is not a substitute for isolation: the app
+still runs in a disposable, dedicated container with synthetic data, and the deployment gate
+in `11-deployment.md` adds HTTPS ingress, access gating/waiver, TTL and teardown.
 
 ## 3. Tool-neutral abstractions
 
@@ -53,6 +57,8 @@ Describe actions in terms of outcomes, not product buttons:
   operating the local app. If no UI automation exists, mark UI E2E unverified.
 - "write the file" → filesystem tool or shell redirection.
 - "call the local service" → HTTP client, browser, or framework test client.
+- "deploy an internet lab" → `cloudflared`/named tunnel or an HTTPS platform plus public
+  health/entry proof; the exact adapter is recorded in `deployment-record.json`.
 
 Keep script invocations portable: **Python 3.10+** standard library is used for the helper
 scripts; no packages need to be installed. Run them from the skill folder or pass absolute

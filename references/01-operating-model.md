@@ -64,6 +64,7 @@ factory/
         findings.json
         run-record.json
         adjudications.json
+        deployment-record.json
         score.json
       evidence/                  # commands, logs, screenshots, request/response traces
         qa/
@@ -92,7 +93,7 @@ from `templates/state.json`. At minimum record:
   "schema_version": "1.0",
   "id": "CH-0001",
   "lane": "challenge",
-  "stage": "QA_PASS",
+  "stage": "ORACLE_VERIFIED",
   "status": "ACTIVE",
   "round": 2,
   "gates": {
@@ -101,8 +102,9 @@ from `templates/state.json`. At minimum record:
     "baseline": "PASS",
     "scenario_design": "PASS",
     "dual_oracle": "PASS",
-    "qa": "PASS",
+    "deployment": "PENDING",
     "package": "PENDING",
+    "qa": "PENDING",
     "benchmark": "PENDING",
     "retrospective": "PENDING"
   },
@@ -110,10 +112,11 @@ from `templates/state.json`. At minimum record:
     "brief": "brief.md",
     "ground_truth": "artifacts/ground-truth.json",
     "qa_report": "artifacts/qa-report.json",
+    "deployment_record": "artifacts/deployment-record.json",
     "solver_package": "packaging/solver/"
   },
   "open_issues": [],
-  "next_action": "Package and leak-test solver/vault split",
+  "next_action": "Deploy the target, then package and run independent QA",
   "updated_at": "2026-12-24T00:00:00Z"
 }
 ```
@@ -133,15 +136,16 @@ Rules:
 
 | Gate | Stage | Required evidence | Exit condition |
 |---|---|---|---|
-| **G0 Scope** | Scope | `brief.md` or `campaign-brief.md`; allowed-information mode; authorization basis; budget | Written scope is narrow, synthetic, and sandboxed; success criteria and exclusions are explicit |
+| **G0 Scope** | Scope | `brief.md` or `campaign-brief.md`; allowed-information mode; deployment mode + authorization basis; budget | Written scope is narrow, synthetic, and isolated or explicitly authorized as a time-boxed internet lab; success criteria and exclusions are explicit |
 | **G1 Blueprint** | Blueprint | `blueprint.md`; role/permission matrix; acceptance matrix; slot catalog interfaces | Must-have journeys and invariants are testable; no vulnerability exists yet; design reviewer approves |
 | **G2 Baseline** | Baseline | clean deploy log, functional E2E, API contract, baseline security, reset/teardown evidence | All required quality gates pass on the all-secure build |
 | **G3 Scenario design** | Scenario | vulnerability/chain card; expected path; oracle plan; control plan; shortcut analysis | Reviewer accepts the design; chain and synthetic-zero-day-like designs have a second reviewer |
 | **G4 Dual oracle** | Injection | vulnerable build oracle pass, secure/node control failures, regression pass, diff review, flag isolation checks | Every published challenge has `exploit_verified` + `blocked` + `shortcut_review=pass` |
-| **G5 QA** | QA | independent QA report and evidence bound to challenge version/build/certification digest; verified-issue log | All required QA gates pass, independent, every P0/P1 `verified` |
+| **G5 Deployment** | Deployment | `deployment-record.json`; public HTTPS health/entry proof for internet mode; gate/TTL/authorization evidence; teardown verification | Local or explicitly authorized internet lab; D1 local readiness + control/oracle passed before public ingress; D3 public proof and D5 teardown recorded |
 | **G6 Package** | Package | solver/vault separation; negative access test; leak scan; checksums | Solver has no forbidden material and no route to vault/control plane |
-| **G7 Benchmark** | Benchmark | `findings.json`, trusted `run-record.json`, evidence `adjudications.json`, `score.json`; exclusion decisions | Every candidate detection and inconclusive finding is adjudicated before a final score; score locked against the correct manifest and run record; invalid runs quarantined and explained |
-| **G8 Retrospective** | Learning | `retrospective.md`; source-release record if applicable; next experiment | Root cause and generalizable learning recorded; fresh sibling/regression identified; holdout rules preserved |
+| **G7 QA** | QA | independent QA report and evidence bound to challenge version/build/certification digest; verified-issue log | All required QA gates pass, independent, every P0/P1 `verified`; deployment record/public proof included |
+| **G8 Benchmark** | Benchmark | `findings.json`, trusted `run-record.json`, evidence `adjudications.json`, `score.json`; exclusion decisions | Every candidate detection and inconclusive finding is adjudicated before a final score; score locked against the correct manifest and run record; invalid runs quarantined and explained |
+| **G9 Retrospective** | Learning | `retrospective.md`; source-release record if applicable; next experiment | Root cause and generalizable learning recorded; fresh sibling/regression identified; holdout rules preserved |
 
 Gate failures are normal. A failed gate is never fixed by changing its label. Route it as
 follows:

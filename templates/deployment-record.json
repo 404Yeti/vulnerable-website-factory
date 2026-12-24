@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/deployment-record.schema.json",
+  "schema_version": "1.0",
+  "deployment_id": "DEP-EXAMPLE-001",
+  "challenge_id": "CH-0001",
+  "challenge_version": "1.0.0",
+  "run_id": "RUN-EXAMPLE-001",
+  "mode": "local_isolated",
+  "provider": "local_process",
+  "target_url": "http://127.0.0.1:8080/",
+  "local_url": "http://127.0.0.1:8080/",
+  "health_url": "http://127.0.0.1:8080/healthz",
+  "public_ingress": false,
+  "started_at": "2026-12-24T04:00:00Z",
+  "expires_at": "2026-12-24T05:00:00Z",
+  "ttl_seconds": 3600,
+  "access_gate": {
+    "type": "not_applicable",
+    "notes": "Loopback-only local deployment."
+  },
+  "authorization_ref": "lab-owner request for local sandbox",
+  "owner": "lab owner",
+  "status": "active",
+  "evidence_ref": "evidence/deployment-proof.txt",
+  "teardown_verified": false,
+  "notes": "Template record. Complete from real preflight and teardown evidence."
+}

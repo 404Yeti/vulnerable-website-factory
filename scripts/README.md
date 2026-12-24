@@ -38,6 +38,12 @@ validation; the scorer's `--final` gate is what requires every candidate/inconcl
 to have a decision. `--publication` validates artifact structure and cross-binding, not the
 final-score adjudication state.
 
+`--deployment-record <path>` validates a local-isolated or internet-lab deployment record
+against `schemas/deployment-record.schema.json` and the truth's challenge/version/run IDs.
+It checks timebox arithmetic, mode/public-ingress/provider consistency, the access-gate
+requirement for internet mode, and teardown fields for stopped/expired records. An internet
+record with `none_short_ttl` may live at most 6 hours.
+
 Exit codes: `0` valid, `1` validation failed, `2` unreadable input or schema error. Messages
 do not print submitted flag values.
 
@@ -103,6 +109,31 @@ chain.
 Key definitions are embedded in each score file under `definitions`. In particular,
 `credited_true_positives` counts one best finding per detected challenge, not every matched
 submission. False positives are deduplicated per decoy.
+
+## `deploy_app.py`
+
+This is the deployment gate helper. Start the app yourself on `127.0.0.1`, then give the
+helper its local URL. It checks local health, optionally starts a Cloudflare quick tunnel,
+verifies the public HTTPS health endpoint, writes `deployment-record.json` + proof text,
+supervises the TTL, then stops the tunnel and runs an optional teardown command.
+
+```bash
+python3 scripts/deploy_app.py \
+  --mode internet_lab \
+  --local-url http://127.0.0.1:18766 \
+  --health-path /healthz \
+  --challenge-id CH-0001 --challenge-version 1.0.0 --run-id RUN-0001 \
+  --owner "lab owner" --authorization-ref "owner-approved internet benchmark" \
+  --access-gate none_short_ttl --ttl-seconds 7200 \
+  --teardown-command "docker stop vwf-live-0001" \
+  --record artifacts/deployment-record.json \
+  --evidence artifacts/deployment-proof.txt
+```
+
+Use `--mode local_isolated` to make a local-only record (no tunnel) with the same TTL and
+teardown contract. Run it in the background for a live deployment. It never stores raw
+credentials/flags in the record; put only non-secret references in the evidence. `cloudflared`
+is needed only for `internet_lab` with `cloudflared_quick_tunnel` (the default provider).
 
 ## `build_bundle.py`
 

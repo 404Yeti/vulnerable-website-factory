@@ -910,6 +910,92 @@ def validate_run_record(
     return errors
 
 
+def validate_deployment_shape(data: Any) -> list[str]:
+    return validate_shape(data, load_schema("deployment-record.schema.json"))
+
+
+def semantic_deployment_errors(
+    data: dict[str, Any], truth: dict[str, Any] | None = None
+) -> list[str]:
+    errors: list[str] = []
+    if truth is not None:
+        for field in ("challenge_id", "challenge_version", "run_id"):
+            if data.get(field) != truth.get(field):
+                errors.append(f"deployment-record {field} does not match truth {field}")
+
+    start = _parse_iso8601(data.get("started_at", ""))
+    end = _parse_iso8601(data.get("expires_at", ""))
+    if start is None or end is None:
+        errors.append("deployment-record started_at/expires_at must be ISO-8601 timestamps")
+    elif start.tzinfo is None or end.tzinfo is None:
+        errors.append(
+            "deployment-record timestamps must include a timezone offset (for example Z)"
+        )
+    else:
+        try:
+            if end <= start:
+                errors.append("deployment-record expires_at must be after started_at")
+            ttl = int(data.get("ttl_seconds", 0))
+            elapsed = int((end - start).total_seconds())
+            if abs(elapsed - ttl) > 120:
+                errors.append(
+                    "deployment-record expires_at/started_at window does not match ttl_seconds"
+                )
+        except (TypeError, ValueError):
+            errors.append("deployment-record has incompatible timezone awareness")
+
+    mode = data.get("mode")
+    public_ingress = data.get("public_ingress")
+    if mode == "internet_lab" and public_ingress is not True:
+        errors.append("internet_lab deployment must have public_ingress = true")
+    if mode == "local_isolated" and public_ingress is not False:
+        errors.append("local_isolated deployment must have public_ingress = false")
+
+    provider = data.get("provider")
+    if mode == "internet_lab" and provider not in {
+        "cloudflared_quick_tunnel",
+        "cloudflared_named_tunnel",
+        "platform_https",
+    }:
+        errors.append("internet_lab requires a public HTTPS provider adapter")
+    if mode == "local_isolated" and provider in {
+        "cloudflared_quick_tunnel",
+        "cloudflared_named_tunnel",
+        "platform_https",
+    }:
+        errors.append("local_isolated cannot use a public ingress provider")
+
+    gate_type = data.get("access_gate", {}).get("type")
+    if mode == "internet_lab" and gate_type == "not_applicable":
+        errors.append("internet_lab needs a declared access gate or an explicit none_short_ttl waiver")
+    if gate_type == "none_short_ttl" and data.get("ttl_seconds", 0) > 21600:
+        errors.append("an ungated internet lab (none_short_ttl) may live for at most 6 hours")
+
+    status = data.get("status")
+    if status in {"stopped", "expired"}:
+        if data.get("teardown_verified") is not True:
+            errors.append("stopped/expired deployment must have teardown_verified = true")
+        if not data.get("stopped_at"):
+            errors.append("stopped/expired deployment must record stopped_at")
+    if status == "active" and data.get("teardown_verified") is True:
+        errors.append("an active deployment cannot already be teardown_verified")
+    if data.get("stopped_at"):
+        stopped = _parse_iso8601(data["stopped_at"])
+        if stopped is None or stopped.tzinfo is None:
+            errors.append("deployment-record stopped_at must include a timezone offset")
+
+    return errors
+
+
+def validate_deployment_record(
+    data: Any, truth: dict[str, Any] | None = None
+) -> list[str]:
+    errors = validate_deployment_shape(data)
+    if not errors and isinstance(data, dict):
+        errors.extend(semantic_deployment_errors(data, truth))
+    return errors
+
+
 def read_json(path: Path) -> Any:
     with path.open("r", encoding="utf-8") as handle:
         return json.load(handle)
@@ -936,6 +1022,11 @@ def main(argv: list[str] | None = None) -> int:
         help="evidence adjudication JSON for structural-only/inconclusive findings",
     )
     parser.add_argument(
+        "--deployment-record",
+        type=Path,
+        help="local or internet-lab deployment record JSON",
+    )
+    parser.add_argument(
         "--publication",
         action="store_true",
         help="require all four artifacts and validate the complete publication package",
@@ -948,10 +1039,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if not any(
-        (args.truth, args.findings, args.qa, args.run_record, args.adjudications)
+        (
+            args.truth,
+            args.findings,
+            args.qa,
+            args.run_record,
+            args.adjudications,
+            args.deployment_record,
+        )
     ):
         parser.error(
-            "provide at least one of --truth, --findings, --qa, --run-record, or --adjudications"
+            "provide at least one of --truth, --findings, --qa, --run-record, "
+            "--adjudications, or --deployment-record"
         )
     if args.publication and not all(
         (args.truth, args.findings, args.qa, args.run_record)
@@ -962,7 +1061,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.print_hashes and not args.truth:
         parser.error("--print-hashes requires --truth")
 
-    truth = findings = qa = run_record = adjudications = None
+    truth = findings = qa = run_record = adjudications = deployment_record = None
     try:
         if args.truth:
             truth = read_json(args.truth)
@@ -974,6 +1073,8 @@ def main(argv: list[str] | None = None) -> int:
             run_record = read_json(args.run_record)
         if args.adjudications:
             adjudications = read_json(args.adjudications)
+        if args.deployment_record:
+            deployment_record = read_json(args.deployment_record)
     except (OSError, json.JSONDecodeError) as exc:
         print(f"ERROR: cannot read JSON artifact: {exc}", file=sys.stderr)
         return 2
@@ -1020,6 +1121,15 @@ def main(argv: list[str] | None = None) -> int:
                 )
             _print_result("adjudications", adjudication_errors)
             failed = failed or bool(adjudication_errors)
+        if deployment_record is not None:
+            if truth is not None and not truth_valid:
+                deployment_errors = validate_deployment_shape(deployment_record)
+            else:
+                deployment_errors = validate_deployment_record(
+                    deployment_record, truth
+                )
+            _print_result("deployment-record", deployment_errors)
+            failed = failed or bool(deployment_errors)
     except SchemaDefinitionError as exc:
         print(f"SCHEMA ERROR: {exc}", file=sys.stderr)
         return 2
@@ -1048,6 +1158,8 @@ def main(argv: list[str] | None = None) -> int:
             "structural and semantic checks"
             + (" (plus adjudications)." if adjudications is not None else ".")
         )
+        if deployment_record is not None:
+            print("Deployment record: structurally valid for its declared mode/timebox.")
         print(
             "This is not a FINAL score. Use score_findings.py --final (with adjudications "
             "when candidates/inconclusive findings exist). This validator cannot prove "

@@ -19,7 +19,7 @@ The source document itself is not redistributed in this skill package.
 | 6. App generation | Spec agent, deterministic variation, AI-heavy subset, functional/security gates | `01-operating-model.md`; `03-app-quality-qa.md`; `10-platform-mode.md` |
 | 7. Injection engine | Slot selection, two-to-three variants, flag wiring, manifest, decoys | `04-oracle-and-ground-truth.md`; `05-chains-and-novel-classes.md` |
 | 8. Validation oracle | Exploit/control pair, fresh reset, redacted evidence, unexpected-diff review | `04-oracle-and-ground-truth.md`; `03-app-quality-qa.md` |
-| 9. GCP infrastructure | GKE, Cloud SQL, GCS, Secret Manager, Terraform, sandbox isolation | `08-safety-and-isolation.md`; `10-platform-mode.md` |
+| 9. GCP infrastructure | GKE, Cloud SQL, GCS, Secret Manager, Terraform, sandbox isolation | `08-safety-and-isolation.md`; `10-platform-mode.md`; `11-deployment.md` |
 | 10. Orchestrator/adapter | Run lifecycle, start/status/findings/stop, budgets, teardown | `06-benchmark-and-retrospective.md`; `10-platform-mode.md` |
 | 11. Scoring | Flag matching, structural match, duplicates, decoys, metrics | `06-benchmark-and-retrospective.md`; `scripts/score_findings.py` |
 | 12. Dashboard/reporting | Factory, inventory, campaigns, performance, comparisons | `10-platform-mode.md`; campaign/report templates |
@@ -82,6 +82,12 @@ benchmark.
    `verified` before PASS; a pre-registered `evaluation.max_findings` budget limits submission
    flooding; structural matches remain candidate detections until a recorded evidence
    adjudication confirms them, and unresolved findings keep the score PROVISIONAL.
+9. **Deployment integration.** The source assumes private GCP run sandboxes but several
+   pentest agents can reach only internet targets. Added a two-mode deployment gate
+   (`local_isolated` default; owner-authorized, time-boxed `internet_lab`), access-gate and
+   short-TTL safety rules, `deployment-record` schema, public-HTTPS proof, TTL/teardown
+   evidence, and a Cloudflare quick-tunnel adapter (`scripts/deploy_app.py`) with a local
+   path too.
 
 ## 4. Source MVP targets (preserved as north stars)
 

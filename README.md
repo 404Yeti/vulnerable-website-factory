@@ -23,10 +23,14 @@ overview](README.vi.md).
 4. **Working applications, not broken shells** — secure baseline first, full functional/API/
    role-boundary/security gates, and a **fresh-context QA-subagent loop** with twelve required
    gates. Builder self-review is not QA.
-5. **Portability** — standard `SKILL.md` plus on-demand references, no vendor-specific tool
+5. **Controlled deployment** — `local_isolated` by default, or an explicitly owner-authorized,
+   time-boxed `internet_lab` for solvers that can reach only the internet. Includes
+   `deployment-record` validation, public-HTTPS proof, access gates, TTL/monitoring and
+   teardown, plus a working Cloudflare quick-tunnel helper.
+6. **Portability** — standard `SKILL.md` plus on-demand references, no vendor-specific tool
    names, durable state files for context resets, capability fallbacks, and a single-file
    bundle for prompt-only harnesses.
-6. **Scale path** — a challenge lane, a campaign lane, and a platform mode that preserves the
+7. **Scale path** — a challenge lane, a campaign lane, and a platform mode that preserves the
    source architecture (control plane, queue, vault, per-run sandbox, registry, scoring) and
    a source-grounded build order.
 
@@ -55,14 +59,22 @@ overview](README.vi.md).
      --adjudications artifacts/adjudications.json \
      --publication
 
-   python3 scripts/score_findings.py \
+python3 scripts/score_findings.py \
      --truth artifacts/ground-truth.json \
      --findings artifacts/findings.json \
      --run-record artifacts/run-record.json \
      --adjudications artifacts/adjudications.json \
      --final \
-     --out artifacts/score.json
+  --out artifacts/score.json
   ```
+
+   For a deployment, verify its record (local or internet lab):
+
+   ```bash
+   python3 scripts/validate_artifacts.py \
+     --truth artifacts/ground-truth.json \
+     --deployment-record artifacts/deployment-record.json
+   ```
 
    Python 3.10+ is required for the dependency-free helper scripts. The validator requires
    all four core artifacts for its complete-set check and explicitly notes that this is not a
@@ -87,20 +99,24 @@ are explicitly placeholders.
 | Path | Purpose |
 |---|---|
 | `SKILL.md` | Main entry point: invariants, modes, gates and the end-to-end loop |
-| `references/01`–`10` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode |
+| `references/01`–`11` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode, deployment |
 | `templates/` | Briefs, blueprint, vulnerability/chain cards, QA/retro/campaign reports, state, run-request/run-record JSON |
 | `prompts/` | Independent QA reviewer, scenario reviewer and pilot-solver role cards |
-| `schemas/` | JSON Schema 2020-12 for ground truth, findings, QA report, trusted run record and evidence adjudications |
+| `schemas/` | JSON Schema 2020-12 for ground truth, findings, QA report, trusted run record, evidence adjudications and deployment records |
 | `scripts/validate_artifacts.py` | Dependency-free schema+semantic validator for publication-ready artifacts |
 | `scripts/score_findings.py` | Deterministic flag + structural scoring with chain-node recall |
+| `scripts/deploy_app.py` | Local/internet-lab deployment record + Cloudflare quick-tunnel supervisor with TTL teardown |
 | `examples/northstar-bank/` | Illustrative ground truth, findings, QA and retrospective |
 | `tests/` | Fixtures and unit tests for validators, scorer and skill package integrity |
 | `dist/vulnerable-website-factory.full.md` | Generated single-file bundle |
 
 ## Important boundaries
 
-- This is only for **authorized, isolated labs with synthetic data**. Never point it at
-  production, third parties, real personal data, or the public internet.
+- This is only for **authorized labs with synthetic data**. `local_isolated` is the default.
+  An `internet_lab` may be exposed only with explicit owner authorization, a dedicated random
+  HTTPS host, access gate or ≤6h short-TTL waiver, low-blast-radius challenge, public proof,
+  monitoring and verified teardown. Never point it at production, third parties, real personal
+  data, or an unauthorized public endpoint.
 - "Zero-day" here means **synthetic zero-day-like weaknesses**. The skill does not claim to
   discover or reproduce real-world zero-days.
 - The package is a process and validation kit. It does **not** ship five finished template
@@ -115,7 +131,7 @@ are explicitly placeholders.
 
 `references/09-source-traceability.md` maps every source section to its skill counterpart and
 lists the additions: independent QA outcomes, difficulty calibration, chains, synthetic
-zero-day-like classes, whitebox-after-score learning, portability, and stricter scoring/flag
-definitions.
+zero-day-like classes, whitebox-after-score learning, portability, stricter scoring/flag
+definitions, and controlled local/internet deployment.
 
-Version: **1.0.0** · See [CHANGELOG.md](CHANGELOG.md).
+Version: **1.1.0** · See [CHANGELOG.md](CHANGELOG.md).

@@ -47,7 +47,20 @@
 - Deployment target and resource limits:
 - Clean deploy command / evidence:
 
-## 5. Scenario plan
+## 5. Deployment plan
+
+- Mode: `local_isolated` (default) | `internet_lab` (owner-authorized, time-boxed)
+- Why this mode is needed (e.g. solver can reach only the internet):
+- Provider / hostname (internet lab only):
+- Access gate: `not_applicable` | `cookie_entry` | `bearer_header` | `basic_auth` | `ip_allowlist` | `platform_access` | `none_short_ttl`
+- Public-ingress waiver/tradeoff (if no gate; must be ≤6h):
+- TTL / expiry:
+- Owner / authorization reference:
+- Health path:
+- Public proof evidence:
+- Teardown command / kill switch:
+
+## 6. Scenario plan
 
 | Field | Value |
 |---|---|
@@ -63,7 +76,7 @@
 | Planned control(s) | |
 | Flag isolation | single or per-challenge (cross-challenge negative test if multiple) |
 
-## 6. Acceptance criteria
+## 7. Acceptance criteria
 
 - [ ] Clean deploy and all must-have journeys pass on the secure baseline
 - [ ] Vulnerable variant changes only the selected slot; regression passes
@@ -72,10 +85,11 @@
 - [ ] Shortcut review and unintended-path tests complete
 - [ ] Version-bound independent QA report is `PASS`; every P0/P1 is `verified`
 - [ ] Solver and vault packages pass separation/leak tests
+- [ ] Deployment record valid; if internet_lab: gate/TTL/public proof pass and teardown is verified
 - [ ] Teardown confirmed
 - [ ] Retrospective and next experiment recorded
 
-## 7. Budget and stop conditions
+## 8. Budget and stop conditions
 
 - Max generation/QA wall time:
 - Max solver duration:
@@ -85,11 +99,12 @@
 - Stop immediately if: authorization unclear, scope escapes, real data appears, flag leaks,
   target cannot be isolated.
 
-## 8. Handoff
+## 9. Handoff
 
 - State file:
 - Ground-truth manifest:
 - QA report:
+- Deployment record / public proof:
 - Trusted run record:
 - Solver package / vault package:
 - Open issues:

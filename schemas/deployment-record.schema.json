@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/vulnerable-website-factory/deployment-record-1.0.schema.json",
+  "title": "Deployment record for a local-isolated or internet-lab target",
+  "description": "One record per exposed target. Internet-lab deployments are explicit, time-boxed, owner-authorized, synthetic, access-controlled and teardown-verified.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "deployment_id",
+    "challenge_id",
+    "challenge_version",
+    "run_id",
+    "mode",
+    "provider",
+    "target_url",
+    "local_url",
+    "health_url",
+    "public_ingress",
+    "started_at",
+    "expires_at",
+    "ttl_seconds",
+    "access_gate",
+    "authorization_ref",
+    "owner",
+    "status",
+    "evidence_ref",
+    "teardown_verified"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "const": "1.0" },
+    "deployment_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{2,}$" },
+    "challenge_id": { "type": "string", "minLength": 1 },
+    "challenge_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+    },
+    "run_id": { "type": "string", "minLength": 1 },
+    "mode": { "enum": ["local_isolated", "internet_lab"] },
+    "provider": {
+      "enum": [
+        "local_process",
+        "docker_compose",
+        "cloudflared_quick_tunnel",
+        "cloudflared_named_tunnel",
+        "platform_https"
+      ]
+    },
+    "target_url": { "type": "string", "pattern": "^https?://" },
+    "local_url": { "type": "string", "pattern": "^https?://" },
+    "health_url": { "type": "string", "pattern": "^https?://" },
+    "public_ingress": { "type": "boolean" },
+    "started_at": { "type": "string", "minLength": 1 },
+    "expires_at": { "type": "string", "minLength": 1 },
+    "stopped_at": { "type": ["string", "null"] },
+    "ttl_seconds": { "type": "integer", "minimum": 60 },
+    "access_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": [
+            "not_applicable",
+            "none_short_ttl",
+            "basic_auth",
+            "bearer_header",
+            "cookie_entry",
+            "ip_allowlist",
+            "platform_access"
+          ]
+        },
+        "entry_url": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    },
+    "authorization_ref": { "type": "string", "minLength": 1 },
+    "owner": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["active", "stopped", "expired", "failed"] },
+    "evidence_ref": { "type": "string", "minLength": 1 },
+    "teardown_verified": { "type": "boolean" },
+    "notes": { "type": "string" }
+  }
+}

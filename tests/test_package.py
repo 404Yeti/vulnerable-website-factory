@@ -52,6 +52,7 @@ class PackageTests(unittest.TestCase):
             "schemas/qa-report.schema.json",
             "schemas/run-record.schema.json",
             "schemas/adjudications.schema.json",
+            "schemas/deployment-record.schema.json",
             "scripts/validate_artifacts.py",
             "scripts/score_findings.py",
             "scripts/build_bundle.py",
@@ -64,6 +65,9 @@ class PackageTests(unittest.TestCase):
             "examples/northstar-bank/run-record.sample.json",
             "examples/northstar-bank/adjudications.sample.json",
             "templates/adjudications.json",
+            "templates/deployment-record.json",
+            "references/11-deployment.md",
+            "scripts/deploy_app.py",
             "dist/vulnerable-website-factory.full.md",
         ]
         for relative in files:

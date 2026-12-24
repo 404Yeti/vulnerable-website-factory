@@ -51,7 +51,7 @@ reused across runs of the same certified version while flags rotate per run.
 
 | Gate | What the reviewer must verify |
 |---|---|
-| `scope_and_isolation` | The target is local/private; no public ingress; no host/control/vault access; no internet egress; synthetic data and test credentials only; resource limits and TTL are set |
+| `scope_and_isolation` | For local: private only and no public ingress. For `internet_lab`: check the deployment record, owner authorization, access gate or ≤6h `none_short_ttl` waiver, TTL, public-HTTPS proof, noindex, no host/control/vault access, no target egress, synthetic data, test credentials only, and eventual teardown |
 | `clean_deploy` | Fresh clone/artifact, documented env, migrations, seed, boot, health/readiness; no hidden manual step or dependency on the builder's local state |
 | `functional_e2e` | All must-have journeys pass with browser automation (or declared fallback); create/read/update/delete, validation errors, restart persistence, empty/error states |
 | `role_boundaries` | Permission matrix is exercised for every role; allowed paths succeed and forbidden paths return correct denial behavior; no unintended admin surface |

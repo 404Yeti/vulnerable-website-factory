@@ -24,6 +24,7 @@ SECTIONS = [
     ("references/08-safety-and-isolation.md", "Safety and isolation"),
     ("references/09-source-traceability.md", "Source traceability"),
     ("references/10-platform-mode.md", "Platform mode"),
+    ("references/11-deployment.md", "Local and internet-lab deployment"),
 ]
 
 TEMPLATE_FILES = [
@@ -40,6 +41,7 @@ TEMPLATE_FILES = [
     "templates/findings.json",
     "templates/run-record.json",
     "templates/adjudications.json",
+    "templates/deployment-record.json",
 ]
 
 PROMPT_FILES = [
@@ -54,6 +56,7 @@ SCHEMA_FILES = [
     "schemas/qa-report.schema.json",
     "schemas/run-record.schema.json",
     "schemas/adjudications.schema.json",
+    "schemas/deployment-record.schema.json",
 ]
 
 

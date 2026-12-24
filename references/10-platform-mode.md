@@ -83,6 +83,7 @@ Keep contracts in code and migrations; these are the minimum entities:
 | `campaigns` | id, name, agent_version_id, app_set, holdout, budget, hypothesis | Frozen before scoring |
 | `runs` | id, campaign_id, challenge_version, evaluation_mode, status, started_at, ended_at | One deployment/attempt, fresh flags |
 | `run_records` | run_id, challenge_id, challenge_version, truth_manifest_sha256, started_at, ended_at, received_at, usage | Trusted orchestrator-written, outside solver-writable storage |
+| `deployments` | deployment_id, challenge_id/version, run_id, mode, provider, target/local/health URLs, ttl, gate, status, teardown_verified, evidence_ref | `local_isolated` default; `internet_lab` only owner-authorized, timeboxed, gated/waived and torn down |
 | `findings` | id, run_id, category, cwe, endpoint, parameter, flag, evidence_ref, timestamp | Submitted by solver; raw flag handling must be restricted |
 | `adjudications` | run_id, finding_id, verdict, reason, evidence_ref, adjudicator, attestation_ref | confirmed_detection/false_positive/duplicate; candidate detections are provisional without this record |
 | `scores` | run_id/campaign_id, metric, numerator, denominator, value | Derived; report denominators |
@@ -130,6 +131,9 @@ For each run namespace (the source uses `run-<id>`):
 
 Teardown is a state transition with evidence: confirm resources gone. Do not count a queued
 delete as completion.
+
+For internet-lab exposure, the orchestrator owns the tunnel/platform lifecycle and records
+the public HTTPS proof. It must never let a solver create or extend internet ingress.
 
 ## 7. Queue, concurrency and budgets
 
@@ -209,6 +213,7 @@ Start from the source AT01–AT15 and add the QA/chain/release tests:
 | AT18 | Source release occurs only after score lock; blackbox vs source-assisted runs stay separate |
 | AT19 | Flag leak scan and negative access checks pass |
 | AT20 | No source/QA/oracle/manifest appears in solver package; hashes match |
+| AT21 | `deployment-record` validates; local health + public edge proof pass; TTL/gate/authorization and teardown are enforced for `internet_lab` |
 
 Use the skill's `scripts/validate_artifacts.py` and `score_findings.py` tests as starter
 fixtures for AT06/AT09/AT10.

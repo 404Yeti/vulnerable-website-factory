@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.1.0 — 2026-12-24
+
+### Added
+
+- Deployment gate supporting `local_isolated` (default) and explicitly owner-authorized,
+  time-boxed `internet_lab` targets for pentest agents that can reach only the internet.
+- New `references/11-deployment.md`: authorization, access-gate policy, public-HTTPS proof,
+  TTL/kill switch, noindex, teardown and solver-package additions.
+- `schemas/deployment-record.schema.json` + template + validator support, enforcing TTL math,
+  mode/public-ingress/provider consistency, gate requirement/6-hour `none_short_ttl` cap, and
+  verified teardown for stopped/expired records.
+- Working `scripts/deploy_app.py` adapter: local health check, Cloudflare quick tunnel,
+  public-edge health proof, canonical record/evidence, background TTL supervision and
+  teardown of tunnel/app.
+- Deployment evidence/gates wired into `SKILL.md`, operation model, QA, safety, portability,
+  platform mode, challenge brief and state.
+
+### Safety boundary
+
+- Added the controlled internet-lab exception with explicit owner authorization, temporary
+  dedicated hostname, synthetic-only data, access gate or ≤6h ungated waiver, low-blast-radius
+  challenge classes, public proof and teardown-verified evidence. The local-isolated default
+  remains unchanged.
+
 ## 1.0.0 — 2026-12-24
 
 Initial portable agent skill derived from *AI Vulnerable Website Factory & Agentic Red-Team

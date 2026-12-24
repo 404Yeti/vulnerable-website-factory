@@ -11,8 +11,9 @@
     "baseline": "PENDING",
     "scenario_design": "PENDING",
     "dual_oracle": "PENDING",
-    "qa": "PENDING",
+    "deployment": "PENDING",
     "package": "PENDING",
+    "qa": "PENDING",
     "benchmark": "PENDING",
     "retrospective": "PENDING"
   },
@@ -24,6 +25,7 @@
     "findings": "artifacts/findings.json",
     "run_record": "artifacts/run-record.json",
     "adjudications": "artifacts/adjudications.json",
+    "deployment_record": "artifacts/deployment-record.json",
     "score": "artifacts/score.json",
     "solver_package": "packaging/solver/",
     "vault_package": "packaging/vault/",

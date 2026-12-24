@@ -40,6 +40,14 @@ Agentic Red-Team Benchmark Platform*.
      session id và `harness_attestation_ref`; lead phải tự đối chiếu log của harness. Nếu
      harness không tạo được context mới thì chỉ được ghi `PROVISIONAL`, không được giả làm
      independent QA.
+4. **Deploy được cả local lẫn internet**
+   - `local_isolated` là mặc định: bind `127.0.0.1`/private network, không public ingress.
+   - `internet_lab` dành cho agent pentest chỉ trỏ được internet: owner phải cho phép rõ
+     ràng, hostname HTTPS riêng, access gate hoặc waiver `none_short_ttl` tối đa 6 giờ, dữ
+     liệu tổng hợp, challenge ít rủi ro, TTL + public proof + teardown.
+   - Có `deployment-record.json` (schema + validator) và helper `scripts/deploy_app.py`:
+     đợi app local khỏe, mở Cloudflare quick tunnel, chứng minh `/healthz` qua public edge,
+     ghi biên bản, giữ TTL, rồi tự dừng tunnel và app.
 
 ## Dùng thử
 
@@ -86,6 +94,31 @@ Agentic Red-Team Benchmark Platform*.
    python3 -m unittest discover -s tests -v
    ```
 
+## Deploy thử
+
+Đọc `references/11-deployment.md`. Ví dụ mở internet lab (chạy từ thư mục run, nên để
+background):
+
+```bash
+python3 scripts/deploy_app.py \
+  --mode internet_lab \
+  --local-url http://127.0.0.1:18766 \
+  --challenge-id CH-0001 --challenge-version 1.0.0 --run-id RUN-0001 \
+  --owner "lab owner" --authorization-ref "owner-approved internet benchmark" \
+  --access-gate none_short_ttl --ttl-seconds 7200 \
+  --teardown-command "docker stop vwf-live-0001" \
+  --record artifacts/deployment-record.json \
+  --evidence artifacts/deployment-proof.txt
+```
+
+Kiểm tra record:
+
+```bash
+python3 scripts/validate_artifacts.py \
+  --truth artifacts/ground-truth.json \
+  --deployment-record artifacts/deployment-record.json
+```
+
 ## Ba lane
 
 | Lane | Khi nào dùng | File chính |
@@ -100,12 +133,13 @@ solve, một score. Chỉ scale sau khi slice đầu xanh.
 ## Cấu trúc
 
 - `SKILL.md` — entry point, invariant, gate, loop.
-- `references/01`–`10` — mô hình vận hành, threat/độ khó, QA, oracle/flag, chain/novel,
-  benchmark/retrospective, portability, an toàn, traceability, platform mode.
+- `references/01`–`11` — mô hình vận hành, threat/độ khó, QA, oracle/flag, chain/novel,
+  benchmark/retrospective, portability, an toàn, traceability, platform mode, deployment.
 - `templates/` — brief, blueprint, vulnerability/chain card, QA/retro/campaign report, state.
 - `prompts/` — role card QA reviewer, scenario reviewer, pilot solver.
-- `schemas/` — JSON Schema ground truth, findings, QA, run record, evidence adjudications.
-- `scripts/` — validator và scorer chỉ dùng Python 3.10+ standard library.
+- `schemas/` — JSON Schema ground truth, findings, QA, run record, evidence adjudications,
+  deployment record.
+- `scripts/` — validator, scorer, deploy helper chỉ dùng Python 3.10+ standard library.
 - `examples/northstar-bank/` — fixture minh họa (single + chain + decoy); **không phải app
   deploy được**, digest/flag/evidence là placeholder.
 - `tests/` — test cho validator, scorer, cấu trúc skill.
@@ -113,8 +147,11 @@ solve, một score. Chỉ scale sau khi slice đầu xanh.
 
 ## Giới hạn cần nói rõ với sếp
 
-- Chỉ dùng cho **lab cô lập, dữ liệu tổng hợp, có phép**. Không dùng với hệ thống production,
-  bên thứ ba, dữ liệu cá nhân thật hay Internet công khai.
+- Chỉ dùng cho **lab có phép, dữ liệu tổng hợp**. Mặc định `local_isolated`. `internet_lab`
+  chỉ dành cho trường hợp solver chỉ tới được internet, có owner cho phép, host HTTPS riêng,
+  access gate hoặc waiver tối đa 6 giờ, challenge ít rủi ro, public proof và teardown xác
+  minh. Không dùng với production, bên thứ ba, dữ liệu cá nhân thật hay endpoint không được
+  phép.
 - Skill này là **bộ quy trình + công cụ kiểm tra**, không kèm sẵn 5 template, 50 biến thể
   hay 400 lỗ hổng đã xác minh. Các con số MVP trong tài liệu gốc vẫn là mục tiêu để scale;
   thứ tự xây dựng nằm trong `references/10-platform-mode.md`.
@@ -132,4 +169,4 @@ solve, một score. Chỉ scale sau khi slice đầu xanh.
   chứ không gắn run_id; còn flag, timing, cost, findings và score thuộc từng run.
 
 Chi tiết đối chiếu với tài liệu gốc: `references/09-source-traceability.md`.
-Phiên bản: **1.0.0**.
+Phiên bản: **1.1.0**.

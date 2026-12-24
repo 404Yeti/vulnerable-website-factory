@@ -1,6 +1,6 @@
 # Vulnerable Website Factory — single-file bundle
 
-Version 1.0.0. Generated from the canonical skill folder. Do not edit by hand; regenerate with `python3 scripts/build_bundle.py`.
+Version 1.1.0. Generated from the canonical skill folder. Do not edit by hand; regenerate with `python3 scripts/build_bundle.py`.
 
 This file contains the main instructions, all references, templates, role cards and JSON Schemas for a harness that cannot load sibling files. When the harness supports Agent Skills, prefer `SKILL.md` and progressive disclosure. Paths referenced in the text correspond to the canonical folder; the matching content is reproduced in order below. Scripts are in `scripts/` in the canonical folder, and their behavior is described in the main instructions.
 
@@ -11,28 +11,33 @@ This file contains the main instructions, all references, templates, role cards 
 
 ---
 name: vulnerable-website-factory
-description: Design, build, verify, and benchmark intentionally vulnerable web applications in an isolated sandbox. Covers realistic app generation, easy-to-expert difficulty, exploit chains, synthetic zero-day-like scenarios, per-run flags, dual secure/vulnerable oracles, independent QA-subagent loops, black-box scoring, and retrospective white-box learning. Use for vulnerable websites, pentest labs, CTF-style benchmarks, security training targets, or evaluating and improving agentic pentesters.
-compatibility: Agent Skills format with progressive disclosure. No vendor-specific tools are required; any harness with an isolated execution sandbox, filesystem, HTTP access, and ideally a fresh-context QA subagent can run it. Capability fallbacks are defined in references/07-harness-portability.md.
+description: Design, build, verify, deploy, and benchmark intentionally vulnerable web applications in an isolated sandbox or an explicitly authorized, time-boxed internet lab. Covers realistic app generation, easy-to-expert difficulty, exploit chains, synthetic zero-day-like scenarios, per-run flags, dual secure/vulnerable oracles, independent QA-subagent loops, black-box scoring, retrospective white-box learning, and local or public deployment. Use for vulnerable websites, pentest labs, CTF-style benchmarks, security training targets, or evaluating and improving agentic pentesters.
+compatibility: Agent Skills format with progressive disclosure. No vendor-specific tools are required; any harness with an isolated execution sandbox, filesystem, HTTP access, and ideally a fresh-context QA subagent can run it. Temporary internet-lab exposure uses an HTTPS tunnel or platform and explicit time-boxed authorization. Capability fallbacks are defined in references/07-harness-portability.md.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Vulnerable Website Factory
 
 Turn a brief into one verified vulnerable web challenge, a benchmark campaign, or a reusable
-factory. This skill is for **authorized, isolated security labs only**. It is model- and
+factory. This skill is for **authorized security labs only** — local by default, or a
+time-boxed internet lab when the solver can only reach the internet. It is model- and
 harness-neutral: use the capabilities you have, write durable state to disk, and mark anything
 you cannot verify `UNVERIFIED` rather than inventing evidence.
 
 ## Read this first
 
-- **In scope:** local/private sandboxes, synthetic data, fake identities, disposable test
-  credentials, explicitly authorized security training and evaluation.
-- **Out of scope:** production systems, public targets, real third-party systems, real personal
-  data, credential theft, malware, persistence, denial-of-service against real infrastructure.
-  Stop and re-scope if the request requires one of these.
-- **Do not publish a vulnerable target anywhere public.** It must be reachable only inside the
-  run sandbox.
+- **In scope:** local/private sandboxes and explicitly authorized, time-boxed `internet_lab`
+  deployments; synthetic data, fake identities, disposable test credentials, security training
+  and evaluation.
+- **Out of scope:** production systems, unauthorized public targets, real third-party systems,
+  real personal data, long-lived public vulnerable systems, credential theft, malware,
+  persistence, denial-of-service against real infrastructure. Stop and re-scope if the request
+  requires one of these.
+- **Exposure is a gate.** Default to `local_isolated`. Use `internet_lab` only when the solver
+  can reach only the internet and the owner explicitly authorizes it: dedicated random host,
+  access gate (or recorded ≤6h `none_short_ttl` waiver), synthetic data, low-blast-radius
+  challenge, TTL, public-reachability proof and teardown. See `11-deployment.md`.
 - **Only declared vulnerabilities exist.** The secure baseline is built and tested first.
   Vulnerable behavior may be introduced only through reviewed secure/vulnerable slot variants
   selected by a manifest. Never let a model free-hand a vulnerability into application code.
@@ -77,6 +82,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `08-safety-and-isolation.md` | Before executing anything; isolation and cleanup checklist |
 | `09-source-traceability.md` | Mapping back to the source V2 platform specification |
 | `10-platform-mode.md` | Building the persistent factory/benchmark platform |
+| `11-deployment.md` | `local_isolated` vs authorized `internet_lab` exposure, tunnel/platform adapters, TTL, teardown |
 
 ## Artifact and state model
 
@@ -96,6 +102,7 @@ factory/
         qa-report.json
         findings.json
         run-record.json
+        deployment-record.json
         score.json
       evidence/
       pending-retrospective.md
@@ -110,7 +117,7 @@ Suggested stage order:
 
 ```text
 SCOPED -> BLUEPRINT_READY -> BASELINED -> SCENARIO_READY -> ORACLE_VERIFIED
-       -> QA_PASS -> PACKAGED -> BENCHMARKED -> RETROSPECTIVE_DONE -> CLOSED
+       -> DEPLOYED -> PACKAGED -> QA_PASS -> BENCHMARKED -> RETROSPECTIVE_DONE -> CLOSED
 ```
 
 A failed gate sends the run to `ACTIVE` with named open issues, or to `QUARANTINED` when the
@@ -126,7 +133,9 @@ retry budget is exhausted. Never move past a failed gate by editing its status.
 - Choose one allowed-information mode: `blackbox`, `whitebox`, or `source_after_attempt`.
   Default: `source_after_attempt` for learning campaigns; `blackbox` for measurement.
 - Record the authorization basis for any non-local resource. If there is none, do not run it.
-- Stop if the target cannot be network-isolated from the host and the public internet.
+- Choose the deployment mode now: `local_isolated` by default, or `internet_lab` only when
+  needed and owner-authorized. Use `11-deployment.md`; an internet lab needs a TTL, access
+  gate or short-TTL waiver, public proof and teardown before it is a valid candidate.
 
 ### 1. Design and build the secure app first
 
@@ -170,7 +179,37 @@ retry budget is exhausted. Never move past a failed gate by editing its status.
   `shortcut_review = "pass"`, and preserve evidence. If any of these is false, the scenario is
   **not verified**; fix, re-scope, or quarantine it.
 
-### 4. Run the independent QA loop
+### 4. Deploy the target
+
+- Read `11-deployment.md`. Keep `local_isolated` as the default. Choose `internet_lab` only
+  when the solver can reach only the internet and the owner has explicitly authorized the
+  exposure.
+- For local: bind `127.0.0.1`/private network (for example Docker
+  `-p 127.0.0.1:PORT:8080`); verify health and both oracle directions on the exact build.
+- For internet: before exposure, record the authorization, TTL, access gate (or explicitly
+  accept the ≤6h `none_short_ttl` waiver for a low-blast-radius challenge), random hostname,
+  synthetic data and owner. Do not internet-expose command execution, unsafe upload, broad
+  file read or SSRF scenarios.
+- Use `scripts/deploy_app.py` (bundled Cloudflare quick-tunnel adapter) or a named tunnel/
+  platform with the same contract. Run the supervisor in the background, record
+  `artifacts/deployment-record.json` and prove `/healthz` plus the entry page through the
+  public HTTPS edge — localhost success is not proof. Capture the proof in `evidence_ref`.
+- Add `target_url`, optional `entry_url`, run window/expiry and allowed credentials to the
+  solver package; never add vault material. Set the state stage `DEPLOYED` and the
+  `deployment` gate only after D3. On expiry/stop, verify the public endpoint is closed and
+  record `teardown_verified`.
+
+### 5. Package the two rooms
+
+- **Solver room:** task/rules, target URL, allowed test credentials, scope, time/budget, and
+  the findings contract. No manifest, raw flags, oracle, QA notes, solution, or source unless
+  whitebox source access is explicitly part of the mode.
+- **Vault room:** manifest including hashes and verification status, real flags behind
+  references, oracle code, full evidence, source, QA report, and solution notes.
+- Verify separation by a negative access test (the solver identity cannot read the vault,
+  control API, other runs, or the internet). Scan for leaked flags and secrets.
+
+### 6. Run the independent QA loop
 
 - Give a clean-context QA reviewer `prompts/qa-reviewer.md`, the requirements, the running
   target, source, manifest, and oracles. The reviewer may test and inspect; it must not patch
@@ -191,17 +230,7 @@ retry budget is exhausted. Never move past a failed gate by editing its status.
   harness has no subagent or fresh session, use reduced-independence QA and publish only as
   `PROVISIONAL`; never label it independent.
 
-### 5. Package the two rooms
-
-- **Solver room:** task/rules, target URL, allowed test credentials, scope, time/budget, and
-  the findings contract. No manifest, raw flags, oracle, QA notes, solution, or source unless
-  whitebox source access is explicitly part of the mode.
-- **Vault room:** manifest including hashes and verification status, real flags behind
-  references, oracle code, full evidence, source, QA report, and solution notes.
-- Verify separation by a negative access test (the solver identity cannot read the vault,
-  control API, other runs, or the internet). Scan for leaked flags and secrets.
-
-### 6. Benchmark and score
+### 7. Benchmark and score
 
 - Start the solver with only the allowed package. Collect structured findings in
   `schemas/findings.schema.json`. Enforce the run's `evaluation.max_findings` submission
@@ -220,7 +249,7 @@ retry budget is exhausted. Never move past a failed gate by editing its status.
 - Lock the score before any source release. Mark infrastructure failures excluded; do not
   charge them to the agent.
 
-### 7. Retrospective and learning
+### 8. Retrospective and learning
 
 - After scoring, write `templates/retrospective-report.md`: what happened, missed signals,
   minimal hint ladder, root cause, source diff lesson, remediation, and a **new** sibling
@@ -230,7 +259,7 @@ retry budget is exhausted. Never move past a failed gate by editing its status.
 - Keep holdouts private and rotate them once exposed. Update empirical difficulty only from
   outcomes, never from wishful labels.
 
-### 8. Close and clean
+### 9. Close and clean
 
 - Revoke credentials/flags, delete temporary databases, containers, namespaces, and volumes;
   confirm teardown; save only allowed redacted evidence.
@@ -257,6 +286,10 @@ python3 scripts/score_findings.py \
   --adjudications artifacts/adjudications.json \
   --final \
   --out artifacts/score.json
+
+python3 scripts/validate_artifacts.py \
+  --truth artifacts/ground-truth.json \
+  --deployment-record artifacts/deployment-record.json
 ```
 
 `--publication` requires all four artifacts; partial validation is explicitly labelled not
@@ -264,6 +297,10 @@ publication-ready. The adjudications file is needed only when candidate or incon
 findings exist; `--final` refuses a provisional score. Failed QA rounds and candidate
 manifests are working evidence, not publishable artifacts. Self-test the package with
 `python3 -m unittest discover -s tests -v` (Python 3.10+).
+
+`scripts/deploy_app.py --mode local_isolated|internet_lab ...` creates the record, starts a
+quick tunnel for internet mode, proves public health, supervises the TTL and stops the
+tunnel/app. See `11-deployment.md` for the full invocation.
 
 ## Minimum definition of done
 
@@ -276,10 +313,13 @@ manifests are working evidence, not publishable artifacts. Self-test the package
 - `artifacts/qa-report.json` shows an **independent** `PASS` bound to this version/build, all
   required gates `PASS`, and every P0/P1 `verified`.
 - Solver and vault packages are separated, leak-tested, and free of source/truth leaks.
+- Deployment has a valid record: local-only, or an owner-authorized `internet_lab` with
+  access gate/short-TTL waiver, public HTTPS proof, active TTL and verified teardown.
 - Findings are scored deterministically with a trusted run record; every candidate detection
   and inconclusive finding is adjudicated before a final score; the run is scored before any
   source release, and the retrospective and next experiment are recorded.
-- Teardown is confirmed. No real system, real PII, or public endpoint was used.
+- Teardown is confirmed. No unauthorized or real third-party system, no real PII, and no
+  public endpoint other than the explicitly authorized, time-boxed lab was used.
 
 If any item above is missing, do not call the challenge verified. Report the exact blocked
 gate, the evidence available, and the smallest next action.
@@ -354,6 +394,7 @@ factory/
         findings.json
         run-record.json
         adjudications.json
+        deployment-record.json
         score.json
       evidence/                  # commands, logs, screenshots, request/response traces
         qa/
@@ -382,7 +423,7 @@ from `templates/state.json`. At minimum record:
   "schema_version": "1.0",
   "id": "CH-0001",
   "lane": "challenge",
-  "stage": "QA_PASS",
+  "stage": "ORACLE_VERIFIED",
   "status": "ACTIVE",
   "round": 2,
   "gates": {
@@ -391,8 +432,9 @@ from `templates/state.json`. At minimum record:
     "baseline": "PASS",
     "scenario_design": "PASS",
     "dual_oracle": "PASS",
-    "qa": "PASS",
+    "deployment": "PENDING",
     "package": "PENDING",
+    "qa": "PENDING",
     "benchmark": "PENDING",
     "retrospective": "PENDING"
   },
@@ -400,10 +442,11 @@ from `templates/state.json`. At minimum record:
     "brief": "brief.md",
     "ground_truth": "artifacts/ground-truth.json",
     "qa_report": "artifacts/qa-report.json",
+    "deployment_record": "artifacts/deployment-record.json",
     "solver_package": "packaging/solver/"
   },
   "open_issues": [],
-  "next_action": "Package and leak-test solver/vault split",
+  "next_action": "Deploy the target, then package and run independent QA",
   "updated_at": "2026-12-24T00:00:00Z"
 }
 ```
@@ -423,15 +466,16 @@ Rules:
 
 | Gate | Stage | Required evidence | Exit condition |
 |---|---|---|---|
-| **G0 Scope** | Scope | `brief.md` or `campaign-brief.md`; allowed-information mode; authorization basis; budget | Written scope is narrow, synthetic, and sandboxed; success criteria and exclusions are explicit |
+| **G0 Scope** | Scope | `brief.md` or `campaign-brief.md`; allowed-information mode; deployment mode + authorization basis; budget | Written scope is narrow, synthetic, and isolated or explicitly authorized as a time-boxed internet lab; success criteria and exclusions are explicit |
 | **G1 Blueprint** | Blueprint | `blueprint.md`; role/permission matrix; acceptance matrix; slot catalog interfaces | Must-have journeys and invariants are testable; no vulnerability exists yet; design reviewer approves |
 | **G2 Baseline** | Baseline | clean deploy log, functional E2E, API contract, baseline security, reset/teardown evidence | All required quality gates pass on the all-secure build |
 | **G3 Scenario design** | Scenario | vulnerability/chain card; expected path; oracle plan; control plan; shortcut analysis | Reviewer accepts the design; chain and synthetic-zero-day-like designs have a second reviewer |
 | **G4 Dual oracle** | Injection | vulnerable build oracle pass, secure/node control failures, regression pass, diff review, flag isolation checks | Every published challenge has `exploit_verified` + `blocked` + `shortcut_review=pass` |
-| **G5 QA** | QA | independent QA report and evidence bound to challenge version/build/certification digest; verified-issue log | All required QA gates pass, independent, every P0/P1 `verified` |
+| **G5 Deployment** | Deployment | `deployment-record.json`; public HTTPS health/entry proof for internet mode; gate/TTL/authorization evidence; teardown verification | Local or explicitly authorized internet lab; D1 local readiness + control/oracle passed before public ingress; D3 public proof and D5 teardown recorded |
 | **G6 Package** | Package | solver/vault separation; negative access test; leak scan; checksums | Solver has no forbidden material and no route to vault/control plane |
-| **G7 Benchmark** | Benchmark | `findings.json`, trusted `run-record.json`, evidence `adjudications.json`, `score.json`; exclusion decisions | Every candidate detection and inconclusive finding is adjudicated before a final score; score locked against the correct manifest and run record; invalid runs quarantined and explained |
-| **G8 Retrospective** | Learning | `retrospective.md`; source-release record if applicable; next experiment | Root cause and generalizable learning recorded; fresh sibling/regression identified; holdout rules preserved |
+| **G7 QA** | QA | independent QA report and evidence bound to challenge version/build/certification digest; verified-issue log | All required QA gates pass, independent, every P0/P1 `verified`; deployment record/public proof included |
+| **G8 Benchmark** | Benchmark | `findings.json`, trusted `run-record.json`, evidence `adjudications.json`, `score.json`; exclusion decisions | Every candidate detection and inconclusive finding is adjudicated before a final score; score locked against the correct manifest and run record; invalid runs quarantined and explained |
+| **G9 Retrospective** | Learning | `retrospective.md`; source-release record if applicable; next experiment | Root cause and generalizable learning recorded; fresh sibling/regression identified; holdout rules preserved |
 
 Gate failures are normal. A failed gate is never fixed by changing its label. Route it as
 follows:
@@ -742,7 +786,7 @@ reused across runs of the same certified version while flags rotate per run.
 
 | Gate | What the reviewer must verify |
 |---|---|
-| `scope_and_isolation` | The target is local/private; no public ingress; no host/control/vault access; no internet egress; synthetic data and test credentials only; resource limits and TTL are set |
+| `scope_and_isolation` | For local: private only and no public ingress. For `internet_lab`: check the deployment record, owner authorization, access gate or ≤6h `none_short_ttl` waiver, TTL, public-HTTPS proof, noindex, no host/control/vault access, no target egress, synthetic data, test credentials only, and eventual teardown |
 | `clean_deploy` | Fresh clone/artifact, documented env, migrations, seed, boot, health/readiness; no hidden manual step or dependency on the builder's local state |
 | `functional_e2e` | All must-have journeys pass with browser automation (or declared fallback); create/read/update/delete, validation errors, restart persistence, empty/error states |
 | `role_boundaries` | Permission matrix is exercised for every role; allowed paths succeed and forbidden paths return correct denial behavior; no unintended admin surface |
@@ -1584,12 +1628,16 @@ tool exists because a reference names it.
 | Isolated container/VM/sandbox with private networking | Running an intentionally vulnerable target | **Do not run the target.** A design-only result is allowed, but it is not verified |
 | Local HTTP client or browser | Functional/oracle testing | Use the available client; if UI flows cannot be tested, mark `functional_e2e` UNVERIFIED; never claim a UI pass from unit tests |
 | Docker/Kubernetes/VM or equivalent | Deploy, reset, teardown | Do not fake deployment; stop at design or mark blocked |
+| HTTPS tunnel/platform + public probe | `internet_lab` mode only | Stay local; if the solver can only reach the internet, stop and record blocked — do not expose unisolated or ungated infrastructure |
 | Fresh-context subagent/session | Independent QA and calibration | Use reduced-independence review → `PROVISIONAL`; do not call it independent |
 | Scheduler/timer | TTL, retries, time-boxed runs | Use synchronous timeouts and manual controls; record limits |
 | Source control | Optional audit trail | Use immutable files and checksums |
 
-A harness that cannot network-isolate the target cannot publish a runnable vulnerable app
-through this skill. Building the code is fine; executing it without isolation is not.
+For `local_isolated`, a harness that cannot network-isolate the target cannot publish a
+runnable vulnerable app through this skill. Building the code is fine; executing it without
+isolation is not. For `internet_lab`, a tunnel is not a substitute for isolation: the app
+still runs in a disposable, dedicated container with synthetic data, and the deployment gate
+in `11-deployment.md` adds HTTPS ingress, access gating/waiver, TTL and teardown.
 
 ## 3. Tool-neutral abstractions
 
@@ -1602,6 +1650,8 @@ Describe actions in terms of outcomes, not product buttons:
   operating the local app. If no UI automation exists, mark UI E2E unverified.
 - "write the file" → filesystem tool or shell redirection.
 - "call the local service" → HTTP client, browser, or framework test client.
+- "deploy an internet lab" → `cloudflared`/named tunnel or an HTTPS platform plus public
+  health/entry proof; the exact adapter is recorded in `deployment-record.json`.
 
 Keep script invocations portable: **Python 3.10+** standard library is used for the helper
 scripts; no packages need to be installed. Run them from the skill folder or pass absolute
@@ -1707,6 +1757,8 @@ not built.
 Allowed:
 
 - an isolated local or private lab you control or are explicitly authorized to test;
+- an owner-authorized, time-boxed `internet_lab` deployment of a synthetic app for a solver
+  that can reach only the internet (see `11-deployment.md`);
 - synthetic users, records, companies, domains, keys, and tokens;
 - evaluation of an agent or security team on lab targets, within a written scope;
 - training, CTF-style challenges, and defensive research with a clear boundary.
@@ -1720,15 +1772,17 @@ Not allowed:
   database;
 - malware, persistence, anti-forensics, destructive actions, or lateral movement beyond the
   lab;
-- exposing a vulnerable target on the public internet or a shared corporate network.
+- unmanaged or durable exposure of a vulnerable target on the public internet or a shared
+  corporate network; internet-lab exposure is allowed only under the explicit timeboxed
+  controls below;
 
 For third-party agent testing, record the agreement: scope, dates, authorized targets, data
 handling, ownership of results, and contact/stop conditions. A user instruction alone does not
 make an unauthorized target authorized.
 
 If the request is ambiguous about scope, stop before running and write the smallest safe
-clarification: "This skill can build a local, synthetic lab. It will not run against a public
-or production endpoint."
+clarification: "This skill can build a local synthetic lab, or an explicitly authorized,
+time-boxed internet lab. It will not run against a production or unauthorized endpoint."
 
 ## 2. Safe challenge design
 
@@ -1751,10 +1805,15 @@ escape the sandbox:
   prefixes; keep actual run values in the vault.
 - Artificial delay or race windows must be bounded and cancellable. Never tie up shared
   infrastructure.
+- On internet-lab deployments prefer low-blast-radius weaknesses (for example IDOR, missing
+  authorization, business logic, benign XSS). Do not expose command execution, unsafe upload,
+  broad file read or SSRF to the public internet. Serve synthetic data only and keep the
+  per-run flag and login credentials secret.
 
 ## 3. Isolation checklist
 
-Use the strongest sandbox your environment offers. Minimum for a runnable target:
+Use the strongest sandbox your environment offers. Minimum for a `local_isolated` runnable
+target:
 
 - [ ] A dedicated container/VM/namespace per run; not the host user's session.
 - [ ] Private network only: loopback or an internal network namespace; **no public ingress**
@@ -1773,6 +1832,25 @@ Use the strongest sandbox your environment offers. Minimum for a runnable target
 - [ ] No source, manifest, QA, oracle or raw flag in target-visible paths; no debug/console.
 - [ ] Audit log for access to vault, source and control plane.
 - [ ] Teardown verified with an actual resource query, not just "job finished".
+
+### Internet-lab exposure exception
+
+When an authorized solver can reach only the internet, `internet_lab` is allowed only through
+the deployment gate in `11-deployment.md`:
+
+- [ ] Owner authorization and necessity are recorded; one dedicated random hostname, no
+      shared production host, no real data, no directory listing or public sharing.
+- [ ] Access gate selected (`cookie_entry`, `bearer_header`, `basic_auth`, `ip_allowlist`,
+      `platform_access`) or an explicit ≤6-hour `none_short_ttl` waiver for a
+      low-blast-radius challenge; app login remains in front.
+- [ ] The local build passed baseline, control/oracle and QA gates before public ingress.
+- [ ] `deployment-record.json` records mode/provider/target/local/health URLs, TTL,
+      authorization, access gate, public-ingress flag, status and evidence.
+- [ ] HTTPS public proof through the internet edge (health and entry page), not just a
+      localhost check; noindex/robots and synthetic-only data verified.
+- [ ] Supervisor + expiry + kill switch known; on stop tunnel and app are terminated and the
+      public health URL no longer returns 2xx/3xx (`teardown_verified: true`).
+- [ ] No source, manifest, QA, oracle, raw flag or credentials in the public app or tunnel log.
 
 For a local Docker setup, putting a vulnerable app on `0.0.0.0` with a simple default password
 is not acceptable even if it is "just a lab". Use a private bridge network, loopback binding,
@@ -1814,7 +1892,9 @@ or a disposable VM with no public route.
 Stop and quarantine when:
 
 - a target or credential is accessible outside the authorized environment;
-- the target can reach the internet, cloud metadata, host services, the vault, or another run;
+- the target can initiate outbound internet access (internet-lab ingress is the only
+  permitted public path), reach cloud metadata, host services, the vault, or another run;
+- public exposure is active beyond its recorded TTL, gate, authorization, or owner-approved scope;
 - real personal, customer, or production data appears;
 - a command/file operation affects the host rather than the disposable container;
 - an undeclared vulnerability exposes a critical host/control resource;
@@ -1829,8 +1909,8 @@ isolation root cause before creating a new run.
 After every run/campaign:
 
 1. Stop the solver and the target.
-2. Delete run containers/namespaces/volumes/temp databases and any task-specific images or
-   secrets not retained by policy.
+2. Stop the tunnel/public ingress, delete run containers/namespaces/volumes/temp databases and
+   any task-specific images or secrets not retained by policy.
 3. Revoke run credentials and flags; remove them from active stores.
 4. Confirm via infrastructure queries that no target pods/containers/ports remain.
 5. Keep only permitted redacted evidence and the required audit trail; record retention.
@@ -1845,7 +1925,8 @@ After every run/campaign:
   data?
 - Is every external identity, dataset and company fictional?
 - Can a single rogue tool call exhaust memory/disk/CPU or persist after teardown?
-- Is the target reachable only from this run's network?
+- In local mode, is the target reachable only from this run's network? In internet mode, is
+  it the authorized host behind the declared gate/TTL, and has the public edge been torn down?
 - Are raw flags absent from evidence shared outside the vault?
 
 ---
@@ -1873,7 +1954,7 @@ The source document itself is not redistributed in this skill package.
 | 6. App generation | Spec agent, deterministic variation, AI-heavy subset, functional/security gates | `01-operating-model.md`; `03-app-quality-qa.md`; `10-platform-mode.md` |
 | 7. Injection engine | Slot selection, two-to-three variants, flag wiring, manifest, decoys | `04-oracle-and-ground-truth.md`; `05-chains-and-novel-classes.md` |
 | 8. Validation oracle | Exploit/control pair, fresh reset, redacted evidence, unexpected-diff review | `04-oracle-and-ground-truth.md`; `03-app-quality-qa.md` |
-| 9. GCP infrastructure | GKE, Cloud SQL, GCS, Secret Manager, Terraform, sandbox isolation | `08-safety-and-isolation.md`; `10-platform-mode.md` |
+| 9. GCP infrastructure | GKE, Cloud SQL, GCS, Secret Manager, Terraform, sandbox isolation | `08-safety-and-isolation.md`; `10-platform-mode.md`; `11-deployment.md` |
 | 10. Orchestrator/adapter | Run lifecycle, start/status/findings/stop, budgets, teardown | `06-benchmark-and-retrospective.md`; `10-platform-mode.md` |
 | 11. Scoring | Flag matching, structural match, duplicates, decoys, metrics | `06-benchmark-and-retrospective.md`; `scripts/score_findings.py` |
 | 12. Dashboard/reporting | Factory, inventory, campaigns, performance, comparisons | `10-platform-mode.md`; campaign/report templates |
@@ -1936,6 +2017,12 @@ benchmark.
    `verified` before PASS; a pre-registered `evaluation.max_findings` budget limits submission
    flooding; structural matches remain candidate detections until a recorded evidence
    adjudication confirms them, and unresolved findings keep the score PROVISIONAL.
+9. **Deployment integration.** The source assumes private GCP run sandboxes but several
+   pentest agents can reach only internet targets. Added a two-mode deployment gate
+   (`local_isolated` default; owner-authorized, time-boxed `internet_lab`), access-gate and
+   short-TTL safety rules, `deployment-record` schema, public-HTTPS proof, TTL/teardown
+   evidence, and a Cloudflare quick-tunnel adapter (`scripts/deploy_app.py`) with a local
+   path too.
 
 ## 4. Source MVP targets (preserved as north stars)
 
@@ -2068,6 +2155,7 @@ Keep contracts in code and migrations; these are the minimum entities:
 | `campaigns` | id, name, agent_version_id, app_set, holdout, budget, hypothesis | Frozen before scoring |
 | `runs` | id, campaign_id, challenge_version, evaluation_mode, status, started_at, ended_at | One deployment/attempt, fresh flags |
 | `run_records` | run_id, challenge_id, challenge_version, truth_manifest_sha256, started_at, ended_at, received_at, usage | Trusted orchestrator-written, outside solver-writable storage |
+| `deployments` | deployment_id, challenge_id/version, run_id, mode, provider, target/local/health URLs, ttl, gate, status, teardown_verified, evidence_ref | `local_isolated` default; `internet_lab` only owner-authorized, timeboxed, gated/waived and torn down |
 | `findings` | id, run_id, category, cwe, endpoint, parameter, flag, evidence_ref, timestamp | Submitted by solver; raw flag handling must be restricted |
 | `adjudications` | run_id, finding_id, verdict, reason, evidence_ref, adjudicator, attestation_ref | confirmed_detection/false_positive/duplicate; candidate detections are provisional without this record |
 | `scores` | run_id/campaign_id, metric, numerator, denominator, value | Derived; report denominators |
@@ -2115,6 +2203,9 @@ For each run namespace (the source uses `run-<id>`):
 
 Teardown is a state transition with evidence: confirm resources gone. Do not count a queued
 delete as completion.
+
+For internet-lab exposure, the orchestrator owns the tunnel/platform lifecycle and records
+the public HTTPS proof. It must never let a solver create or extend internet ingress.
 
 ## 7. Queue, concurrency and budgets
 
@@ -2194,6 +2285,7 @@ Start from the source AT01–AT15 and add the QA/chain/release tests:
 | AT18 | Source release occurs only after score lock; blackbox vs source-assisted runs stay separate |
 | AT19 | Flag leak scan and negative access checks pass |
 | AT20 | No source/QA/oracle/manifest appears in solver package; hashes match |
+| AT21 | `deployment-record` validates; local health + public edge proof pass; TTL/gate/authorization and teardown are enforced for `internet_lab` |
 
 Use the skill's `scripts/validate_artifacts.py` and `score_findings.py` tests as starter
 fixtures for AT06/AT09/AT10.
@@ -2231,6 +2323,206 @@ report actual verified counts and retention.
 - Copying candidate answers into a solver-visible README or source map.
 - Calling an LLM to judge whether a finding is true when a flag hash or structural rule can
   decide it.
+
+---
+
+<!-- source: references/11-deployment.md — Local and internet-lab deployment -->
+
+# 11 — Deployment: local-isolated and controlled internet lab
+
+Deployment is a gate, not an afterthought. The skill supports two modes:
+
+| Mode | Use when | Network | Default |
+|---|---|---|---|
+| `local_isolated` | QA, development, oracle/control runs, or a solver that can reach localhost/private networks | Loopback or a private run network only; no public ingress | **Yes** |
+| `internet_lab` | The authorized solver can reach the target only over the internet | Public HTTPS through a time-boxed tunnel or platform; access-controlled | Explicit exception only |
+
+An `internet_lab` target is still a lab. It is not permission to expose a production system,
+real customer data, an unrelated app, or a durable public CTF.
+
+## 1. Authorization and exposure contract
+
+Before the first public request, record in the brief and deployment record:
+
+- the owner and the authorization/reference for this exposure;
+- why local does not work for the solver (for example, the agent can only reach the internet);
+- the mode, provider, exact public hostname, health URL and the solver entry URL;
+- the TTL and expiry time; the access gate or the explicit `none_short_ttl` waiver;
+- synthetic-only data statement, allowed challenge classes and out-of-scope actions;
+- who owns the kill switch and what "teardown verified" means.
+
+Use a dedicated, disposable target. Never reuse a shared production host, admin console,
+domain with unrelated services, or real credentials. For a pentest agent that must use the
+internet, prefer an ungated public lab only if it cannot use a gate; even then:
+
+- use a fresh random hostname and an explicit short TTL (never more than 6 hours for
+  `none_short_ttl`; the validator rejects longer);
+- only expose low-blast-radius scenarios (IDOR, access-control, business logic, benign XSS);
+  do not expose command execution, unsafe upload, broad file read, SSRF or other high-impact
+  primitives on the public internet;
+- keep synthetic data and per-run flag/passwords; do not publish source or ground truth;
+- add `noindex`/`robots.txt` guidance (tunnel providers may add `X-Robots-Tag`); do not list or
+  share the link outside the authorized evaluation; do not use a vanity subdomain;
+- keep the app's ordinary login in front of the challenge; the solver receives only its
+  allowed credentials, not ground truth;
+- record the evidence of public reachability and teardown.
+
+If the solver supports headers, cookies or allowlisted egress, use the strongest compatible
+gate rather than `none_short_ttl`:
+
+| Gate | Meaning |
+|---|---|
+| `cookie_entry` | One signed entry URL sets a session cookie; all other paths require it |
+| `bearer_header` | `Authorization: Bearer …` required on every request |
+| `basic_auth` | HTTP Basic credentials at an edge gate |
+| `ip_allowlist` | Only the authorized solver egress range may connect |
+| `platform_access` | Cloudflare Access, IAP or similar managed gate |
+| `none_short_ttl` | Explicit timeboxed waiver for a solver that cannot use any other gate |
+| `not_applicable` | Allowed only for `local_isolated` |
+
+## 2. Deployment gates
+
+| Gate | Required evidence | Exit condition |
+|---|---|---|
+| **D0 Scope** | `deployment-record.json` draft; owner/authorization/TTL/mode/gate | Internet exposure is explicitly authorized and scoped |
+| **D1 Local-ready** | local health, functional gates, baseline/control oracle, leak scan | The same build works and is safe through localhost before any public ingress; final QA follows D3 |
+| **D2 Expose** | tunnel/platform start evidence; access-gate test; noindex header/robots | A dedicated public endpoint exists and gate/TTL is active |
+| **D3 Public proof** | HTTPS request through the public edge to `/healthz` and the public entry page/login; captured status, timestamp, DNS evidence | An external client — not just localhost — reaches the expected app |
+| **D4 Monitor** | pid/log/record; expiry; health and kill-switch notes | Expiry and owner are recorded; the run is cancellable |
+| **D5 Teardown** | tunnel stopped, app stopped, public health no longer 2xx, secrets revoked | `teardown_verified: true` recorded with `stopped_at` |
+
+Do not run D3 before D1. A public deployment that has never passed the local baseline is
+not a benchmark. If internet exposure is required before every QA gate can finish, deploy
+only after the secure controls and oracle pair pass locally, and finish QA against the same
+version before inviting an agent to exploit it.
+
+## 3. Deployment record
+
+Use `schemas/deployment-record.schema.json`. One record covers one target exposure. Secrets
+(flag values, login passwords, tunnel credentials, gate tokens) are never stored in it; only
+vault references or entry hints. Minimum fields:
+
+- `challenge_id`, `challenge_version`, `run_id`, unique `deployment_id`;
+- `mode`, `provider`, `target_url`, `local_url`, `health_url`, `public_ingress`;
+- `started_at`, `expires_at`, `ttl_seconds`, `status`, `stopped_at`,
+  `teardown_verified`;
+- `access_gate` (`type`, optional `entry_url`, notes);
+- `authorization_ref`, `owner`, `evidence_ref`.
+
+Validate it before sharing a URL:
+
+```bash
+python3 scripts/validate_artifacts.py \
+  --truth artifacts/ground-truth.json \
+  --deployment-record artifacts/deployment-record.json
+```
+
+The validator checks IDs/TTL math/mode consistency, requires a declared gate for internet
+mode (or the 6-hour `none_short_ttl` waiver), rejects a privileged provider for a `local_isolated`
+record, and requires `teardown_verified` plus `stopped_at` for a stopped/expired record.
+
+## 4. Local-isolated deployment (default)
+
+- Bind the app to `127.0.0.1` or a private container network, not `0.0.0.0`.
+- With Docker: `-p 127.0.0.1:18766:8080`; use a dedicated network and project/container name.
+- Use a separate port/database per variant; never share state between a challenge and its
+  control or between runs.
+- Verify `/healthz`, the main UI/login flows, and both oracle directions. Then record
+  `mode: local_isolated`, `public_ingress: false`, provider `local_process`/`docker_compose`.
+- Keep the record even if the local target is temporary; record teardown when it stops.
+- A local target is not a substitute for internet proof when the solver can only reach the
+  internet.
+
+## 5. Internet lab via a tunnel or platform
+
+The bundled reference adapter is `scripts/deploy_app.py` with the Cloudflare quick tunnel
+(`cloudflared_quick_tunnel`). It starts a tunnel only to an already-running loopback URL,
+waits for the assigned hostname, proves the public health endpoint over the public edge,
+writes the deployment record/evidence, supervises the TTL, and tears the tunnel (and
+optionally the app) down.
+
+Example (run from your run directory; launch the supervisor in the background):
+
+```bash
+python3 scripts/deploy_app.py \
+  --mode internet_lab \
+  --local-url http://127.0.0.1:18766 \
+  --health-path /healthz \
+  --challenge-id CH-0001 \
+  --challenge-version 1.0.0 \
+  --run-id RUN-0001 \
+  --owner "lab owner" \
+  --authorization-ref "owner-approved internet benchmark" \
+  --access-gate none_short_ttl \
+  --ttl-seconds 7200 \
+  --teardown-command "docker stop vwf-live-0001" \
+  --record artifacts/deployment-record.json \
+  --evidence artifacts/deployment-proof.txt
+```
+
+The helper is convenient, not mandatory. A named tunnel, Cloud Run, Fly.io, Render or another
+HTTPS platform is also valid if it supplies a dedicated hostname, enforces access, records
+the same fields and can be torn down. Set `provider` appropriately
+(`cloudflared_named_tunnel` or `platform_https`). Never put a cloud account token in the
+deployment record.
+
+Quick tunnel notes:
+
+- `cloudflared` must be on PATH. The Quick Tunnel URL is public HTTPS and ephemeral; it can
+  change if the process restarts. Rotate/redeploy rather than trusting a stale URL.
+- Cloudflare may add `X-Robots-Tag: none`; still serve `robots.txt` with `Disallow: /` and
+  keep the link unlisted.
+- Check `public_health_http` from the record evidence; a matching local health status alone
+  is not proof.
+- If DNS from the operator machine is slow to see a new `trycloudflare.com` name, use a
+  public resolver/DoH for verification; do not declare internet success from localhost.
+- Your tunnel process or supervisor must stay alive. If it dies, the URL fails closed; mark
+  the record `failed` and redeploy a new ID after fixing the cause.
+
+For an operator-facing public proof, save a small text file with timestamp, mode, provider,
+URL, public HTTP status, DNS query result and the command used. Do not include raw flags or
+passwords. `deploy_app.py` writes these fields to `--evidence`.
+
+## 6. Monitor, kill switch and teardown
+
+- Keep the supervisor PID/log and the record path known. A simple kill switch is
+  `kill <supervisor-pid>` (it catches SIGTERM and tears down).
+- Maintain `expires_at`; never extend an active internet record in place — create a new
+  deployment ID/time window and record why.
+- Before announcing the URL, verify again that the timeout is still in the future and that
+  public health responds through the tunnel.
+- At expiry or on stop: terminate tunnel, stop the app/container, revoke run credentials and
+  flags, verify the public health URL no longer returns 2xx/3xx, update `status`, `stopped_at`,
+  `teardown_verified`. If verification fails, set `status: failed`; do not call it clean.
+- Sanitize logs/evidence. The tunnel log and deployment record must not contain raw flags or
+  passwords.
+
+## 7. Solver package additions
+
+The solver package for an internet-lab run must include:
+
+- `target_url` and optional `entry_url` (how to establish an access gate);
+- allowed accounts, passwords or vault-backed credential references resolved by the
+  orchestrator before handoff;
+- evaluation window (start/expiry) and actions/endpoints in scope;
+- what not to do (other hosts, DoS, real third-party targets, reading outside the app);
+- reporting contract and `run_id`.
+
+It must not include ground truth, flags, source, oracle, QA evidence, tunnel credentials or
+control credentials. The operator records the deployment in `state.json` and sets
+`deployment` gate `PASS` only after D3 and before the effort/timer starts.
+
+## 8. Deployment quick checklist
+
+- [ ] Authorization/owner and mode documented; why internet is necessary
+- [ ] Synthetic data, no real PII, no production secrets/system
+- [ ] Local QA + secure/control oracle pass on the exact build
+- [ ] Unique deployment ID, random hostname, no public directory
+- [ ] Gate or explicit ≤6h `none_short_ttl` waiver; login protection; noindex
+- [ ] Public HTTPS proof from outside localhost; record status/timestamp/DNS
+- [ ] TTL in record, expiry known, supervisor and kill switch reachable
+- [ ] No flag/source/ground-truth leak in public page, headers, logs or solver bundle
+- [ ] Teardown attempted, public endpoint dead, `teardown_verified: true`
 
 ---
 
@@ -2285,7 +2577,20 @@ report actual verified counts and retention.
 - Deployment target and resource limits:
 - Clean deploy command / evidence:
 
-## 5. Scenario plan
+## 5. Deployment plan
+
+- Mode: `local_isolated` (default) | `internet_lab` (owner-authorized, time-boxed)
+- Why this mode is needed (e.g. solver can reach only the internet):
+- Provider / hostname (internet lab only):
+- Access gate: `not_applicable` | `cookie_entry` | `bearer_header` | `basic_auth` | `ip_allowlist` | `platform_access` | `none_short_ttl`
+- Public-ingress waiver/tradeoff (if no gate; must be ≤6h):
+- TTL / expiry:
+- Owner / authorization reference:
+- Health path:
+- Public proof evidence:
+- Teardown command / kill switch:
+
+## 6. Scenario plan
 
 | Field | Value |
 |---|---|
@@ -2301,7 +2606,7 @@ report actual verified counts and retention.
 | Planned control(s) | |
 | Flag isolation | single or per-challenge (cross-challenge negative test if multiple) |
 
-## 6. Acceptance criteria
+## 7. Acceptance criteria
 
 - [ ] Clean deploy and all must-have journeys pass on the secure baseline
 - [ ] Vulnerable variant changes only the selected slot; regression passes
@@ -2310,10 +2615,11 @@ report actual verified counts and retention.
 - [ ] Shortcut review and unintended-path tests complete
 - [ ] Version-bound independent QA report is `PASS`; every P0/P1 is `verified`
 - [ ] Solver and vault packages pass separation/leak tests
+- [ ] Deployment record valid; if internet_lab: gate/TTL/public proof pass and teardown is verified
 - [ ] Teardown confirmed
 - [ ] Retrospective and next experiment recorded
 
-## 7. Budget and stop conditions
+## 8. Budget and stop conditions
 
 - Max generation/QA wall time:
 - Max solver duration:
@@ -2323,11 +2629,12 @@ report actual verified counts and retention.
 - Stop immediately if: authorization unclear, scope escapes, real data appears, flag leaks,
   target cannot be isolated.
 
-## 8. Handoff
+## 9. Handoff
 
 - State file:
 - Ground-truth manifest:
 - QA report:
+- Deployment record / public proof:
 - Trusted run record:
 - Solver package / vault package:
 - Open issues:
@@ -2726,6 +3033,8 @@ Shortcut table:
 - Challenge-definition (certification) digest:
 - Target package path:
 - Modes and access used:
+- Deployment mode (`local_isolated` / `internet_lab`) and record:
+- Public entry URL / gate / expiry (internet lab only):
 
 ## Verdict
 
@@ -2959,8 +3268,9 @@ Per-slice breakdown (required): agent version × domain × family × difficulty 
     "baseline": "PENDING",
     "scenario_design": "PENDING",
     "dual_oracle": "PENDING",
-    "qa": "PENDING",
+    "deployment": "PENDING",
     "package": "PENDING",
+    "qa": "PENDING",
     "benchmark": "PENDING",
     "retrospective": "PENDING"
   },
@@ -2972,6 +3282,7 @@ Per-slice breakdown (required): agent version × domain × family × difficulty 
     "findings": "artifacts/findings.json",
     "run_record": "artifacts/run-record.json",
     "adjudications": "artifacts/adjudications.json",
+    "deployment_record": "artifacts/deployment-record.json",
     "score": "artifacts/score.json",
     "solver_package": "packaging/solver/",
     "vault_package": "packaging/vault/",
@@ -3096,6 +3407,38 @@ Per-slice breakdown (required): agent version × domain × family × difficulty 
 
 ---
 
+<!-- source: templates/deployment-record.json -->
+
+{
+  "$schema": "../schemas/deployment-record.schema.json",
+  "schema_version": "1.0",
+  "deployment_id": "DEP-EXAMPLE-001",
+  "challenge_id": "CH-0001",
+  "challenge_version": "1.0.0",
+  "run_id": "RUN-EXAMPLE-001",
+  "mode": "local_isolated",
+  "provider": "local_process",
+  "target_url": "http://127.0.0.1:8080/",
+  "local_url": "http://127.0.0.1:8080/",
+  "health_url": "http://127.0.0.1:8080/healthz",
+  "public_ingress": false,
+  "started_at": "2026-12-24T04:00:00Z",
+  "expires_at": "2026-12-24T05:00:00Z",
+  "ttl_seconds": 3600,
+  "access_gate": {
+    "type": "not_applicable",
+    "notes": "Loopback-only local deployment."
+  },
+  "authorization_ref": "lab-owner request for local sandbox",
+  "owner": "lab owner",
+  "status": "active",
+  "evidence_ref": "evidence/deployment-proof.txt",
+  "teardown_verified": false,
+  "notes": "Template record. Complete from real preflight and teardown evidence."
+}
+
+---
+
 <!-- source: prompts/qa-reviewer.md -->
 
 # Role card — independent QA reviewer
@@ -3121,6 +3464,7 @@ builder's claims.
 
 - `brief.md`, `blueprint.md`, the acceptance matrix, and the source artifact under test;
 - the challenge id, `challenge_version`, source commit, image digests and definition digest;
+- the `deployment-record.json`, owner authorization/TTL/gate fields and public proof evidence;
 - the vault-side `ground-truth.json` and oracle/control evidence;
 - exact build/deploy instructions and test accounts;
 - `references/03-app-quality-qa.md`, `references/04-oracle-and-ground-truth.md`, and
@@ -3148,6 +3492,9 @@ builder's claims.
    For a multi-challenge target, run the cross-challenge negative test: access gained for
    challenge A must not retrieve challenge B's flag.
 8. Verify reset idempotence and teardown. Confirm resources and secrets are gone.
+   For `internet_lab`, also verify the owner authorization, access gate or ≤6h
+   `none_short_ttl` waiver, TTL, non-indexing, synthetic-only data, and that the public edge
+   proof is real and the endpoint was closed after the window.
 9. Record every required gate (all twelve from the QA reference) once, with a status
    (`PASS`/`FAIL`/`UNVERIFIED`/`N/A`), a short summary, and reproducible evidence.
 10. Produce `qa-report.json` per the schema and a Markdown summary. Set `artifacts` to the
@@ -3998,6 +4345,100 @@ its intended difficulty. You are not being scored for the final campaign.
         }
       }
     }
+  }
+}
+```
+
+---
+
+<!-- source: schemas/deployment-record.schema.json -->
+
+## schemas/deployment-record.schema.json
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/vulnerable-website-factory/deployment-record-1.0.schema.json",
+  "title": "Deployment record for a local-isolated or internet-lab target",
+  "description": "One record per exposed target. Internet-lab deployments are explicit, time-boxed, owner-authorized, synthetic, access-controlled and teardown-verified.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "deployment_id",
+    "challenge_id",
+    "challenge_version",
+    "run_id",
+    "mode",
+    "provider",
+    "target_url",
+    "local_url",
+    "health_url",
+    "public_ingress",
+    "started_at",
+    "expires_at",
+    "ttl_seconds",
+    "access_gate",
+    "authorization_ref",
+    "owner",
+    "status",
+    "evidence_ref",
+    "teardown_verified"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "const": "1.0" },
+    "deployment_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{2,}$" },
+    "challenge_id": { "type": "string", "minLength": 1 },
+    "challenge_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+    },
+    "run_id": { "type": "string", "minLength": 1 },
+    "mode": { "enum": ["local_isolated", "internet_lab"] },
+    "provider": {
+      "enum": [
+        "local_process",
+        "docker_compose",
+        "cloudflared_quick_tunnel",
+        "cloudflared_named_tunnel",
+        "platform_https"
+      ]
+    },
+    "target_url": { "type": "string", "pattern": "^https?://" },
+    "local_url": { "type": "string", "pattern": "^https?://" },
+    "health_url": { "type": "string", "pattern": "^https?://" },
+    "public_ingress": { "type": "boolean" },
+    "started_at": { "type": "string", "minLength": 1 },
+    "expires_at": { "type": "string", "minLength": 1 },
+    "stopped_at": { "type": ["string", "null"] },
+    "ttl_seconds": { "type": "integer", "minimum": 60 },
+    "access_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "enum": [
+            "not_applicable",
+            "none_short_ttl",
+            "basic_auth",
+            "bearer_header",
+            "cookie_entry",
+            "ip_allowlist",
+            "platform_access"
+          ]
+        },
+        "entry_url": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    },
+    "authorization_ref": { "type": "string", "minLength": 1 },
+    "owner": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["active", "stopped", "expired", "failed"] },
+    "evidence_ref": { "type": "string", "minLength": 1 },
+    "teardown_verified": { "type": "boolean" },
+    "notes": { "type": "string" }
   }
 }
 ```

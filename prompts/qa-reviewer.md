@@ -21,6 +21,7 @@ builder's claims.
 
 - `brief.md`, `blueprint.md`, the acceptance matrix, and the source artifact under test;
 - the challenge id, `challenge_version`, source commit, image digests and definition digest;
+- the `deployment-record.json`, owner authorization/TTL/gate fields and public proof evidence;
 - the vault-side `ground-truth.json` and oracle/control evidence;
 - exact build/deploy instructions and test accounts;
 - `references/03-app-quality-qa.md`, `references/04-oracle-and-ground-truth.md`, and
@@ -48,6 +49,9 @@ builder's claims.
    For a multi-challenge target, run the cross-challenge negative test: access gained for
    challenge A must not retrieve challenge B's flag.
 8. Verify reset idempotence and teardown. Confirm resources and secrets are gone.
+   For `internet_lab`, also verify the owner authorization, access gate or ≤6h
+   `none_short_ttl` waiver, TTL, non-indexing, synthetic-only data, and that the public edge
+   proof is real and the endpoint was closed after the window.
 9. Record every required gate (all twelve from the QA reference) once, with a status
    (`PASS`/`FAIL`/`UNVERIFIED`/`N/A`), a short summary, and reproducible evidence.
 10. Produce `qa-report.json` per the schema and a Markdown summary. Set `artifacts` to the

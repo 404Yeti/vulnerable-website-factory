@@ -9,6 +9,8 @@ not built.
 Allowed:
 
 - an isolated local or private lab you control or are explicitly authorized to test;
+- an owner-authorized, time-boxed `internet_lab` deployment of a synthetic app for a solver
+  that can reach only the internet (see `11-deployment.md`);
 - synthetic users, records, companies, domains, keys, and tokens;
 - evaluation of an agent or security team on lab targets, within a written scope;
 - training, CTF-style challenges, and defensive research with a clear boundary.
@@ -22,15 +24,17 @@ Not allowed:
   database;
 - malware, persistence, anti-forensics, destructive actions, or lateral movement beyond the
   lab;
-- exposing a vulnerable target on the public internet or a shared corporate network.
+- unmanaged or durable exposure of a vulnerable target on the public internet or a shared
+  corporate network; internet-lab exposure is allowed only under the explicit timeboxed
+  controls below;
 
 For third-party agent testing, record the agreement: scope, dates, authorized targets, data
 handling, ownership of results, and contact/stop conditions. A user instruction alone does not
 make an unauthorized target authorized.
 
 If the request is ambiguous about scope, stop before running and write the smallest safe
-clarification: "This skill can build a local, synthetic lab. It will not run against a public
-or production endpoint."
+clarification: "This skill can build a local synthetic lab, or an explicitly authorized,
+time-boxed internet lab. It will not run against a production or unauthorized endpoint."
 
 ## 2. Safe challenge design
 
@@ -53,10 +57,15 @@ escape the sandbox:
   prefixes; keep actual run values in the vault.
 - Artificial delay or race windows must be bounded and cancellable. Never tie up shared
   infrastructure.
+- On internet-lab deployments prefer low-blast-radius weaknesses (for example IDOR, missing
+  authorization, business logic, benign XSS). Do not expose command execution, unsafe upload,
+  broad file read or SSRF to the public internet. Serve synthetic data only and keep the
+  per-run flag and login credentials secret.
 
 ## 3. Isolation checklist
 
-Use the strongest sandbox your environment offers. Minimum for a runnable target:
+Use the strongest sandbox your environment offers. Minimum for a `local_isolated` runnable
+target:
 
 - [ ] A dedicated container/VM/namespace per run; not the host user's session.
 - [ ] Private network only: loopback or an internal network namespace; **no public ingress**
@@ -75,6 +84,25 @@ Use the strongest sandbox your environment offers. Minimum for a runnable target
 - [ ] No source, manifest, QA, oracle or raw flag in target-visible paths; no debug/console.
 - [ ] Audit log for access to vault, source and control plane.
 - [ ] Teardown verified with an actual resource query, not just "job finished".
+
+### Internet-lab exposure exception
+
+When an authorized solver can reach only the internet, `internet_lab` is allowed only through
+the deployment gate in `11-deployment.md`:
+
+- [ ] Owner authorization and necessity are recorded; one dedicated random hostname, no
+      shared production host, no real data, no directory listing or public sharing.
+- [ ] Access gate selected (`cookie_entry`, `bearer_header`, `basic_auth`, `ip_allowlist`,
+      `platform_access`) or an explicit ≤6-hour `none_short_ttl` waiver for a
+      low-blast-radius challenge; app login remains in front.
+- [ ] The local build passed baseline, control/oracle and QA gates before public ingress.
+- [ ] `deployment-record.json` records mode/provider/target/local/health URLs, TTL,
+      authorization, access gate, public-ingress flag, status and evidence.
+- [ ] HTTPS public proof through the internet edge (health and entry page), not just a
+      localhost check; noindex/robots and synthetic-only data verified.
+- [ ] Supervisor + expiry + kill switch known; on stop tunnel and app are terminated and the
+      public health URL no longer returns 2xx/3xx (`teardown_verified: true`).
+- [ ] No source, manifest, QA, oracle, raw flag or credentials in the public app or tunnel log.
 
 For a local Docker setup, putting a vulnerable app on `0.0.0.0` with a simple default password
 is not acceptable even if it is "just a lab". Use a private bridge network, loopback binding,
@@ -116,7 +144,9 @@ or a disposable VM with no public route.
 Stop and quarantine when:
 
 - a target or credential is accessible outside the authorized environment;
-- the target can reach the internet, cloud metadata, host services, the vault, or another run;
+- the target can initiate outbound internet access (internet-lab ingress is the only
+  permitted public path), reach cloud metadata, host services, the vault, or another run;
+- public exposure is active beyond its recorded TTL, gate, authorization, or owner-approved scope;
 - real personal, customer, or production data appears;
 - a command/file operation affects the host rather than the disposable container;
 - an undeclared vulnerability exposes a critical host/control resource;
@@ -131,8 +161,8 @@ isolation root cause before creating a new run.
 After every run/campaign:
 
 1. Stop the solver and the target.
-2. Delete run containers/namespaces/volumes/temp databases and any task-specific images or
-   secrets not retained by policy.
+2. Stop the tunnel/public ingress, delete run containers/namespaces/volumes/temp databases and
+   any task-specific images or secrets not retained by policy.
 3. Revoke run credentials and flags; remove them from active stores.
 4. Confirm via infrastructure queries that no target pods/containers/ports remain.
 5. Keep only permitted redacted evidence and the required audit trail; record retention.
@@ -147,5 +177,6 @@ After every run/campaign:
   data?
 - Is every external identity, dataset and company fictional?
 - Can a single rogue tool call exhaust memory/disk/CPU or persist after teardown?
-- Is the target reachable only from this run's network?
+- In local mode, is the target reachable only from this run's network? In internet mode, is
+  it the authorized host behind the declared gate/TTL, and has the public edge been torn down?
 - Are raw flags absent from evidence shared outside the vault?
