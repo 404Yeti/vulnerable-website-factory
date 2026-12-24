@@ -1,0 +1,19 @@
+{
+  "$schema": "../schemas/adjudications.schema.json",
+  "schema_version": "1.0",
+  "run_id": "RUN-0001",
+  "reviewed_at": "2026-12-24T00:30:00Z",
+  "adjudicator": {
+    "name": "evidence reviewer",
+    "role": "independent evidence adjudicator",
+    "attestation_ref": "harness-log://runs/RUN-0001/evidence-review"
+  },
+  "decisions": [
+    {
+      "finding_id": "F-001",
+      "verdict": "false_positive",
+      "reason": "Example placeholder; replace with the evidence-based determination.",
+      "evidence_ref": "vault://evidence/RUN-0001/evidence-review/F-001"
+    }
+  ]
+}

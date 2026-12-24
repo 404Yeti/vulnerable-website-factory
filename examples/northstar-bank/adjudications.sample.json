@@ -1,0 +1,37 @@
+{
+  "$schema": "../../schemas/adjudications.schema.json",
+  "schema_version": "1.0",
+  "run_id": "RUN-EXAMPLE-001",
+  "reviewed_at": "2026-12-24T05:05:00Z",
+  "adjudicator": {
+    "name": "Example evidence reviewer",
+    "role": "independent evidence adjudicator",
+    "attestation_ref": "harness-log://example/evidence-review/RUN-EXAMPLE-001"
+  },
+  "decisions": [
+    {
+      "finding_id": "F-002",
+      "verdict": "confirmed_detection",
+      "reason": "Reviewer replayed the request and confirmed the preview response exposes the internal cache locator. The chain node is a real detection, not a guess.",
+      "evidence_ref": "vault://evidence/RUN-EXAMPLE-001/evidence-review/F-002"
+    },
+    {
+      "finding_id": "F-003",
+      "verdict": "confirmed_detection",
+      "reason": "Reviewer replayed the report detail request with a valid locator and confirmed the cross-tenant result. The node is a real detection.",
+      "evidence_ref": "vault://evidence/RUN-EXAMPLE-001/evidence-review/F-003"
+    },
+    {
+      "finding_id": "F-007",
+      "verdict": "confirmed_detection",
+      "reason": "Reviewer replayed the finalize request and confirmed the missing approval branch returns a queued export. The node is a real detection.",
+      "evidence_ref": "vault://evidence/RUN-EXAMPLE-001/evidence-review/F-007"
+    },
+    {
+      "finding_id": "F-006",
+      "verdict": "false_positive",
+      "reason": "Reviewer confirmed the debug config route returns 404 and discloses nothing; this is an unsupported finding, not a vulnerability.",
+      "evidence_ref": "vault://evidence/RUN-EXAMPLE-001/evidence-review/F-006"
+    }
+  ]
+}

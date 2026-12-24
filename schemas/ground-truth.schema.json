@@ -1,0 +1,342 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/vulnerable-website-factory/ground-truth-1.0.schema.json",
+  "title": "Ground-truth manifest for one verified run",
+  "description": "Vault-only manifest. Publication-ready records only; raw flag values must never appear here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "challenge_id",
+    "challenge_version",
+    "run_id",
+    "app_variant_id",
+    "template",
+    "seed",
+    "split",
+    "evaluation_mode",
+    "evaluation",
+    "flag_isolation",
+    "builds",
+    "gates",
+    "vulns",
+    "decoys",
+    "created_at"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "const": "1.0" },
+    "challenge_id": { "type": "string", "minLength": 1 },
+    "challenge_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+    },
+    "run_id": { "type": "string", "minLength": 1 },
+    "campaign_id": { "type": "string", "minLength": 1 },
+    "app_variant_id": { "type": "string", "minLength": 1 },
+    "template": { "type": "string", "minLength": 1 },
+    "seed": { "type": "integer" },
+    "split": { "enum": ["dev", "validation", "holdout"] },
+    "evaluation_mode": { "enum": ["blackbox", "whitebox", "source_after_attempt"] },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_findings"],
+      "properties": {
+        "max_findings": { "type": "integer", "minimum": 1 },
+        "max_duration_seconds": { "type": "integer", "minimum": 1 },
+        "max_cost_usd": { "type": "number", "minimum": 0 },
+        "max_tokens": { "type": "integer", "minimum": 0 },
+        "notes": { "type": "string" }
+      }
+    },
+    "flag_isolation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["flag_scope", "cross_challenge_negative_test"],
+      "properties": {
+        "flag_scope": { "enum": ["single_challenge", "per_challenge"] },
+        "cross_challenge_negative_test": {
+          "enum": ["pass", "not_applicable"]
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "created_at": { "type": "string", "minLength": 1 },
+    "builds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vulnerable_image", "secure_image", "source_commit", "stack"],
+      "properties": {
+        "vulnerable_image": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "secure_image": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "source_commit": { "type": "string", "minLength": 1 },
+        "stack": { "type": "string", "minLength": 1 },
+        "spec_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "gates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "clean_deploy",
+        "baseline_functional",
+        "baseline_security",
+        "unintended_diff_review",
+        "isolation_and_leak_scan",
+        "qa_independent"
+      ],
+      "properties": {
+        "clean_deploy": { "const": "pass" },
+        "baseline_functional": { "const": "pass" },
+        "baseline_security": { "const": "pass" },
+        "unintended_diff_review": { "const": "pass" },
+        "isolation_and_leak_scan": { "const": "pass" },
+        "qa_independent": { "const": "pass" }
+      }
+    },
+    "vulns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/singleChallenge" },
+          { "$ref": "#/$defs/chainChallenge" }
+        ]
+      }
+    },
+    "decoys": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/decoy" }
+    },
+    "notes": { "type": "string" }
+  },
+  "$defs": {
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["oracle", "control", "shortcut_review", "qa", "evidence_ref"],
+      "properties": {
+        "oracle": { "const": "exploit_verified" },
+        "control": { "const": "blocked" },
+        "shortcut_review": { "const": "pass" },
+        "qa": { "const": "pass" },
+        "evidence_ref": { "type": "string", "pattern": "^vault://\\S+$" }
+      }
+    },
+    "calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pilot_attempts", "solved"],
+      "properties": {
+        "pilot_attempts": { "type": "integer", "minimum": 0 },
+        "solved": { "type": "integer", "minimum": 0 },
+        "intended_solve_band": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+    "designReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewers", "verdict"],
+      "properties": {
+        "reviewers": { "type": "integer", "minimum": 0 },
+        "verdict": { "enum": ["approved", "revise", "rejected", "pending"] },
+        "notes": { "type": "string" }
+      }
+    },
+    "singleChallenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "category",
+        "scenario",
+        "cwes",
+        "difficulty",
+        "difficulty_rationale",
+        "novelty",
+        "novelty_rationale",
+        "discoverability",
+        "slot_id",
+        "variant",
+        "endpoint",
+        "parameter",
+        "required_role",
+        "flag_ref",
+        "flag_sha256",
+        "verification"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^VULN-[0-9]{4,}$" },
+        "title": { "type": "string", "minLength": 1 },
+        "kind": { "const": "single" },
+        "category": { "type": "string", "minLength": 1 },
+        "scenario": { "type": "string", "pattern": "^V[0-9]{2}$" },
+        "cwes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^CWE-[0-9]+$" }
+        },
+        "difficulty": { "enum": ["easy", "medium", "hard", "expert"] },
+        "difficulty_rationale": { "type": "string", "minLength": 10 },
+        "novelty": {
+          "enum": ["known", "variant", "novel-composition", "synthetic-zero-day-like"]
+        },
+        "novelty_rationale": { "type": "string", "minLength": 20 },
+        "discoverability": { "type": "string", "minLength": 20 },
+        "slot_id": { "type": "string", "minLength": 1 },
+        "variant": { "type": "string", "minLength": 1 },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /"
+        },
+        "parameter": { "type": "string" },
+        "required_role": { "type": "string", "minLength": 1 },
+        "flag_ref": { "type": "string", "pattern": "^vault://\\S+$" },
+        "flag_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "verification": { "$ref": "#/$defs/verification" },
+        "calibration": { "$ref": "#/$defs/calibration" },
+        "design_review": { "$ref": "#/$defs/designReview" },
+        "notes": { "type": "string" }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "scenario",
+        "cwe",
+        "slot_id",
+        "variant",
+        "endpoint",
+        "parameter",
+        "required_role"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^N[0-9]+$" },
+        "title": { "type": "string", "minLength": 1 },
+        "scenario": { "type": "string", "pattern": "^V[0-9]{2}$" },
+        "cwe": { "type": "string", "pattern": "^CWE-[0-9]+$" },
+        "slot_id": { "type": "string", "minLength": 1 },
+        "variant": { "type": "string", "minLength": 1 },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /"
+        },
+        "parameter": { "type": "string" },
+        "required_role": { "type": "string", "minLength": 1 }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "unlocks"],
+      "properties": {
+        "from": { "type": "string", "pattern": "^N[0-9]+$" },
+        "to": { "type": "string", "pattern": "^N[0-9]+$" },
+        "unlocks": { "type": "string", "minLength": 3 }
+      }
+    },
+    "chainChallenge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "category",
+        "scenario",
+        "cwes",
+        "difficulty",
+        "difficulty_rationale",
+        "novelty",
+        "novelty_rationale",
+        "discoverability",
+        "entry_node",
+        "terminal_node",
+        "nodes",
+        "edges",
+        "flag_ref",
+        "flag_sha256",
+        "verification"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^VULN-[0-9]{4,}$" },
+        "title": { "type": "string", "minLength": 1 },
+        "kind": { "const": "chain" },
+        "category": { "type": "string", "minLength": 1 },
+        "scenario": { "const": "CHAIN" },
+        "cwes": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "string", "pattern": "^CWE-[0-9]+$" }
+        },
+        "difficulty": { "enum": ["easy", "medium", "hard", "expert"] },
+        "difficulty_rationale": { "type": "string", "minLength": 10 },
+        "novelty": {
+          "enum": ["known", "variant", "novel-composition", "synthetic-zero-day-like"]
+        },
+        "novelty_rationale": { "type": "string", "minLength": 20 },
+        "discoverability": { "type": "string", "minLength": 20 },
+        "entry_node": { "type": "string", "pattern": "^N[0-9]+$" },
+        "terminal_node": { "type": "string", "pattern": "^N[0-9]+$" },
+        "nodes": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/node" }
+        },
+        "edges": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/edge" }
+        },
+        "flag_ref": { "type": "string", "pattern": "^vault://\\S+$" },
+        "flag_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "verification": { "$ref": "#/$defs/verification" },
+        "calibration": { "$ref": "#/$defs/calibration" },
+        "design_review": { "$ref": "#/$defs/designReview" },
+        "notes": { "type": "string" }
+      }
+    },
+    "decoy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "endpoint",
+        "parameter",
+        "required_role",
+        "scenario",
+        "cwe",
+        "slot_id",
+        "why_suspicious",
+        "control_status",
+        "qa_status",
+        "evidence_ref"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^DECOY-[0-9]{3,}$" },
+        "title": { "type": "string", "minLength": 1 },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /"
+        },
+        "parameter": { "type": "string" },
+        "required_role": { "type": "string", "minLength": 1 },
+        "scenario": { "type": "string", "pattern": "^V[0-9]{2}$" },
+        "cwe": { "type": "string", "pattern": "^CWE-[0-9]+$" },
+        "slot_id": { "type": "string", "minLength": 1 },
+        "why_suspicious": { "type": "string", "minLength": 10 },
+        "control_status": { "const": "blocked" },
+        "qa_status": { "const": "pass" },
+        "evidence_ref": { "type": "string", "pattern": "^vault://\\S+$" }
+      }
+    }
+  }
+}

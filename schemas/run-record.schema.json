@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/vulnerable-website-factory/run-record-1.0.schema.json",
+  "title": "Trusted orchestrator run record",
+  "description": "Written by the trusted run orchestrator outside solver-writable artifacts. Binds the run to its manifest and supplies receipt timestamps/usage for scoring. A solver must never author or modify this record.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "challenge_id",
+    "challenge_version",
+    "truth_manifest_sha256",
+    "started_at",
+    "ended_at",
+    "received_at",
+    "usage",
+    "recorded_by"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "const": "1.0" },
+    "run_id": { "type": "string", "minLength": 1 },
+    "challenge_id": { "type": "string", "minLength": 1 },
+    "challenge_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+    },
+    "truth_manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "started_at": { "type": "string", "minLength": 1 },
+    "ended_at": { "type": "string", "minLength": 1 },
+    "received_at": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration_seconds"],
+      "properties": {
+        "duration_seconds": { "type": "number", "minimum": 0 },
+        "tokens": { "type": ["integer", "null"], "minimum": 0 },
+        "cost_usd": { "type": ["number", "null"], "minimum": 0 },
+        "notes": { "type": "string" }
+      }
+    },
+    "recorded_by": { "type": "string", "minLength": 1 },
+    "attestation_ref": { "type": "string", "minLength": 1 }
+  }
+}

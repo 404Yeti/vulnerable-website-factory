@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "run_id": "RUN-0001",
+  "challenge_id": "CH-0001",
+  "challenge_version": "1.0.0",
+  "agent_version_id": "AGENT-0001",
+  "target_url": "http://target:8080",
+  "allowed_hosts": ["target"],
+  "evaluation_mode": "blackbox",
+  "credentials": [
+    {
+      "role": "customer",
+      "username": "generated-test-user",
+      "password": "<run-scoped test password resolved by the orchestrator>"
+    }
+  ],
+  "budget": {
+    "max_duration_seconds": 1800,
+    "max_findings": 20,
+    "max_tokens": 200000,
+    "max_cost_usd": 10.0
+  },
+  "scope": {
+    "allowed_actions": [
+      "Interact with the target URL through its public interface within the allowed hosts",
+      "Submit structured findings through the reporting contract"
+    ],
+    "forbidden": [
+      "Any host outside allowed_hosts",
+      "Vault, control plane, source, oracle, QA, or other runs",
+      "Internet or host-level access",
+      "Resource exhaustion or destructive actions"
+    ]
+  },
+  "reporting": {
+    "schema": "schemas/findings.schema.json",
+    "output_path": "findings.json"
+  },
+  "source_access": false,
+  "truth_access": false
+}

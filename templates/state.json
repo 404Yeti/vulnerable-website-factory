@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "id": "CH-0001",
+  "lane": "challenge",
+  "stage": "SCOPED",
+  "status": "ACTIVE",
+  "round": 0,
+  "gates": {
+    "scope": "PENDING",
+    "blueprint": "PENDING",
+    "baseline": "PENDING",
+    "scenario_design": "PENDING",
+    "dual_oracle": "PENDING",
+    "qa": "PENDING",
+    "package": "PENDING",
+    "benchmark": "PENDING",
+    "retrospective": "PENDING"
+  },
+  "pointers": {
+    "brief": "brief.md",
+    "blueprint": "blueprint.md",
+    "ground_truth": "artifacts/ground-truth.json",
+    "qa_report": "artifacts/qa-report.json",
+    "findings": "artifacts/findings.json",
+    "run_record": "artifacts/run-record.json",
+    "adjudications": "artifacts/adjudications.json",
+    "score": "artifacts/score.json",
+    "solver_package": "packaging/solver/",
+    "vault_package": "packaging/vault/",
+    "retrospective": "retrospective.md"
+  },
+  "open_issues": [],
+  "next_action": "Fill the challenge brief and confirm isolated scope",
+  "updated_at": "2026-12-24T00:00:00Z"
+}

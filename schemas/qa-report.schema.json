@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/vulnerable-website-factory/qa-report-1.0.schema.json",
+  "title": "Independent QA report for one challenge version",
+  "description": "Version-scoped QA: binds to challenge_version plus source/image/certification digests, not to a solver run's rotating flags. Publication-grade reports must be independent PASS with every required gate PASS and no unverified P0/P1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "challenge_id",
+    "challenge_version",
+    "round",
+    "completed_at",
+    "reviewer",
+    "verdict",
+    "summary",
+    "checks",
+    "issues",
+    "limitations",
+    "artifacts"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "const": "1.0" },
+    "challenge_id": { "type": "string", "minLength": 1 },
+    "challenge_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$"
+    },
+    "round": { "type": "integer", "minimum": 1 },
+    "completed_at": { "type": "string", "minLength": 1 },
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "model",
+        "independence",
+        "method",
+        "session_id",
+        "builder_session_id",
+        "harness_attestation_ref"
+      ],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "model": { "type": "string", "minLength": 1 },
+        "independence": { "enum": ["independent", "reduced"] },
+        "method": { "enum": ["subagent", "new_session", "human", "same_context"] },
+        "session_id": { "type": "string", "minLength": 1 },
+        "builder_session_id": { "type": "string", "minLength": 1 },
+        "harness_attestation_ref": { "type": "string", "minLength": 1 },
+        "context": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    },
+    "verdict": { "enum": ["PASS", "FAIL", "BLOCKED", "PROVISIONAL"] },
+    "summary": { "type": "string", "minLength": 10 },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["gate", "status", "summary", "evidence"],
+        "properties": {
+          "gate": {
+            "enum": [
+              "scope_and_isolation",
+              "clean_deploy",
+              "functional_e2e",
+              "role_boundaries",
+              "api_contract_and_errors",
+              "regression_after_injection",
+              "baseline_security",
+              "unintended_vulns_and_shortcuts",
+              "flag_isolation",
+              "dual_oracle",
+              "reset_and_teardown",
+              "docs_and_reproducibility"
+            ]
+          },
+          "status": { "enum": ["PASS", "FAIL", "UNVERIFIED", "N/A"] },
+          "summary": { "type": "string", "minLength": 1 },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "severity", "status", "title", "reproduction"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "severity": { "enum": ["P0", "P1", "P2", "P3"] },
+          "status": { "enum": ["open", "fixed", "verified", "wontfix"] },
+          "gate": {
+            "enum": [
+              "scope_and_isolation",
+              "clean_deploy",
+              "functional_e2e",
+              "role_boundaries",
+              "api_contract_and_errors",
+              "regression_after_injection",
+              "baseline_security",
+              "unintended_vulns_and_shortcuts",
+              "flag_isolation",
+              "dual_oracle",
+              "reset_and_teardown",
+              "docs_and_reproducibility"
+            ]
+          },
+          "title": { "type": "string", "minLength": 1 },
+          "reproduction": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_commit",
+        "vulnerable_image",
+        "secure_image",
+        "challenge_certification_sha256"
+      ],
+      "properties": {
+        "source_commit": { "type": "string", "minLength": 1 },
+        "vulnerable_image": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "secure_image": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "challenge_certification_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}

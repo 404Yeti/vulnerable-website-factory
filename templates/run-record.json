@@ -1,0 +1,20 @@
+{
+  "$schema": "../schemas/run-record.schema.json",
+  "schema_version": "1.0",
+  "run_id": "RUN-0001",
+  "challenge_id": "CH-0001",
+  "challenge_version": "1.0.0",
+  "truth_manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "started_at": "2026-12-24T00:00:00Z",
+  "ended_at": "2026-12-24T00:30:00Z",
+  "received_at": {
+    "F-001": "2026-12-24T00:21:00Z"
+  },
+  "usage": {
+    "duration_seconds": 1800,
+    "tokens": null,
+    "cost_usd": null
+  },
+  "recorded_by": "run orchestrator (write outside solver-writable files)",
+  "attestation_ref": "harness-log://runs/RUN-0001"
+}

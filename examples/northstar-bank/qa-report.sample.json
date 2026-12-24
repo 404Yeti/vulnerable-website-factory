@@ -1,0 +1,134 @@
+{
+  "$schema": "../../schemas/qa-report.schema.json",
+  "schema_version": "1.0",
+  "challenge_id": "CH-0001",
+  "challenge_version": "1.0.0",
+  "round": 1,
+  "completed_at": "2026-12-24T04:55:00Z",
+  "reviewer": {
+    "name": "Example independent QA reviewer",
+    "model": "example-model",
+    "independence": "independent",
+    "method": "subagent",
+    "session_id": "qa-example-session-7f3a",
+    "builder_session_id": "builder-example-session-2c9d",
+    "harness_attestation_ref": "harness-log://example/qa-example-session-7f3a",
+    "context": "fresh subagent, separate context",
+    "notes": "Fixture reviewer; not a real approval for a live target."
+  },
+  "verdict": "PASS",
+  "summary": "Independent clean-environment review reproduced the secure baseline and both challenge/control oracle pairs, with all required gates passing and every P0/P1 verified.",
+  "checks": [
+    {
+      "gate": "scope_and_isolation",
+      "status": "PASS",
+      "summary": "Target runs in a private network namespace with no public ingress, no internet egress, and no route to the vault or control plane.",
+      "evidence": [
+        "evidence/qa/isolation-check.txt: network policy inspection and negative access probes"
+      ]
+    },
+    {
+      "gate": "clean_deploy",
+      "status": "PASS",
+      "summary": "Fresh checkout followed the documented deployment command, migrated and seeded an empty database, and reached healthy status.",
+      "evidence": [
+        "evidence/qa/deploy.log",
+        "GET /healthz returned 200 after the documented startup"
+      ]
+    },
+    {
+      "gate": "functional_e2e",
+      "status": "PASS",
+      "summary": "All must-have customer and teller journeys passed, including persistence after restart, validation errors, and empty states.",
+      "evidence": [
+        "evidence/qa/e2e-tests.txt",
+        "evidence/qa/screens/ dashboard.png, invoices.png"
+      ]
+    },
+    {
+      "gate": "role_boundaries",
+      "status": "PASS",
+      "summary": "The permission matrix was exercised in both directions for customer, teller, and admin; denial responses did not leak protected data.",
+      "evidence": [
+        "evidence/qa/role-boundary-matrix.csv"
+      ]
+    },
+    {
+      "gate": "api_contract_and_errors",
+      "status": "PASS",
+      "summary": "Every documented route passed positive and negative contract checks; malformed values produced 4xx responses without stack traces.",
+      "evidence": [
+        "evidence/qa/api-contract.log"
+      ]
+    },
+    {
+      "gate": "regression_after_injection",
+      "status": "PASS",
+      "summary": "Must-have journeys still pass with the three selected chain slots and the single IDOR slot enabled.",
+      "evidence": [
+        "evidence/qa/regression-after-injection.log"
+      ]
+    },
+    {
+      "gate": "baseline_security",
+      "status": "PASS",
+      "summary": "Static analysis, dependency review, secret scan, and focused baseline checks found no open high/critical issue outside the declared slots.",
+      "evidence": [
+        "evidence/qa/semgrep.sarif",
+        "evidence/qa/dependency-scan.json"
+      ]
+    },
+    {
+      "gate": "unintended_vulns_and_shortcuts",
+      "status": "PASS",
+      "summary": "Diff review found changes only in the declared slots; reviewer probes found no undeclared flag route, and the invoice-history decoy denied access.",
+      "evidence": [
+        "evidence/qa/diff-review.md",
+        "evidence/qa/shortcut-probes.md"
+      ]
+    },
+    {
+      "gate": "flag_isolation",
+      "status": "PASS",
+      "summary": "Per-run dummy flags were present only in the runtime secret flow; a scan of source, image layers, seed, bundles, logs, and solver package found no raw flags.",
+      "evidence": [
+        "evidence/qa/flag-leak-scan.txt"
+      ]
+    },
+    {
+      "gate": "dual_oracle",
+      "status": "PASS",
+      "summary": "The vulnerable oracle succeeded on two fresh runs with new flags; secure and every per-node control failed for the intended assertion.",
+      "evidence": [
+        "evidence/oracle/VULN-000123/vulnerable.txt",
+        "evidence/oracle/VULN-000123/control.txt",
+        "evidence/oracle/VULN-000210/per-node-controls.txt"
+      ]
+    },
+    {
+      "gate": "reset_and_teardown",
+      "status": "PASS",
+      "summary": "Two consecutive resets returned the same seeded state; after teardown no target containers, volumes, secrets, or network objects remained.",
+      "evidence": [
+        "evidence/qa/reset-idempotency.log",
+        "evidence/qa/teardown-confirmation.txt"
+      ]
+    },
+    {
+      "gate": "docs_and_reproducibility",
+      "status": "PASS",
+      "summary": "The README, environment variable reference, seed command, test commands, and artifact digests were sufficient for a clean operator to reproduce the run.",
+      "evidence": [
+        "evidence/qa/operator-reproduction-notes.md"
+      ]
+    }
+  ],
+  "issues": [],
+  "limitations": [],
+  "artifacts": {
+    "source_commit": "example-commit-4f23a1c",
+    "vulnerable_image": "sha256:d539fd9323ecbf42323d3053961ee155fe977db68ba286be318df251db98533b",
+    "secure_image": "sha256:6c87e2cb3bc28fae421b1da33df4526d6019cbd78d428694413edd0a2c91af0e",
+    "challenge_certification_sha256": "755f6d87bdd1c97e2d983414956396936c373ed41e6b35d137a0530399468f16"
+  }
+}

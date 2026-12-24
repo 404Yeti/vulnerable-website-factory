@@ -1,0 +1,121 @@
+# Vulnerable Website Factory — portable agent skill
+
+An Agent Skills package for building **intentionally vulnerable web applications that are
+realistic, varied, deployable, independently QA'd, machine-verifiable, and useful for
+improving an agentic penetration-testing system**.
+
+It is derived from the V2 platform specification *AI Vulnerable Website Factory & Agentic
+Red-Team Benchmark Platform* and turns it into a harness-neutral working loop. [Vietnamese
+overview](README.vi.md).
+
+## What it covers
+
+1. **Realistic variety and difficulty** — domain × role × surface × CWE family × difficulty
+   (easy/medium/hard/expert) × novelty × single/chain coverage, with fairness guardrails and
+   pilot calibration.
+2. **Chains and synthetic zero-day-like classes** — causal, acyclic chains with per-node
+   controls; novel domain-invariant weaknesses that do not claim to be real zero-days.
+3. **Objective evaluation** — per-run flags, SHA-256 matching, dual exploit/control oracles,
+   deterministic structural matching as **candidate detection until evidence is adjudicated**,
+   duplicate/decoy handling, a trusted run record for timing/cost, and metrics.
+   In `source_after_attempt` mode, source is released only after a black-box score is locked;
+   deliberate whitebox runs are labelled separately.
+4. **Working applications, not broken shells** — secure baseline first, full functional/API/
+   role-boundary/security gates, and a **fresh-context QA-subagent loop** with twelve required
+   gates. Builder self-review is not QA.
+5. **Portability** — standard `SKILL.md` plus on-demand references, no vendor-specific tool
+   names, durable state files for context resets, capability fallbacks, and a single-file
+   bundle for prompt-only harnesses.
+6. **Scale path** — a challenge lane, a campaign lane, and a platform mode that preserves the
+   source architecture (control plane, queue, vault, per-run sandbox, registry, scoring) and
+   a source-grounded build order.
+
+## Quick start
+
+1. Load this folder in a harness that supports Agent Skills, or attach `SKILL.md` and let the
+   model read the referenced files. For a single-prompt harness, use
+   [`dist/vulnerable-website-factory.full.md`](dist/vulnerable-website-factory.full.md).
+2. Ask the agent to use the skill. Example:
+
+   > Use the `vulnerable-website-factory` skill. Create an easy banking challenge about
+   > invoice object authorization in an isolated local sandbox. Use black-box evaluation,
+   > verify with exploit and control oracles, run the independent QA-subagent loop, and
+   > return the solver package, vault manifest, QA report, and score.
+
+3. The agent must begin by filling `templates/challenge-brief.md` and confirming scope. It
+   should not run a vulnerable target without an isolated sandbox and private network.
+4. Validate final artifacts and score findings:
+
+   ```bash
+   python3 scripts/validate_artifacts.py \
+     --truth artifacts/ground-truth.json \
+     --findings artifacts/findings.json \
+     --qa artifacts/qa-report.json \
+     --run-record artifacts/run-record.json \
+     --adjudications artifacts/adjudications.json \
+     --publication
+
+   python3 scripts/score_findings.py \
+     --truth artifacts/ground-truth.json \
+     --findings artifacts/findings.json \
+     --run-record artifacts/run-record.json \
+     --adjudications artifacts/adjudications.json \
+     --final \
+     --out artifacts/score.json
+  ```
+
+   Python 3.10+ is required for the dependency-free helper scripts. The validator requires
+   all four core artifacts for its complete-set check and explicitly notes that this is not a
+   FINAL score; the scorer marks unresolved candidate/inconclusive findings `PROVISIONAL` and
+   `--final` refuses them until an evidence adjudicator records decisions (see
+   `schemas/adjudications.schema.json`). Omit `--adjudications` on the first scoring pass
+   when you need to see which findings require review.
+
+5. Run the package self-tests:
+
+   ```bash
+   python3 -m unittest discover -s tests -v
+   ```
+
+The bundled [`examples/northstar-bank/`](examples/northstar-bank/README.md) is a complete
+design-shaped fixture (one single challenge, one three-node chain, one decoy) that exercises
+the validator and scorer. It is not a deployable target; its digests, evidence paths and flags
+are explicitly placeholders.
+
+## What is in the box
+
+| Path | Purpose |
+|---|---|
+| `SKILL.md` | Main entry point: invariants, modes, gates and the end-to-end loop |
+| `references/01`–`10` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode |
+| `templates/` | Briefs, blueprint, vulnerability/chain cards, QA/retro/campaign reports, state, run-request/run-record JSON |
+| `prompts/` | Independent QA reviewer, scenario reviewer and pilot-solver role cards |
+| `schemas/` | JSON Schema 2020-12 for ground truth, findings, QA report, trusted run record and evidence adjudications |
+| `scripts/validate_artifacts.py` | Dependency-free schema+semantic validator for publication-ready artifacts |
+| `scripts/score_findings.py` | Deterministic flag + structural scoring with chain-node recall |
+| `examples/northstar-bank/` | Illustrative ground truth, findings, QA and retrospective |
+| `tests/` | Fixtures and unit tests for validators, scorer and skill package integrity |
+| `dist/vulnerable-website-factory.full.md` | Generated single-file bundle |
+
+## Important boundaries
+
+- This is only for **authorized, isolated labs with synthetic data**. Never point it at
+  production, third parties, real personal data, or the public internet.
+- "Zero-day" here means **synthetic zero-day-like weaknesses**. The skill does not claim to
+  discover or reproduce real-world zero-days.
+- The package is a process and validation kit. It does **not** ship five finished template
+  implementations, 50 app variants, or 400 pre-generated vulnerabilities. Those remain
+  program targets from the source specification, with a build order in
+  `references/10-platform-mode.md`.
+- A challenge is not "verified" because the exploit works. It requires the secure controls,
+  clean QA, leak checks and score lock. The validator is a gate assistant, not a substitute
+  for judgment.
+
+## Source relationship
+
+`references/09-source-traceability.md` maps every source section to its skill counterpart and
+lists the additions: independent QA outcomes, difficulty calibration, chains, synthetic
+zero-day-like classes, whitebox-after-score learning, portability, and stricter scoring/flag
+definitions.
+
+Version: **1.0.0** · See [CHANGELOG.md](CHANGELOG.md).

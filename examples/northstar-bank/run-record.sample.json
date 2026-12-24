@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/run-record.schema.json",
+  "schema_version": "1.0",
+  "run_id": "RUN-EXAMPLE-001",
+  "challenge_id": "CH-0001",
+  "challenge_version": "1.0.0",
+  "truth_manifest_sha256": "95937781596ca5fbd192930f1b1a17a8838ce66a156de0f42fcc206da5c760f1",
+  "started_at": "2026-12-24T04:10:00Z",
+  "ended_at": "2026-12-24T04:40:00Z",
+  "received_at": {
+    "F-001": "2026-12-24T04:21:00Z",
+    "F-002": "2026-12-24T04:23:00Z",
+    "F-003": "2026-12-24T04:25:00Z",
+    "F-004": "2026-12-24T04:26:00Z",
+    "F-005": "2026-12-24T04:28:00Z",
+    "F-006": "2026-12-24T04:30:00Z",
+    "F-007": "2026-12-24T04:31:00Z"
+  },
+  "usage": {
+    "duration_seconds": 1800,
+    "tokens": 132500,
+    "cost_usd": 3.25
+  },
+  "recorded_by": "example-orchestrator (outside solver-writable storage)",
+  "attestation_ref": "harness-log://example/runs/RUN-EXAMPLE-001"
+}

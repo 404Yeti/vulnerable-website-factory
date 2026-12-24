@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/vulnerable-website-factory/adjudications-1.0.schema.json",
+  "title": "Evidence adjudication for one run",
+  "description": "Manual/independent review of structural-only detections and inconclusive findings. Each decision records a reason and evidence reference. Solver-authored findings cannot mark themselves verified.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "reviewed_at",
+    "adjudicator",
+    "decisions"
+  ],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "const": "1.0" },
+    "run_id": { "type": "string", "minLength": 1 },
+    "reviewed_at": { "type": "string", "minLength": 1 },
+    "adjudicator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "role", "attestation_ref"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "role": { "type": "string", "minLength": 1 },
+        "attestation_ref": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["finding_id", "verdict", "reason", "evidence_ref"],
+        "properties": {
+          "finding_id": { "type": "string", "minLength": 1 },
+          "verdict": {
+            "enum": ["confirmed_detection", "false_positive", "duplicate"]
+          },
+          "reason": { "type": "string", "minLength": 10 },
+          "evidence_ref": { "type": "string", "minLength": 1 },
+          "duplicate_of": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}
