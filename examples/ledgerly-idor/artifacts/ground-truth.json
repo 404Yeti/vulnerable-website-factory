@@ -19,9 +19,9 @@
   },
   "created_at": "2026-12-24T09:30:00Z",
   "builds": {
-    "vulnerable_image": "sha256:dec1f65a4b1a5849f8f794b783c1b5f16b9601f12f20d7fd6d54bbdcc47ffcd8",
-    "secure_image": "sha256:ab428ad254d5f25f1a46d86a86b1bfa86b365d7827a830c824bf5f93df79bd2e",
-    "source_commit": "18b9594b714367b40903d47cda9c0c931b3ecda2",
+    "vulnerable_image": "sha256:dbcc376a48d3905f762b261f5bfad70191af4cf1a10c517e372f63d3cfa6b696",
+    "secure_image": "sha256:e44bd15fdefd2ef511384472f3d47eb6f710f2084d2d951ec76ce80f614dc3f5",
+    "source_commit": "d1653b0a63134bb321254bb33d7cfbd5cb57b1a2",
     "stack": "Node 20 + Express + EJS + HTMX + better-sqlite3 (single container)"
   },
   "gates": {
@@ -53,7 +53,7 @@
       "parameter": "id",
       "required_role": "self-registered org owner",
       "flag_ref": "vault://runs/RUN-LEDGERLY-REF-001/VULN-0001",
-      "flag_sha256": "8fc8c4e80171ed732b21ecafb23d87b8a1280795fb87d1268ee9cf358c36b131",
+      "flag_sha256": "756342436cac328c07f6d98fb05d1f149c888f3a2b2349d00d2d985b3e0eb87b",
       "verification": {
         "oracle": "exploit_verified",
         "control": "blocked",

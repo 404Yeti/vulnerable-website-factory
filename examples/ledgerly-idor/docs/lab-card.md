@@ -56,7 +56,8 @@ Stay on this one host and do not try to break the service for other players.
 | Unintended-path probes clean (14 pre-auth paths, decoy, enumeration, oversized body, error pages, headers) | pass | both oracle files |
 | Image layers and container logs contain no flag | pass | artifacts/evidence/leak-scan.txt |
 | Presentation checker on rendered pages | pass | artifacts/evidence/presentation-check.json |
-| Independent QA (two rounds, bound to both image digests) | pass, no P0/P1 | artifacts/qa-report.json, artifacts/qa-notes.md |
+| Browser presentation QA (6 pages × 3 widths, axe, console, keyboard) | pass | artifacts/evidence/presentation-browser.json, screens/ |
+| Independent QA (round 3, bound to both image digests) | pass, no P0/P1 | artifacts/qa-report.json, artifacts/qa-notes.md |
 
 ## Shortcut review
 
