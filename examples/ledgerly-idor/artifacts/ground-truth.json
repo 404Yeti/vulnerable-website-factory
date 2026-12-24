@@ -21,7 +21,7 @@
   "builds": {
     "vulnerable_image": "sha256:dec1f65a4b1a5849f8f794b783c1b5f16b9601f12f20d7fd6d54bbdcc47ffcd8",
     "secure_image": "sha256:ab428ad254d5f25f1a46d86a86b1bfa86b365d7827a830c824bf5f93df79bd2e",
-    "source_commit": "6662ae2+examples/ledgerly-idor (uncommitted working tree)",
+    "source_commit": "18b9594b714367b40903d47cda9c0c931b3ecda2",
     "stack": "Node 20 + Express + EJS + HTMX + better-sqlite3 (single container)"
   },
   "gates": {
@@ -39,7 +39,9 @@
       "kind": "single",
       "category": "IDOR",
       "scenario": "V04",
-      "cwes": ["CWE-639"],
+      "cwes": [
+        "CWE-639"
+      ],
       "difficulty": "easy",
       "difficulty_rationale": "Invoice ids are sequential and visible in the player's own list and URLs; one request with an id outside the player's range crosses the tenant boundary.",
       "novelty": "variant",

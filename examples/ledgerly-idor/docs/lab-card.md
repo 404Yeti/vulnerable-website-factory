@@ -56,7 +56,7 @@ Stay on this one host and do not try to break the service for other players.
 | Unintended-path probes clean (14 pre-auth paths, decoy, enumeration, oversized body, error pages, headers) | pass | both oracle files |
 | Image layers and container logs contain no flag | pass | artifacts/evidence/leak-scan.txt |
 | Presentation checker on rendered pages | pass | artifacts/evidence/presentation-check.json |
-| Independent QA | see artifacts/qa-report.json | artifacts/qa-notes.md |
+| Independent QA (two rounds, bound to both image digests) | pass, no P0/P1 | artifacts/qa-report.json, artifacts/qa-notes.md |
 
 ## Shortcut review
 
@@ -66,8 +66,10 @@ Stay on this one host and do not try to break the service for other players.
 - **Decoy:** `POST /invoices/{id}/status` filters on `org_id` in both the read and the update.
 - **Error paths:** generic 404/413/500 pages that carry the same security headers; no stack
   traces, SQL text or environment values. Request bodies are capped at 16 KB.
-- **Account enumeration:** a duplicate sign-up gets the same 400 as any rejected sign-up, and
-  login hashes the password even for unknown emails, so neither status nor timing names accounts.
+- **Account enumeration:** login returns the same 401 for unknown emails and wrong passwords and
+  hashes the password either way, so neither status nor timing names accounts. Sign-up still
+  differs for a taken email (400) versus a free one (302); that is inherent to creating the
+  account immediately and only reveals emails, which hold no flag. Accepted (QA-008).
 - **Rate limits:** 120 sign-up/login attempts per IP per minute, set high on purpose because a
   class often shares one NAT address; per-org and global caps bound the shared database.
 - **Static paths:** `express.static` serves only `public/`; `/package.json`, `/src/*` and

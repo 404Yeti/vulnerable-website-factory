@@ -34,9 +34,11 @@ beac073ba4974f4909b43fac9cdb0d3348162152fe276d5f4ab72870185a591b  ./examples/led
 fc33f5d3163d483ad230b73e7d7c0bf85226b721c862b741ad22e8b2670e85db  ./examples/ledgerly-idor/artifacts/evidence/oracle-secure-control.txt
 a221f895db7693d6ba8ebb23d073ca1b594ff997617822eb0cda316054d2ed3e  ./examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt
 25a18f3cc49daa95056ce7a2496ea289dc97f66a50252a0c428f642ce1544dab  ./examples/ledgerly-idor/artifacts/evidence/presentation-check.json
-641585a2dc928a1703d578034d23f42ed904ca00080fbb42b5cccd82dbf99610  ./examples/ledgerly-idor/artifacts/ground-truth.json
+646176c32b96c2eb3c831cac73dabe24ff9036ca8eb8758763cf501e5ebf1a49  ./examples/ledgerly-idor/artifacts/ground-truth.json
+e7517238a88a8539913b18c9102717726081a78fae4b6f377af49e70e0dd7323  ./examples/ledgerly-idor/artifacts/qa-notes.md
+bc118ca96fabc8ebc9476754e8667fc79d4078136dd402b1027aff556d7da7bd  ./examples/ledgerly-idor/artifacts/qa-report.json
 2914415151a799453c424c009e703ccf020587bc35857264555ab198544b2e2f  ./examples/ledgerly-idor/docs/RUNBOOK.md
-985046d7bc105f2c8f11dd2a7af1a6d199ad433ca6db80dcc6ca7dded5f3b2ea  ./examples/ledgerly-idor/docs/lab-card.md
+af2227946940dbd19e8f7a28a88b78a5010f961424e0e8f178dffeeff924d3c6  ./examples/ledgerly-idor/docs/lab-card.md
 171c6b95669e43b70daa1147542ce5b3758a7177930db3d69c85dc51f708baa4  ./examples/ledgerly-idor/oracle/oracle.py
 4046a3988963605ecd071d6f458f56cca932ebb9cf38f71adca79f3545ffcddf  ./examples/ledgerly-idor/package-lock.json
 76e82bc98c7670936ce26b1cabbd10cf3d2ab2b22c37657bf1d3ba3cc909ed99  ./examples/ledgerly-idor/package.json
