@@ -77,10 +77,12 @@ def register(registry_path: Path, lab_id: str, cls: str, industry: str, difficul
     return True
 
 
-def deploy(lab_dir: Path, tunnel: bool) -> int:
+def deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto") -> int:
     cmd = ["bash", str(SCRIPTS / "run-lab.sh"), str(lab_dir)]
     if tunnel:
         cmd.append("--tunnel")
+        if protocol != "auto":
+            cmd += ["--protocol", protocol]
     return subprocess.run(cmd).returncode
 
 
@@ -98,6 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--register", action="store_true", help="append a registry row when verify passes")
     ap.add_argument("--deploy", action="store_true", help="run run-lab.sh after a passing verify")
     ap.add_argument("--no-tunnel", action="store_true", help="with --deploy, do not open a tunnel")
+    ap.add_argument("--protocol", default="auto", help="cloudflared transport for --deploy (quic|http2|auto)")
     args = ap.parse_args(argv)
 
     # Resume path: verify (and optionally register/deploy) an already-built lab.
@@ -118,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
             added = register(args.registry, lab_dir.name, args.vuln_class, args.industry, args.difficulty)
             print(f"registry: {'added' if added else 'already present'} {lab_dir.name}")
         if args.deploy:
-            return deploy(lab_dir, tunnel=not args.no_tunnel)
+            return deploy(lab_dir, tunnel=not args.no_tunnel, protocol=args.protocol)
         return 0
 
     # Stage 1-2: select a cell and emit the prompt.
@@ -172,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Stage 6: deploy.
     if args.deploy:
-        return deploy(lab_dir, tunnel=not args.no_tunnel)
+        return deploy(lab_dir, tunnel=not args.no_tunnel, protocol=args.protocol)
     return 0
 
 

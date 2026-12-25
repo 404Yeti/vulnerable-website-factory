@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.10.0 — 2026-12-25
+
+### Added
+
+- `scripts/factory-build.sh`: the one-command ("one button") entrypoint. With no arguments it
+  picks the least-covered coverage cell, generates the prompt, runs the configured headless
+  coding agent (`FACTORY_AGENT_CMD`) to build the lab, verifies, registers and stands it up on a
+  Cloudflare tunnel — hands-off, the matrix decides what to build. `--dry-run` plans without an
+  agent; `--industry/--class/--difficulty` bias the pick.
+- `scripts/build_challenge.py`: a `--protocol` passthrough forwarded to `run-lab.sh` so the
+  deploy stage can use the `http2` transport on UDP-blocked networks.
+
 ## 1.9.0 — 2026-12-25
 
 ### Added

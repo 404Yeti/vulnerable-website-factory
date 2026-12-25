@@ -164,6 +164,26 @@ When a lab is verified, append a row to `coverage/registry.json` so the next sel
 for it. This is the deterministic selector + prompt generator that a future one-click build
 pipeline drives; `scripts/run-lab.sh` is the deploy primitive on the other end.
 
+## One command: build and deploy the next lab
+
+`scripts/factory-build.sh` is the "one button". With no arguments it picks the least-covered
+coverage cell, generates the prompt, runs your headless coding agent to build the lab, verifies
+it, registers it, and stands it up on a Cloudflare tunnel — no typing about *what* to build, the
+matrix decides. The one thing you configure once is *which* agent does the build:
+
+```bash
+# point it at your headless coding agent (prompt_file / workdir / slug are substituted)
+export FACTORY_AGENT_CMD='cursor-agent --headless --prompt-file {prompt_file} --cwd {workdir}'
+
+scripts/factory-build.sh                    # build + deploy the next lab, hands-off
+scripts/factory-build.sh --industry banking # same, but bias the pick to an industry
+scripts/factory-build.sh --dry-run          # just show what it would build (no agent needed)
+```
+
+Under the hood it drives `scripts/build_challenge.py` (below). For a literal button or a VPS,
+wrap this one command behind a trigger (a cron entry, a systemd unit, or a tiny HTTP endpoint).
+Use `--protocol http2` on networks that block UDP/7844.
+
 ## Build the next challenge end to end
 
 `scripts/build_challenge.py` is the orchestrator that chains the deterministic stages into one
