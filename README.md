@@ -144,6 +144,24 @@ deployment record, TTL and teardown that a longer-lived internet lab still requi
 validation pass over every bundled example manifest, plus the enterprise-base API and slot
 oracle tests against a Postgres service.
 
+## Choose the next challenge automatically
+
+`scripts/select_challenge.py` removes the "what should we build, and what's the prompt?" step.
+It reads the coverage taxonomy (`coverage/taxonomy.json`: vuln class × industry × difficulty,
+mirroring `references/02`) and the registry of labs already built (`coverage/registry.json`),
+finds the least-covered cell, and prints a ready-to-run build prompt for it — deterministic, no
+typing. The only optional knob is a pre-picked industry (or class/difficulty).
+
+```bash
+scripts/select_challenge.py                 # least-covered cell anywhere
+scripts/select_challenge.py --industry banking
+scripts/select_challenge.py --json --emit-prompt next-prompt.txt
+```
+
+When a lab is verified, append a row to `coverage/registry.json` so the next selection accounts
+for it. This is the deterministic selector + prompt generator that a future one-click build
+pipeline drives; `scripts/run-lab.sh` is the deploy primitive on the other end.
+
 ## What is in the box
 
 | Path | Purpose |

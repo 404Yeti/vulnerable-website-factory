@@ -112,6 +112,11 @@ class PackageTests(unittest.TestCase):
             "examples/keystone-larkspur-file-chain/docs/RUNBOOK.md",
             "examples/keystone-larkspur-file-chain/artifacts/ground-truth.json",
             "examples/keystone-larkspur-file-chain/artifacts/qa-report.json",
+            "scripts/run-lab.sh",
+            "scripts/select_challenge.py",
+            "coverage/taxonomy.json",
+            "coverage/registry.json",
+            ".github/workflows/ci.yml",
             "dist/vulnerable-website-factory.full.md",
         ]
         for relative in files:

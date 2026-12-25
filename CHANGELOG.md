@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.8.0 — 2026-12-25
+
+### Added
+
+- CI (`.github/workflows/ci.yml`): on every pull request, the Python unit + package suite and a
+  `validate_artifacts --truth` pass over every bundled example manifest, plus the enterprise-base
+  API and slot-oracle tests (Node 22 + a Postgres service).
+- `scripts/run-lab.sh`: one-command launcher that builds a lab, publishes it on a free local
+  port, waits for `/healthz`, and optionally opens a Cloudflare quick tunnel — for both the
+  Compose base and single-container labs. The flag is generated per run and never baked in.
+- `scripts/select_challenge.py` + `coverage/taxonomy.json` + `coverage/registry.json`:
+  a deterministic selector that finds the least-covered `class × industry × difficulty` cell and
+  emits a ready-to-run build prompt for it (optional industry/class/difficulty filters). The
+  deterministic half of the planned one-click build pipeline.
+- README: a QA-independence caveat for the bundled Keystone chains (`PROVISIONAL`, same-VM).
+
 ## 1.7.0 — 2026-12-25
 
 ### Added
