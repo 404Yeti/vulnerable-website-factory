@@ -114,12 +114,17 @@ single-container lab built to the standalone lab profile (`references/13-standal
 It builds a vulnerable and a secure image, and its oracle verifies the exploit on one and the
 block on the other.
 
+[`assets/enterprise-base/`](assets/enterprise-base/README.md) is the enterprise starting
+point: a multi-tenant procurement and approvals platform with five roles, platform staff,
+two-person approvals, API keys, audit and a strict security baseline. Each lab swaps in one
+reviewed slot variant at build time (`references/14-enterprise-profile.md`).
+
 ## What is in the box
 
 | Path | Purpose |
 |---|---|
 | `SKILL.md` | Main entry point: invariants, modes, gates and the end-to-end loop |
-| `references/01`–`13` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode, deployment, app design craft, standalone single-container labs |
+| `references/01`–`14` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode, deployment, app design craft, standalone single-container labs, enterprise multi-tenant profile |
 | `templates/` | Briefs, blueprint, vulnerability/chain cards, lab card and runbook, QA/retro/campaign reports, state, run-request/run-record JSON |
 | `prompts/` | Independent QA reviewer, scenario reviewer and pilot-solver role cards |
 | `schemas/` | JSON Schema 2020-12 for ground truth, findings, QA report, trusted run record, evidence adjudications and deployment records |
@@ -128,6 +133,7 @@ block on the other.
 | `scripts/deploy_app.py` | Local/internet-lab deployment record + Cloudflare quick-tunnel supervisor with TTL teardown |
 | `scripts/check_presentation.py` | Static markup, accessibility and leak checks for the `presentation_quality` gate |
 | `assets/design-kit/` | Framework-free starting UI: tokens, themes, components, script, icons and reference screens |
+| `assets/enterprise-base/` | Keystone Procure: multi-tenant procurement platform (React SPA + TypeScript API + Postgres) with eight secure slots, deterministic seed, security test suite, Dockerfile with build-time slot pruning and compose stack |
 | `scripts/check_lab.py` | Static acceptance checks for a standalone lab: container contract, slot twins, flag hygiene, vault-only docs |
 | `scripts/build_dashboard.py` | AI security effectiveness dashboard: re-scores every run and compares agents with denominators, Wilson intervals, slices, adjudication queue, app inventory and exclusions |
 | `examples/dashboard-demo/` | Seeded synthetic campaign (three apps, two agent versions, provisional and excluded runs) for the dashboard |
@@ -160,4 +166,4 @@ lists the additions: independent QA outcomes, difficulty calibration, chains, sy
 zero-day-like classes, whitebox-after-score learning, portability, stricter scoring/flag
 definitions, and controlled local/internet deployment.
 
-Version: **1.4.0** · See [CHANGELOG.md](CHANGELOG.md).
+Version: **1.5.0** · See [CHANGELOG.md](CHANGELOG.md).

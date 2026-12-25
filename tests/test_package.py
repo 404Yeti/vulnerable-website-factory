@@ -87,6 +87,16 @@ class PackageTests(unittest.TestCase):
             "examples/ledgerly-idor/artifacts/ground-truth.json",
             "examples/ledgerly-idor/src/slots/invoice-read.secure.js",
             "examples/ledgerly-idor/src/slots/invoice-read.vulnerable.js",
+            "references/14-enterprise-profile.md",
+            "assets/enterprise-base/README.md",
+            "assets/enterprise-base/Dockerfile",
+            "assets/enterprise-base/compose.yaml",
+            "assets/enterprise-base/package-lock.json",
+            "assets/enterprise-base/scripts/select-slots.cjs",
+            "assets/enterprise-base/api/src/slots/types.ts",
+            "assets/enterprise-base/api/src/seed/challenge.ts",
+            "assets/enterprise-base/api/test/security.test.ts",
+            "assets/enterprise-base/web/src/main.tsx",
             "dist/vulnerable-website-factory.full.md",
         ]
         for relative in files:
@@ -100,7 +110,7 @@ class PackageTests(unittest.TestCase):
     def test_markdown_links_resolve(self) -> None:
         link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
         for markdown in ROOT.rglob("*.md"):
-            if "dist" in markdown.parts:
+            if "dist" in markdown.parts or "node_modules" in markdown.parts:
                 continue
             text = markdown.read_text(encoding="utf-8")
             for target in link_re.findall(text):
