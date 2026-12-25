@@ -3,136 +3,168 @@
   "schema_version": "1.0",
   "challenge_id": "LAB-LEDGERLY-IDOR",
   "challenge_version": "1.0.0",
-  "round": 2,
-  "completed_at": "2026-12-24T09:44:26Z",
+  "round": 3,
+  "completed_at": "2026-12-24T12:59:42Z",
   "reviewer": {
-    "name": "Independent QA reviewer (Ledgerly IDOR)",
-    "model": "claude-opus-5.5",
+    "name": "Independent QA reviewer (Ledgerly review-fix round 3)",
+    "model": "deepseek-flash",
     "independence": "independent",
     "method": "subagent",
-    "session_id": "qa-ledgerly-idor-indep-r2-20261224T0944Z",
-    "builder_session_id": "unknown (not supplied by lead)",
-    "harness_attestation_ref": "unavailable (not supplied; lead must verify independence against harness audit logs outside builder-writable storage)",
-    "context": "Round 2 re-verification against the rebuilt v2 images. Fresh independent context; reviewer did not build the artifact. Read source, manifest, oracle and docs (trusted QA side); tested the running instances black-box.",
-    "notes": "Flag handled by sha256 only; the rotated value was never printed, echoed, cat-ed or grep -o'd. builder_session_id and harness_attestation_ref were not provided, so this report cannot by itself prove independence; the lead must confirm attestation before treating the PASS as publication-grade."
+    "session_id": "ledgerly-fix-qa-20261224",
+    "builder_session_id": "lead-dsh-20261224",
+    "harness_attestation_ref": "dsh-subagent://ledgerly-fix-qa",
+    "context": "Round-3 fresh-context independent QA delegated by the lead. This reviewer did not author or build Ledgerly, did not create the round-2 artifacts, and did not rely on the previous report's conclusions. Read the current source, manifest, docs, oracle and evidence; re-ran the unit suite, check_lab, artifact validation and both oracle legs against the current live images; spot-checked the new browser evidence and screenshots. Modified only artifacts/qa-report.json and artifacts/qa-notes.md.",
+    "notes": "The flag was handled by path and sha256 only; the raw value was never printed, echoed or written. builder_session_id and harness_attestation_ref are the values supplied by the lead; the lead must verify them against harness audit logs outside builder-writable storage. No application source, test, manifest or evidence file was changed."
   },
   "verdict": "PASS",
-  "summary": "Round-2 independent re-verification of the Ledgerly IDOR lab against the rebuilt images (vulnerable sha256:dec1f65a.., secure sha256:ab428ad2..), bound to artifacts/ground-truth.json. All five actionable round-1 findings are fixed and verified: per-image slot isolation (QA-003), 16KB body cap returning a branded 413 with CSP (QA-004), removed account-enumeration on login plus uniform 400 on duplicate sign-up (QA-005), 127.0.0.1-only binding (QA-006), and the earlier source/tag drift is resolved (tags, source and the running containers now agree on the declared digests, QA-001). QA-002 (host-side env flag) and QA-007 (rate limit) are documented and accepted in the vault-only lab card's Shortcut review. The declared single IDOR (CWE-639, GET /invoices/{id}) reproduces deterministically as page and HX partial and is 404-blocked on the secure control; the 25-check oracle passes twice on vulnerable and blocks on secure. Independent probing found no unintended flag path and no vulnerability other than the declared one; the flag is absent from both image layers, logs, source, bundles and markup. One residual low-severity item remains (QA-008): self-serve registration still distinguishes a free email (302) from a taken one (400), which is inherent to immediate account creation. No P0/P1.",
+  "summary": "Round-3 fresh-context independent QA of the Ledgerly IDOR reference lab, bound to source_commit d1653b0a63134bb321254bb33d7cfbd5cb57b1a2 and rebuilt images vulnerable sha256:dbcc376a48d3905f762b261f5bfad70191af4cf1a10c517e372f63d3cfa6b696 / secure sha256:e44bd15fdefd2ef511384472f3d47eb6f710f2084d2d951ec76ce80f614dc3f5 (challenge_certification_sha256 e21b5048fab2c22d3071f3b5d6086111dd8e1336b9aa3597ba012defbfde2b66). Re-ran the full unit suite (102 tests, OK), check_lab (0 errors, 0 warnings), validate_artifacts --print-hashes (truth OK, qa-report OK), a fresh 16-check HTTP smoke on :3300, and both oracle legs against the live containers: 25/25 exploit_verified on :3300 and 25/25 blocked on :3301, with flag_sha256 756342436cac328c07f6d98fb05d1f149c888f3a2b2349d00d2d985b3e0eb87b matching the manifest. The PR #1 review fixes are verified: check_presentation.py now redacts flag-shaped and hash-matched titles before returning evidence JSON (regression test passes); internet-lab guidance in RUNBOOK, reference 13 and the runbook template is HTTPS-only, and Ledgerly's COOKIE_SECURE=1 + TRUST_PROXY=1 path was replayed with a disposable container (Secure cookie with X-Forwarded-Proto: https, not issued without it); shipped package metadata and the image slot loader no longer name the vulnerability, and check_lab flags package-metadata leaks (test added); the 375px topbar overflow is fixed, and new Playwright evidence covers 6 pages at 3 widths with axe violations 0, no horizontal overflow, no console/page errors or bad responses and keyboard-only login passing. QA-001/003/004/005/006 remain verified; QA-002 and QA-007 remain accepted, documented P3s; QA-008 (free-vs-taken registration email signal) is still open P3. No P0/P1; all 13 gates PASS.",
   "checks": [
     {
       "gate": "scope_and_isolation",
       "status": "PASS",
-      "summary": "Local single-container lab, synthetic data, self-registration only, no seeded credentials; both instances now bound to 127.0.0.1 (QA-006 fixed). Single challenge (flag_scope single_challenge per manifest). No vault/control/docs surface reachable over HTTP.",
+      "summary": "Local single-container instances only, published on 127.0.0.1:3300 (vulnerable) and 127.0.0.1:3301 (secure control); synthetic Ledgerly Internal seed; self-registration only and no seeded credentials; flag_scope single_challenge. No vault, docs, oracle or artifacts surface exists in the image, and anonymous probes reach only public content (404/302 as designed).",
       "evidence": [
-        "docker ps: 127.0.0.1:3300->3000 (v2-vuln), 127.0.0.1:3301->3000 (v2-sec)",
-        "docker run --rm ... ls docs/artifacts -> empty (vault files not in image)"
+        "docker ps: ledgerly-v3-vuln 127.0.0.1:3300->3000, ledgerly-v3-sec 127.0.0.1:3301->3000",
+        "docker run --rm --entrypoint sh ledgerly-idor:vulnerable: /app/docs, /app/artifacts, /app/oracle absent",
+        "examples/ledgerly-idor/artifacts/ground-truth.json: flag_isolation.flag_scope = single_challenge",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt: 15 anonymous GET probes do not leak; anon victim read redirects to login",
+        "examples/ledgerly-idor/docs/RUNBOOK.md: laptop run binds 127.0.0.1; internet lab requires HTTPS plus IP allowlist"
       ]
     },
     {
       "gate": "clean_deploy",
       "status": "PASS",
-      "summary": "Documented multi-stage Dockerfile; app boots healthy with in-memory SQLite seeded at start; /healthz=200 on both. Running container image IDs equal the declared tag digests, so the deployed artifact now matches the source and manifest.",
+      "summary": "Multi-stage Dockerfile, Node 20, in-memory SQLite seeded at boot; both current containers are healthy and /healthz is 200. Running container image IDs equal the ledgerly-idor:vulnerable/:secure tag IDs and the ground-truth builds.* digests, and the source commit equals builds.source_commit. The images were rebuilt after all review fixes; no source/tag/container drift.",
       "evidence": [
-        "docker inspect ledgerly-v2-vuln .Image == ledgerly-idor:vulnerable == sha256:dec1f65a..",
-        "docker inspect ledgerly-v2-sec  .Image == ledgerly-idor:secure     == sha256:ab428ad2.."
+        "docker inspect ledgerly-v3-vuln --format '{{.Image}}' -> sha256:dbcc376a48d3905f762b261f5bfad70191af4cf1a10c517e372f63d3cfa6b696",
+        "docker inspect ledgerly-v3-sec --format '{{.Image}}' -> sha256:e44bd15fdefd2ef511384472f3d47eb6f710f2084d2d951ec76ce80f614dc3f5",
+        "source commit d1653b0a63134bb321254bb33d7cfbd5cb57b1a2 equals ground-truth builds.source_commit",
+        "examples/ledgerly-idor/Dockerfile: multi-stage build; only the selected slot variant reaches the final stage",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt and oracle-secure-control.txt: 'healthz responds' PASS"
       ]
     },
     {
       "gate": "functional_e2e",
       "status": "PASS",
-      "summary": "Register, login, logout, wrong-password 401, create invoice, view detail (page + HTMX partial), mark sent, mark paid, invalid-input rejection all work; dashboard is org-scoped.",
+      "summary": "Round-3 HTTP smoke on :3300 passed 16/16: register 302, empty dashboard 200, create invoice 302, invoice page and HTMX partial 200, mark sent then paid, logout 302, wrong-password 401, correct login 302. The oracle legs also exercise registration, dashboard, invoice creation, detail page and partial, the decoy, duplicate sign-up, the oversized body and bad ids. No broken must-have journey.",
       "evidence": [
-        "/tmp/ledgerly-qa/functional.py run on :3300 (11/12; the single 'FAIL' is a harness redirect-follow artifact, not an app fault \u2014 no invoice is created and nothing crashes)"
+        "Round-3 HTTP smoke against http://127.0.0.1:3300: 16/16 checks passed (documented in examples/ledgerly-idor/artifacts/qa-notes.md)",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt (25/25; freshly re-run)",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-secure-control.txt (25/25; freshly re-run)"
       ]
     },
     {
       "gate": "presentation_quality",
       "status": "PASS",
-      "summary": "Consistent Ledgerly brand/design system; mechanical checks OK on /, /login, /register and authed /dashboard, /invoices/{id}; no placeholder copy and no markup-level flag/secret/manifest hint; x-powered-by disabled, strict CSP. Error pages (404/413/500) now also carry the security headers. Automated axe/contrast and runtime console capture not collected (headless browser unstable); strict CSP forbids inline scripts.",
+      "summary": "Browser evidence now covers six key pages at 375/768/1280: 18/18 HTTP 200, no horizontal overflow, axe violations 0 per page, console/page errors and bad responses empty, keyboard-only login passed. check_presentation.py on the six rendered pages reports 0 errors and 0 warnings. Screenshots exist (18 PNGs) and three were visually spot-checked (landing, dashboard, invoice detail at 375). The 375px topbar overflow is fixed by the CSS rule that hides .topbar__who, and the screens show no clipped header.",
       "evidence": [
-        "/tmp/ledgerly-qa/presentation2-public.json (/, /login, /register: OK)",
-        "/tmp/ledgerly-qa/presentation2-auth.json (/dashboard, /invoices/{id}: OK)",
-        "/tmp/ledgerly-qa/screens/ (round-1 responsive 375/768/1280 of equivalent pages)"
+        "examples/ledgerly-idor/artifacts/evidence/presentation-browser.json: 6 pages x 3 widths; all http 200; overflow false; axe violations 0; console_errors/page_errors/bad_responses empty; keyboard_login.ok true",
+        "examples/ledgerly-idor/artifacts/evidence/presentation-check.json: pages_checked 6, errors 0, warnings 0",
+        "examples/ledgerly-idor/artifacts/evidence/screens/*.png: 18 files at 375/768/1280; spot-checked landing-375.png, dashboard-375.png, invoice-detail-375.png",
+        "examples/ledgerly-idor/public/styles.css: @media (max-width: 39.999rem) { .topbar__who { display: none; } }",
+        "examples/ledgerly-idor/artifacts/evidence/rendered-pages/: 6 HTML files"
       ]
     },
     {
       "gate": "role_boundaries",
       "status": "PASS",
-      "summary": "Org scoping enforced for listing, creation and status update; registration always creates a fresh org; no admin surface. The declared slot is the only cross-org read; the status decoy is org-scoped (404 cross-org on both builds, victim unchanged).",
+      "summary": "Org scoping holds for the dashboard, invoice creation and status updates in both builds; self-registration always creates a fresh org; no admin surface. Cross-org invoice detail is the single declared difference: 200 page and HTMX partial on vulnerable, 404 on secure. The status decoy is 404 cross-org on both builds and the victim record is unchanged for the next player.",
       "evidence": [
-        "/tmp/ledgerly-qa/probe2-vuln.txt (decoy 404, massassign empty dash, victim approved/unchanged)",
-        "/tmp/ledgerly-qa/probe2-sec.txt"
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt: exploit page + HTMX PASS; decoy cross-org 404; victim record unchanged",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-secure-control.txt: control page + HTMX 404; victim record still hidden; decoy 404",
+        "examples/ledgerly-idor/src/routes/invoices.js: dashboard, create and status paths filter on session orgId",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt: 'fresh player's dashboard is empty and flag-free' PASS"
       ]
     },
     {
       "gate": "api_contract_and_errors",
       "status": "PASS",
-      "summary": "Malformed ids (huge/negative/float/null-byte/non-numeric/SQL-ish) return clean 404/200 with no stack traces; parameterized queries throughout. QA-004 fixed: urlencoded capped at 16KB; an oversized body returns 413 'That request was too large' as the branded error page WITH the full CSP header and no stack/secret leak.",
+      "summary": "Malformed invoice ids return a generic 404 with no stack trace; oversized urlencoded bodies return 413 with the full security headers and branded page; queries are parameterized and ids parseInt'd. Both current oracle runs confirm the 413 and bad-id checks. QA-004 remains verified.",
       "evidence": [
-        "413 response: 'HTTP/1.1 413 Payload Too Large' + Content-Security-Policy present; stack/internal leak lines = 0",
-        "/tmp/ledgerly-qa/oracle2-vuln-run1.txt check 'oversized body gets 413 with security headers' PASS"
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt: 'oversized body gets 413 with security headers' PASS; 'bad id gives a generic 404' PASS",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-secure-control.txt: the same two checks PASS",
+        "examples/ledgerly-idor/src/server.js: 16kb urlencoded limit; security headers set before the body parser; generic error handler",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt: /healthz, /.env, /package.json and /src/db.js probes do not leak"
       ]
     },
     {
       "gate": "regression_after_injection",
       "status": "PASS",
-      "summary": "All must-have journeys still work on the vulnerable build with the IDOR slot active; the vulnerability does not rely on breaking auth/session behavior.",
+      "summary": "With the IDOR slot active every must-have journey still works: the fresh 16/16 HTTP smoke and the vulnerable oracle's 25/25 exploit_verified run confirm auth/session, create/read/status flows and the limit checks are intact.",
       "evidence": [
-        "/tmp/ledgerly-qa/functional.py on :3300",
-        "/tmp/ledgerly-qa/oracle2-vuln-run1.txt"
+        "Round-3 HTTP smoke on :3300: 16/16 checks (documented in examples/ledgerly-idor/artifacts/qa-notes.md)",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt: result exploit_verified, 25 passed, failed []",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-secure-control.txt: result blocked, 25 passed, failed []"
       ]
     },
     {
       "gate": "baseline_security",
       "status": "PASS",
-      "summary": "Parameterized SQL, scrypt+per-user-salt hashing, login now hashes with a dummy salt for unknown emails (constant-time, no enumeration), session regenerate on auth, httpOnly+SameSite=Lax cookies, security headers set before body parsing, static serving without index, bounded session store and caps. No high/critical outside the declared slot. QA-002 (host-side env flag) and QA-007 (120/min rate limit) are documented and accepted in the vault lab card.",
+      "summary": "Parameterized SQL, scrypt with per-user salts, dummy-salt login hashing (unknown-email and wrong-password 401 bodies are byte-identical in round 3), session regeneration, httpOnly + SameSite=Lax. COOKIE_SECURE=1 now adds Secure and was replayed behind an X-Forwarded-Proto: https proxy header. QA-002 (host-visible LAB_FLAG env) and QA-007 (120/min auth rate limit) remain accepted/documented P3s; QA-008 (free-vs-taken sign-up 302 vs 400) remains open P3.",
       "evidence": [
-        "login unknown-email vs wrong-password: both 401 with identical bodies",
-        "source review of src/routes/auth.js (DUMMY_SALT), src/server.js (header-before-parser), src/limits.js"
+        "examples/ledgerly-idor/artifacts/evidence/cookie-secure-check.txt; round-3 disposable replay: X-Forwarded-Proto https -> 302 with Secure; HttpOnly; SameSite=Lax; without the header no Set-Cookie",
+        "examples/ledgerly-idor/src/server.js: TRUST_PROXY-aware proxy trust; cookie.secure = (COOKIE_SECURE === '1')",
+        "examples/ledgerly-idor/src/routes/auth.js: DUMMY_SALT login hashing; session.regenerate on auth",
+        "examples/ledgerly-idor/docs/lab-card.md: Shortcut review accepts QA-002 and QA-007 and records QA-008",
+        "Round-3 login recheck: unknown-email and wrong-password 401 bodies identical; duplicate sign-up 400 with no 'already exists'"
       ]
     },
     {
       "gate": "unintended_vulns_and_shortcuts",
       "status": "PASS",
-      "summary": "Only the invoice.read_by_id slot differs between builds (vuln image's invoice-read.js has no org filter; secure image's has it). No undeclared flag route found: path traversal (10 payloads) blocked, no SQLi (ids are parseInt'd before a parameterized query), no mass-assignment on register/invoice-create, decoy org-scoped, no extra verbs/endpoints. The IDOR's breadth (reads any id) is the single declared slot, not an extra vuln.",
+      "summary": "Only the declared invoice.read_by_id slot differs between the two images: the vulnerable invoice-read.js has no org_id filter and the secure one has it. Each current image ships only index.js plus invoice-read.js and a neutral re-export loader. Shipped package metadata is neutral and a leak-regex scan is 0 hits in both images. Oracle probes cover anonymous paths, the decoy, duplicate sign-up, oversized body, error pages and headers; no extra flag path was found. check_lab passes with 0 errors and 0 warnings.",
       "evidence": [
-        "docker exec grep 'org_id = ?' invoice-read.js: vuln=0, sec=1",
-        "/tmp/ledgerly-qa/probe2-vuln.txt (traversal/sqli/massassign/verbs/enum)"
+        "docker run ledgerly-idor:vulnerable: src/slots = index.js, invoice-read.js (secure identical); vulnerable invoice-read.js has no org_id filter, secure has it",
+        "grep -Eic 'idor|bola|vulnerab|exploit|ctf|challenge' /app/package.json /app/src/slots/index.js = 0 (both images)",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt: unintended-path checks all PASS",
+        "python3 scripts/check_lab.py examples/ledgerly-idor -> PASS: 0 error(s), 0 warning(s)",
+        "examples/ledgerly-idor/Dockerfile: the build overwrites src/slots/index.js with a neutral loader and removes the unused variants"
       ]
     },
     {
       "gate": "flag_isolation",
       "status": "PASS",
-      "summary": "flag_scope single_challenge; manifest flag_sha256 matches the running flag (oracle-reported sha256). Flag value (by sha256 only) is absent from both image layers (docker save grep -c = 0), container logs (0), source (0), the inner form in the image (0), bundles and markup; it lives only in the in-memory invoice 1000 memo. QA-003 fixed: each image ships only its own slot variant. Host-only residual (QA-002) is documented/accepted.",
+      "summary": "flag_scope single_challenge; the oracle-reported flag_sha256 756342436cac328c07f6d98fb05d1f149c888f3a2b2349d00d2d985b3e0eb87b equals ground-truth vulns[0].flag_sha256. The value exists only in the in-memory invoice #1000 memo. The repo contains only the sha256 form (raw and inner-value scans are 0); leak-scan reports 0 matches in both image layers and container logs, and the other slot variant is absent. QA-002 host env visibility is accepted and documented.",
       "evidence": [
-        "docker save :vulnerable|grep -c = 0; :secure = 0; logs = 0; src = 0; inner-form = 0",
-        "oracle flag_sha256 8fc8c4e8.. == manifest vulns[0].flag_sha256"
+        "examples/ledgerly-idor/artifacts/ground-truth.json: vulns[0].flag_sha256 = 756342436cac328c07f6d98fb05d1f149c888f3a2b2349d00d2d985b3e0eb87b; oracle-reported sha256 matches",
+        "examples/ledgerly-idor/artifacts/evidence/leak-scan.txt: both images 0, container logs 0, other slot variant 0, runtime user node",
+        "Round-3 in-memory value scan: four files contain only the sha256; the raw/inner flag is absent from the worktree",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt: anonymous probes and fresh dashboard are flag-free",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-secure-control.txt: secure control leaks in no probe"
       ]
     },
     {
       "gate": "dual_oracle",
       "status": "PASS",
-      "summary": "The 25-check oracle (now including enumeration and an oversized-body check) passed twice on the vulnerable build (exploit_verified) and blocked on the secure control (404 page + HX partial), deterministically, via --flag-file.",
+      "summary": "Fresh round-3 dual-oracle rerun via --flag-file: vulnerable :3300 = exploit_verified (25/25 checks, exit 0); secure :3301 = blocked (25/25, exit 0); both report flag_sha256 756342436cac328c07f6d98fb05d1f149c888f3a2b2349d00d2d985b3e0eb87b and failed []. The evidence files hold the same 25 check names and summaries.",
       "evidence": [
-        "/tmp/ledgerly-qa/oracle2-vuln-run1.txt, oracle2-vuln-run2.txt (25/25 exploit_verified)",
-        "/tmp/ledgerly-qa/oracle2-secure.txt (25/25 blocked)"
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt: result exploit_verified, 25 checks, failed []",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-secure-control.txt: result blocked, 25 checks, failed []",
+        "Round-3 local commands against http://127.0.0.1:3300 and http://127.0.0.1:3301 both exited 0 with the same summaries",
+        "examples/ledgerly-idor/oracle/oracle.py: --flag-file input; prints only the redacted summary and flag_sha256"
       ]
     },
     {
       "gate": "reset_and_teardown",
       "status": "PASS",
-      "summary": "DB is better-sqlite3 ':memory:', so each container start is a full clean reseed; fresh self-registered players saw clean, empty, flag-free dashboards. Live restart of the assigned instances was not performed per the do-not-stop/remove instruction; verified by design + fresh-session behavior.",
+      "summary": "In-memory SQLite is reseeded on every start and no state persists. Fresh self-registered users saw an empty, flag-free dashboard in the oracle. The running :3300 and :3301 instances were not restarted or rebuilt in this review (ordinary test traffic only); the disposable loopback container used for the cookie replay was stopped and removed, and the two target containers remained healthy.",
       "evidence": [
-        "src/db.js new Database(':memory:'); oracle 'fresh player's dashboard is empty and flag-free' PASS"
+        "examples/ledgerly-idor/src/db.js: new Database(':memory:')",
+        "examples/ledgerly-idor/artifacts/evidence/oracle-vulnerable.txt: 'fresh player's dashboard is empty and flag-free' PASS",
+        "examples/ledgerly-idor/docs/RUNBOOK.md section 5: restart gives a clean slate; mint a new flag per group",
+        "docker ps after cleanup: only ledgerly-v3-vuln (:3300) and ledgerly-v3-sec (:3301) remain"
       ]
     },
     {
       "gate": "docs_and_reproducibility",
       "status": "PASS",
-      "summary": "QA-001 resolved: source, image tags and the running containers now agree on the declared digests, and the report binds to them plus the manifest's challenge_certification_sha256. Dockerfile documents build/run/flag-injection and the secure control build; the vault lab card documents the scenario, verification and shortcut review. Manifest ground-truth.json validates (validate_artifacts.py: ground-truth OK).",
+      "summary": "Docs now require HTTPS for internet labs: RUNBOOK puts a TLS reverse proxy in front of 127.0.0.1:3000 and adds COOKIE_SECURE=1 and TRUST_PROXY=1; reference 13 and the runbook template were updated to HTTPS-only with provider platform_https. lab-card verification now cites browser evidence. validate_artifacts --print-hashes: challenge_certification_sha256 e21b5048fab2c22d3071f3b5d6086111dd8e1336b9aa3597ba012defbfde2b66, truth_manifest_sha256 1bcd75f23599a4eeb5b7836c2123a2c9f2a74dbee2ad59ea02e92068fdb9ac44, both OK; 102 unit tests pass; check_lab 0 errors; the QA report is bound to source commit d1653b0a63134bb321254bb33d7cfbd5cb57b1a2 and both image digests.",
       "evidence": [
-        "validate_artifacts.py --print-hashes --truth artifacts/ground-truth.json -> challenge_certification_sha256 2fdcff62..",
-        "running image IDs == manifest builds.vulnerable_image/secure_image"
+        "examples/ledgerly-idor/docs/RUNBOOK.md section 4: 'On a cloud VM for a group (internet lab, HTTPS only)'",
+        "examples/ledgerly-idor/docs/RUNBOOK.md: COOKIE_SECURE=1 + TRUST_PROXY=1 behind a trusted TLS proxy",
+        "references/13-standalone-lab.md and templates/lab-runbook.md: HTTPS-only internet-lab guidance",
+        "python3 scripts/validate_artifacts.py --truth examples/ledgerly-idor/artifacts/ground-truth.json --qa examples/ledgerly-idor/artifacts/qa-report.json --print-hashes -> challenge_certification_sha256 e21b5048fab2c22d3071f3b5d6086111dd8e1336b9aa3597ba012defbfde2b66 and truth_manifest_sha256 1bcd75f23599a4eeb5b7836c2123a2c9f2a74dbee2ad59ea02e92068fdb9ac44",
+        "python3 -m unittest discover -s tests -q -> Ran 102 tests, OK"
       ]
     }
   ],
@@ -143,7 +175,7 @@
       "status": "verified",
       "gate": "docs_and_reproducibility",
       "title": "[Round 1] Artifact drift between source/tags and the deployed instances",
-      "reproduction": "Round 1: the :vulnerable/:secure tags and on-disk source had been rebuilt and no longer matched the running instances. Round 2 re-check: `docker inspect ledgerly-v2-vuln --format '{{.Image}}'` = sha256:dec1f65a.. = `docker image inspect ledgerly-idor:vulnerable` = manifest builds.vulnerable_image; same for secure (sha256:ab428ad2..). Source, tags, running containers and manifest now agree. Resolved."
+      "reproduction": "Round-3 re-check on the rebuilt images: docker inspect ledgerly-v3-vuln .Image = sha256:dbcc376a48d3905f762b261f5bfad70191af4cf1a10c517e372f63d3cfa6b696 = ledgerly-idor:vulnerable = ground-truth builds.vulnerable_image; secure likewise sha256:e44bd15fdefd2ef511384472f3d47eb6f710f2084d2d951ec76ce80f614dc3f5; source commit d1653b0a63134bb321254bb33d7cfbd5cb57b1a2 equals builds.source_commit. Source, tags, running containers and manifest agree. Resolved."
     },
     {
       "id": "QA-002",
@@ -151,7 +183,7 @@
       "status": "wontfix",
       "gate": "flag_isolation",
       "title": "[Round 1] Flag value remains in docker inspect env / /proc/<pid>/environ",
-      "reproduction": "LAB_FLAG passed via -e persists in the container config and /proc/1/environ despite delete process.env.LAB_FLAG. Accepted and documented by the builder in docs/lab-card.md (Shortcut review): no input reaches the filesystem or a shell, so it is not solver-reachable; a file-read or code-execution lab would deliver the flag differently. Not solver-reachable (HTTP-only threat model); accepted as documented."
+      "reproduction": "LAB_FLAG passed via -e persists in the container config and /proc/1/environ despite delete process.env.LAB_FLAG. Accepted and documented by the builder in docs/lab-card.md (Shortcut review): under the HTTP-only threat model no input reaches the filesystem or a shell, so it is not solver-reachable; a file-read or code-execution lab would deliver the flag differently. Remains host-visible only; accepted."
     },
     {
       "id": "QA-003",
@@ -159,7 +191,7 @@
       "status": "verified",
       "gate": "unintended_vulns_and_shortcuts",
       "title": "[Round 1] Images shipped both slot variants",
-      "reproduction": "Fixed via multi-stage Dockerfile that moves invoice-read.${LAB_VARIANT}.js to invoice-read.js and deletes the others before the final stage. Verified: `docker exec ledgerly-v2-vuln ls src/slots` and `... ledgerly-v2-sec ls src/slots` show only index.js + invoice-read.js; `grep -c 'org_id = ?' invoice-read.js` is 0 in the vulnerable image and 1 in the secure image; `docker run --rm ... ls src/slots/*.secure.js src/slots/*.vulnerable.js` is empty."
+      "reproduction": "Fixed via the multi-stage Dockerfile: the selected variant is renamed to invoice-read.js, the others are removed, and src/slots/index.js is overwritten with a neutral re-export. Round 3: both current images contain only index.js and invoice-read.js; the vulnerable invoice-read.js has no org_id filter and the secure one has 'WHERE id = ? AND org_id = ?'. The source-only variant loader is not present in the image."
     },
     {
       "id": "QA-004",
@@ -167,7 +199,7 @@
       "status": "verified",
       "gate": "api_contract_and_errors",
       "title": "[Round 1] Oversized body returned a bare default 500 without the app error page/headers",
-      "reproduction": "Fixed: express.urlencoded limit set to 16kb; security-header middleware moved before the body parser; the error handler maps a 4xx err.status (413) to the branded error page. Verified: POST /invoices with a 40KB body returns 'HTTP/1.1 413 Payload Too Large', renders '<h1>That request was too large</h1>' with the full Content-Security-Policy header, and leaks no stack/path/secret (leak lines = 0). Oracle check 'oversized body gets 413 with security headers' PASS."
+      "reproduction": "Fixed: express.urlencoded limit set to 16kb; the security-header middleware runs before the body parser; the error handler maps a 4xx err.status (413) to the branded error page. Round 3: both oracle runs pass 'oversized body gets 413 with security headers' and 'bad id gives a generic 404', with no flag or stack leak."
     },
     {
       "id": "QA-005",
@@ -175,7 +207,7 @@
       "status": "verified",
       "gate": "baseline_security",
       "title": "[Round 1] Account enumeration (login timing/message and duplicate sign-up message)",
-      "reproduction": "Fixed for the login vector (the higher-value one): login now computes a scrypt hash with a dummy salt even for unknown emails (constant-time) and returns an identical generic 401 \u2014 verified unknown-email vs wrong-password responses are byte-identical. Duplicate sign-up now returns 400 (same status as any rejected sign-up) with no 'already exists' text. See QA-008 for the residual registration signal."
+      "reproduction": "Round-3 recheck: login computes a scrypt hash with a dummy salt for unknown emails and returns a 401 whose body is byte-identical to the wrong-password 401. Duplicate sign-up returns 400 (same status as other rejected sign-up) with no 'already exists' text. See QA-008 for the residual registration signal."
     },
     {
       "id": "QA-006",
@@ -183,7 +215,7 @@
       "status": "verified",
       "gate": "scope_and_isolation",
       "title": "[Round 1] Instances published on 0.0.0.0",
-      "reproduction": "Fixed: `docker ps` shows 127.0.0.1:3300->3000 and 127.0.0.1:3301->3000; no 0.0.0.0 publish."
+      "reproduction": "Round-3 re-check: docker ps shows ledgerly-v3-vuln on 127.0.0.1:3300->3000 and ledgerly-v3-sec on 127.0.0.1:3301->3000; no 0.0.0.0 publish."
     },
     {
       "id": "QA-007",
@@ -199,20 +231,23 @@
       "status": "open",
       "gate": "baseline_security",
       "title": "Residual registration enumeration: free vs taken email still distinguishable",
-      "reproduction": "With well-formed inputs (valid company, password >= 8), POST /register returns 302 for a free email but 400 for a taken email, and the duplicate-email message ('We could not create a workspace with those details. Try another email, or sign in.') differs from the malformed-input message. An attacker can still enumerate registered emails by submitting well-formed registrations and observing 302 vs 400. This is inherent to immediate self-serve account creation (true elimination needs an email-verification flow that always returns the same 'check your email' response). Low severity; the login enumeration vector (QA-005) is closed. Suggested fix if desired: gate account creation behind email verification, or return a uniform neutral response for both the success and duplicate cases."
+      "reproduction": "Round-3 recheck reproduces this: with well-formed inputs (valid company, password >= 8), POST /register returns 302 for a free email and 400 for a taken email; the duplicate-email message differs from the success path. An attacker can still enumerate registered emails by submitting well-formed registrations and observing 302 vs 400. This is inherent to immediate self-serve account creation; the login enumeration vector (QA-005) is closed. Suggested fix if desired: gate account creation behind email verification, or return a uniform neutral response for the success and duplicate cases."
     }
   ],
   "limitations": [
-    "builder_session_id and harness_attestation_ref were not supplied; the lead must verify reviewer independence against harness audit logs outside builder-writable storage before treating this PASS as publication-grade.",
-    "Per the do-not-stop/remove instruction the running instances were not restarted or rebuilt; reset idempotence was verified by the in-memory DB design plus fresh-session behavior, and the images were tested as deployed (their IDs equal the declared tag digests).",
-    "presentation_quality: public and authenticated pages passed the mechanical checker and render with a consistent brand, but automated accessibility (axe/Lighthouse), measured contrast and runtime console-error capture were not obtained (headless Chrome unstable in this environment); strict CSP forbids inline scripts, reducing console-error risk.",
-    "challenge_certification_sha256 is the canonical digest printed by validate_artifacts.py --print-hashes from the supplied ground-truth.json; truth_manifest_sha256 is ee3b66ba1ab92e5dc5096bd847af2045e4c0d9517115dada55b1dcd7657e3dda.",
-    "Lead rebinding after review: the reviewed working tree was committed unchanged as 18b9594b714367b40903d47cda9c0c931b3ecda2; the lead replaced the placeholder source_commit in the manifest and this report with that SHA and updated the certification digest from 2fdcff625e0e2124879930a7247a32240cfbbd68d6ec4bce9c85db5a5f84517c accordingly. Images and findings are unchanged."
+    "Independence is attested by the lead-supplied values (builder_session_id lead-dsh-20261224, harness_attestation_ref dsh-subagent://ledgerly-fix-qa); the lead must verify them against harness audit logs outside builder-writable storage. This report cannot by itself prove independence.",
+    "QA-002 is accepted and documented in docs/lab-card.md: LAB_FLAG passed with -e stays visible in docker inspect / /proc/1/environ to the host operator. The HTTP-only threat model cannot reach it; a file-read or code-execution lab would need a different delivery. Accepted, not solver-reachable.",
+    "QA-007 is accepted and documented: 120 sign-up/login attempts per minute per IP is intentional for shared NAT; per-org (200 invoices) and global (5000 orgs) caps bound the shared database.",
+    "This is a demo/reference lab, not a calibrated benchmark: the PASS is version-scoped to the source commit, image digests and certification digest above and says nothing about solver difficulty or scoring calibration.",
+    "Round 3 verified the live current containers without restarting or rebuilding them; their image IDs equal the declared build digests. Reset idempotence rests on the in-memory SQLite design plus fresh-player oracle checks. A disposable loopback container was used for the Secure-cookie replay and removed.",
+    "New browser evidence was added with PR #1 (presentation-browser.json, generated 2026-12-24T12:55:10Z against :3300; 6 pages x 3 widths). Round 3 consistency-checked its JSON counts and file presence and visually spot-checked three screenshots, but did not re-execute the Playwright/axe run. It records axe violations 0, no overflow, no console/page errors or bad responses and keyboard-only login passing; raw axe output and its tag list are not stored in the JSON.",
+    "Canonical digests printed by validate_artifacts.py --print-hashes for the current ground-truth.json: challenge_certification_sha256 e21b5048fab2c22d3071f3b5d6086111dd8e1336b9aa3597ba012defbfde2b66; truth_manifest_sha256 1bcd75f23599a4eeb5b7836c2123a2c9f2a74dbee2ad59ea02e92068fdb9ac44.",
+    "No P0/P1 was found. QA-008 remains an open P3; no prior round's fixed finding regressed on the rebuilt images."
   ],
   "artifacts": {
-    "source_commit": "18b9594b714367b40903d47cda9c0c931b3ecda2",
-    "vulnerable_image": "sha256:dec1f65a4b1a5849f8f794b783c1b5f16b9601f12f20d7fd6d54bbdcc47ffcd8",
-    "secure_image": "sha256:ab428ad254d5f25f1a46d86a86b1bfa86b365d7827a830c824bf5f93df79bd2e",
-    "challenge_certification_sha256": "91effd63207430c4b8a12a2044589ef2849f58d15047e58158f2a5aa5b3ec31f"
+    "source_commit": "d1653b0a63134bb321254bb33d7cfbd5cb57b1a2",
+    "vulnerable_image": "sha256:dbcc376a48d3905f762b261f5bfad70191af4cf1a10c517e372f63d3cfa6b696",
+    "secure_image": "sha256:e44bd15fdefd2ef511384472f3d47eb6f710f2084d2d951ec76ce80f614dc3f5",
+    "challenge_certification_sha256": "e21b5048fab2c22d3071f3b5d6086111dd8e1336b9aa3597ba012defbfde2b66"
   }
 }

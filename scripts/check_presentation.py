@@ -203,7 +203,26 @@ def check_html(
     if third_party:
         warnings.append(f"{len(third_party)} third-party asset(s); pin and self-host for isolated labs")
 
-    return {"page": name, "title": title, "errors": errors, "warnings": warnings}
+    return {
+        "page": name,
+        "title": _redact_flag_values(title, flag_hashes),
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+
+def _redact_flag_values(value: str, flag_hashes: set[str]) -> str:
+    """Keep evidence safe even when the checker is reporting a page that already leaks."""
+
+    value = FLAG_SHAPE_RE.sub("FLAG{<redacted>}", value)
+
+    def replace_hashed(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if hashlib.sha256(token.encode()).hexdigest() in flag_hashes:
+            return "<redacted-flag-token>"
+        return token
+
+    return re.sub(r"[0-9A-Za-z{}_\-]{8,}", replace_hashed, value)
 
 
 def _fetch(base: str, path: str, cookie: str | None) -> str:

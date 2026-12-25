@@ -27,6 +27,12 @@ body {
   font-size: var(--text-sm);
 }
 
+@media (max-width: 39.999rem) {
+  .topbar__who {
+    display: none;
+  }
+}
+
 .hero {
   max-width: 44rem;
   margin: var(--space-12) auto var(--space-10);

@@ -29,5 +29,5 @@ PASS  bad id gives a generic 404
   "passed": true,
   "checks": 25,
   "failed": [],
-  "flag_sha256": "8fc8c4e80171ed732b21ecafb23d87b8a1280795fb87d1268ee9cf358c36b131"
+  "flag_sha256": "756342436cac328c07f6d98fb05d1f149c888f3a2b2349d00d2d985b3e0eb87b"
 }

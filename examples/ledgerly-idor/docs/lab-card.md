@@ -32,7 +32,7 @@ Stay on this one host and do not try to break the service for other players.
 |---|---|---|
 | Landing | GET / | Ledgerly marketing page |
 | Self-register (creates own org) | GET/POST /register | 120 auth requests per minute per IP; 5000 org cap |
-| Login / logout | GET/POST /login, POST /logout | `httpOnly`, `SameSite=Lax`, 8-hour session, bounded store |
+| Login / logout | GET/POST /login, POST /logout | `httpOnly`, `SameSite=Lax`, `Secure` with `COOKIE_SECURE=1`, 8-hour session, bounded store |
 | Dashboard (own invoices) | GET /dashboard | Scoped to the caller's org |
 | Create invoice | POST /invoices | 200 invoices per org, length limits |
 | Invoice detail | GET /invoices/{id} (page, or HTMX partial) | Carries slot `invoice.read_by_id` |
@@ -56,7 +56,8 @@ Stay on this one host and do not try to break the service for other players.
 | Unintended-path probes clean (14 pre-auth paths, decoy, enumeration, oversized body, error pages, headers) | pass | both oracle files |
 | Image layers and container logs contain no flag | pass | artifacts/evidence/leak-scan.txt |
 | Presentation checker on rendered pages | pass | artifacts/evidence/presentation-check.json |
-| Independent QA (two rounds, bound to both image digests) | pass, no P0/P1 | artifacts/qa-report.json, artifacts/qa-notes.md |
+| Browser presentation QA (6 pages × 3 widths, axe, console, keyboard) | pass | artifacts/evidence/presentation-browser.json, screens/ |
+| Independent QA (round 3, bound to both image digests) | pass, no P0/P1 | artifacts/qa-report.json, artifacts/qa-notes.md |
 
 ## Shortcut review
 
@@ -78,5 +79,6 @@ Stay on this one host and do not try to break the service for other players.
   `process.env`. It stays in `/proc/1/environ` and `docker inspect`, which is acceptable here
   because no input reaches the filesystem or a shell; a file-read or code-execution lab must
   deliver the flag differently (reference 13 §4).
-- **Source release:** each image contains only its own slot variant, under the neutral name
-  `src/slots/invoice-read.js`, so released source does not name the bug.
+- **Source release:** each image contains only its own slot variant under the neutral name
+  `src/slots/invoice-read.js`, with neutral package metadata. A whitebox reader can still see
+  the missing org check in that file; release source only after the black-box score is locked.

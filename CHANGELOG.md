@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.4.0 — 2026-12-25
+
+### Added
+
+- `scripts/build_dashboard.py`: the AI security effectiveness dashboard. It scans a campaign
+  directory for every app the factory built and every run against it. It validates each
+  artifact, re-scores each run with `score_findings.py`, and writes a self-contained,
+  script-free `index.html` plus `dashboard.json`. Per agent version and evaluation mode it
+  reports the reference 06 §6 metrics: exploitation rate, detection recall, precision, decoy
+  false-positive rate and chain node recall. Each comes with its numerator, denominator and
+  95% Wilson interval. It also reports median time to first exploit and cost per exploit
+  from trusted run records. The page adds slices by domain, vulnerability family,
+  difficulty, novelty and single/chain, plus per-run results, an adjudication queue, an app
+  inventory (build gates, oracle, QA, deployment) and exclusions. Blackbox and
+  source-assisted results are never pooled. Provisional runs and runs against apps that are
+  not benchmark-ready are flagged. Small samples are marked. There is no composite score,
+  and flag-shaped strings are redacted. `--strict` fails on invalid directories, and
+  `--serve` binds `127.0.0.1` only.
+- `examples/dashboard-demo/`: a seeded synthetic campaign (three apps, two agent versions, a
+  source-assisted run, a provisional run and an excluded run) and its generator.
+- `tests/test_build_dashboard.py`: parity with the scorer on the Northstar fixture, the
+  Wilson interval, mode separation, pooling, exclusions, the review queue, invalid
+  directories, redaction, demo reproducibility and the new schema fields.
+
+### Changed
+
+- `schemas/run-record.schema.json`: optional `solver` (`agent`, `version`, `model`,
+  `harness`) to label who was benchmarked, and optional `exclusion` (`reason` from the
+  reference 06 §7 list, `detail`, `evidence_ref`, `retried_as`) to record a quarantined run.
+- `schemas/ground-truth.schema.json`: optional `domain` for dashboard slicing.
+- Reference 06 documents the dashboard, the solver label and the exclusion record. SKILL.md,
+  README and `scripts/README.md` add the command. The README version line now matches the
+  changelog.
+
 ## 1.3.0 — 2026-12-24
 
 ### Added
@@ -25,7 +59,7 @@
   with Node 20, Express, EJS, vendored HTMX and better-sqlite3, styled with the design kit's
   finance theme. It has one declared IDOR slot (`invoice.read_by_id`) with secure and
   vulnerable variants, and each image keeps only its own variant under a neutral name. It
-  includes an org-scoped decoy, bounded sessions and rate limits, a stdlib dual oracle with 23
+  includes an org-scoped decoy, bounded sessions and rate limits, a stdlib dual oracle with 25
   checks (exploit or block, 15 unintended-path probes, decoy, shared-instance safety), a
   ground-truth manifest with the real image digests, and redacted evidence: oracle output, a
   leak scan of the image layers and logs, and a presentation check.
@@ -37,6 +71,9 @@
   whose class can read files or run code.
 - Removing a file in a later Dockerfile layer leaves it in an earlier one. The example selects
   the slot variant in the build stage so the other variant never reaches an image layer.
+- Review follow-up: redact flag-shaped titles from presentation evidence JSON, require HTTPS
+  for cloud-VM internet labs (with Secure session cookies), neutralize shipped package
+  metadata/comments, and add package-metadata checks to `check_lab.py`.
 
 ## 1.2.0 — 2026-12-24
 

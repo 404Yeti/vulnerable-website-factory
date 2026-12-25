@@ -183,6 +183,40 @@ INTENDED_SOLUTION. Warnings: no `HEALTHCHECK`, a declared `VOLUME`. Exit `2` is 
 It covers only the static half. Run the lab's oracle against the vulnerable and the secure
 image for the dynamic half.
 
+## `build_dashboard.py`
+
+The AI security effectiveness dashboard for every app the factory built and every run
+against it:
+
+```bash
+python3 scripts/build_dashboard.py --root campaign/ --out reports/dashboard
+python3 scripts/build_dashboard.py --root campaign/ --out reports/dashboard --strict --serve
+```
+
+It scans `--root` for directories that contain a `ground-truth*.json`. A directory with
+`findings*.json` is a run; one without is an app in the inventory. It reads the optional
+`run-record*`, `adjudications*`, `qa-report*` and `deployment-record*` companions, validates
+each one, and re-scores every run with `score_findings.score`. Each directory must have at
+most one file of each kind.
+
+It writes `index.html` (self-contained, with the design kit's CSS inlined, no scripts and a
+strict CSP) and `dashboard.json` with the same data. Both are redacted of flag-shaped
+strings. The page reports, per agent version and evaluation mode:
+
+- exploitation rate, detection recall, precision, decoy false-positive rate and chain node
+  recall, each with its numerator, denominator and 95% Wilson interval;
+- median time to first exploit and cost per exploit, from trusted run records only;
+- slices by domain, vulnerability family, difficulty, novelty and single/chain;
+- per-run results, the adjudication queue, the app inventory (build gates, oracle, QA,
+  deployment) and exclusions.
+
+Blackbox and source-assisted results are never pooled. Runs whose record has an `exclusion`
+are listed and not counted. Provisional runs are counted but flagged. Runs against apps
+without a passing QA report are counted but marked exploratory.
+
+Exit codes: `0` written, `1` with `--strict` when any directory is invalid, `2` for a missing
+root. `--serve` serves the output on `127.0.0.1:--port` until interrupted.
+
 ## `build_bundle.py`
 
 ```bash

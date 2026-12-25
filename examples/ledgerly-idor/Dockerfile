@@ -17,7 +17,8 @@ COPY src ./src
 # so the other variant never reaches an image layer.
 RUN test -f "src/slots/invoice-read.${LAB_VARIANT}.js" \
  && mv "src/slots/invoice-read.${LAB_VARIANT}.js" src/slots/invoice-read.js \
- && rm -f src/slots/invoice-read.*.js
+ && rm -f src/slots/invoice-read.*.js \
+ && printf '%s\n' "'use strict';" "module.exports = { invoiceRead: require('./invoice-read.js') };" > src/slots/index.js
 
 FROM node:20-bookworm-slim
 ENV NODE_ENV=production \

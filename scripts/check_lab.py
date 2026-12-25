@@ -196,6 +196,20 @@ def check_files(root: Path, rep: Report) -> None:
         shipped = not is_ignored(rel, patterns) and rel not in {"Dockerfile", ".dockerignore"}
         if not shipped:
             continue
+        if path.name in {"package.json", "package-lock.json"}:
+            try:
+                package = json.loads(text)
+            except json.JSONDecodeError:
+                package = {}
+            values = [package.get("name", ""), package.get("description", "")]
+            root_package = package.get("packages", {}).get("", {}) if isinstance(package.get("packages"), dict) else {}
+            if isinstance(root_package, dict):
+                values.append(root_package.get("name", ""))
+            for value in values:
+                hit = TELL_RE.search(str(value))
+                if hit:
+                    rep.error(f"{rel}: shipped package metadata names the lab ({hit.group(0)!r}); use a neutral product name")
+                    break
         if DEFAULT_FLAG_RE.search(text):
             rep.error(f"{rel}: guessable default flag in a shipped file; mint a random flag when LAB_FLAG is unset")
         if path.suffix.lower() in {".ejs", ".html", ".htm", ".hbs", ".njk", ".jinja", ".j2"} and CDN_RE.search(text):

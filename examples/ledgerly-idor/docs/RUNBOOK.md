@@ -42,18 +42,24 @@ docker run --rm --name ledgerly -p 127.0.0.1:3000:3000 -e LAB_FLAG="$LAB_FLAG" l
 
 Open http://localhost:3000, create a workspace, and start exploring.
 
-**On a cloud VM for a group (internet lab):**
+**On a cloud VM for a group (internet lab, HTTPS only):**
 
 1. Get the owner's approval and decide the session end time.
-2. In the VM's security group / firewall, allow inbound TCP 3000 **only** from the attendees'
-   or venue's egress IPs. Never `0.0.0.0/0`: the app is deliberately vulnerable.
-3. Run `docker run -d --rm --name ledgerly -p 3000:3000 -e LAB_FLAG="$LAB_FLAG" ledgerly-idor`.
-4. Check from an allowed IP that `http://VM_PUBLIC_IP:3000/healthz` returns `ok`, and from a
-   non-allowed IP that it does not connect.
-5. Share `http://VM_PUBLIC_IP:3000` with the group only. Everyone creates their own workspace
-   on the same shared instance.
-6. Record the deployment as an `internet_lab` with gate `ip_allowlist`
-   (`references/11-deployment.md` in the skill).
+2. Put the app behind HTTPS on a dedicated hostname: a reverse proxy or tunnel on the VM (for
+   example Caddy with automatic TLS), forwarding to `127.0.0.1:3000`. Do not publish the app
+   on plain HTTP — `references/11-deployment.md` requires a public HTTPS proof.
+3. In the VM's security group / firewall, allow inbound TCP 443 **only** from the attendees'
+   or venue's egress IPs. Never `0.0.0.0/0`; do not publish port 3000 publicly.
+4. Run `docker run -d --rm --name ledgerly -p 127.0.0.1:3000:3000 -e COOKIE_SECURE=1 -e TRUST_PROXY=1 -e LAB_FLAG="$LAB_FLAG" ledgerly-idor`.
+   `COOKIE_SECURE=1` adds the `Secure` flag to the session cookie, and `TRUST_PROXY=1` lets Express
+   read the proxy's `X-Forwarded-Proto: https` and `X-Forwarded-For` headers. Use both only with
+   that trusted TLS proxy directly in front.
+5. Check from an allowed IP that `https://ledgerly.example.com/healthz` returns `ok` and that a
+   non-allowed IP cannot connect. Confirm the session cookie carries `Secure`.
+6. Share `https://ledgerly.example.com` (your hostname) with the group only. Everyone creates
+   their own workspace on the same shared instance.
+7. Record the deployment: mode `internet_lab`, gate `ip_allowlist`, provider `platform_https`,
+   TTL, owner and public-HTTPS proof (`references/11-deployment.md` in the skill).
 
 ## 5. Stop and reset
 

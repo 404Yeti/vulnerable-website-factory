@@ -1,0 +1,60 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Ledgerly — invoicing and billing for growing teams.">
+  <meta name="htmx-config" content="{&quot;includeIndicatorStyles&quot;:false,&quot;allowEval&quot;:false}">
+  <title>Invoices · Ledgerly</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/vendor/htmx.min.js" defer=""></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand__mark" aria-hidden="true">L</span>Ledgerly</a>
+    <nav class="topbar__nav" aria-label="Primary">
+      
+        <a href="/dashboard">Invoices</a>
+        <span class="topbar__who">Harbour Design</span>
+        <form action="/logout" method="post"><button class="btn btn--ghost" type="submit">Sign out</button></form>
+      
+    </nav>
+  </header>
+  <main class="page" id="main">
+
+<div class="page__header">
+  <div><h1>Invoices</h1><p class="text-muted">Total billed: <strong>$145.80</strong></p></div>
+</div>
+<div class="split">
+  <section class="card" aria-labelledby="list-title">
+    <h2 id="list-title" class="card__title">Your invoices</h2>
+    
+      <ul class="invoice-list">
+        
+          <li>
+            <a class="invoice-row" href="/invoices/1044" hx-get="/invoices/1044" hx-target="#detail" hx-push-url="false">
+              <span>#1044 · Harbour Print Co</span>
+              <span class="badge">draft</span>
+              <span class="numeric">$145.80</span>
+            </a>
+          </li>
+        
+      </ul>
+    
+    <div id="detail" class="detail" aria-live="polite"></div>
+  </section>
+  <section class="card" aria-labelledby="new-title">
+    <h2 id="new-title" class="card__title">New invoice</h2>
+    <form class="stack" action="/invoices" method="post">
+      <div class="field"><label for="payee">Bill to</label><input class="input" id="payee" name="payee" required="" maxlength="80"></div>
+      <div class="field"><label for="amount">Amount (USD)</label><input class="input" id="amount" name="amount" inputmode="decimal" required=""></div>
+      <div class="field"><label for="memo">Memo <span class="text-muted">(optional)</span></label><textarea class="input" id="memo" name="memo" rows="3" maxlength="280"></textarea></div>
+      <button class="btn btn--primary" type="submit">Create invoice</button>
+    </form>
+  </section>
+</div>
+  </main>
+  <footer class="site-footer">© 2026 Ledgerly, Inc. · Invoicing and billing for growing teams</footer>
+
+
+
+</body></html>

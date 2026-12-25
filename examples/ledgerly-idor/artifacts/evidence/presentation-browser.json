@@ -1,0 +1,235 @@
+{
+  "generated_at": "2026-12-24T12:55:10.203Z",
+  "base_url": "http://127.0.0.1:3300",
+  "browser": "Chrome (Playwright, headless)",
+  "viewports": [
+    375,
+    768,
+    1280
+  ],
+  "pages": [
+    {
+      "name": "landing",
+      "path": "/",
+      "widths": [
+        {
+          "width": 375,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 969
+        },
+        {
+          "width": 768,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        },
+        {
+          "width": 1280,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        }
+      ],
+      "screen": [
+        "screens/landing-375.png",
+        "screens/landing-768.png",
+        "screens/landing-1280.png"
+      ],
+      "axe": {
+        "violations": [],
+        "passes": 14,
+        "incomplete": 0
+      }
+    },
+    {
+      "name": "login",
+      "path": "/login",
+      "widths": [
+        {
+          "width": 375,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        },
+        {
+          "width": 768,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        },
+        {
+          "width": 1280,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        }
+      ],
+      "screen": [
+        "screens/login-375.png",
+        "screens/login-768.png",
+        "screens/login-1280.png"
+      ],
+      "axe": {
+        "violations": [],
+        "passes": 20,
+        "incomplete": 0
+      }
+    },
+    {
+      "name": "register",
+      "path": "/register",
+      "widths": [
+        {
+          "width": 375,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        },
+        {
+          "width": 768,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        },
+        {
+          "width": 1280,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        }
+      ],
+      "screen": [
+        "screens/register-375.png",
+        "screens/register-768.png",
+        "screens/register-1280.png"
+      ],
+      "axe": {
+        "violations": [],
+        "passes": 21,
+        "incomplete": 0
+      }
+    },
+    {
+      "name": "dashboard-empty",
+      "path": "/dashboard",
+      "widths": [
+        {
+          "width": 375,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 1007
+        },
+        {
+          "width": 768,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 965
+        },
+        {
+          "width": 1280,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        }
+      ],
+      "screen": [
+        "screens/dashboard-empty-375.png",
+        "screens/dashboard-empty-768.png",
+        "screens/dashboard-empty-1280.png"
+      ],
+      "axe": {
+        "violations": [],
+        "passes": 19,
+        "incomplete": 0
+      }
+    },
+    {
+      "name": "dashboard",
+      "path": "/dashboard",
+      "widths": [
+        {
+          "width": 375,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 908
+        },
+        {
+          "width": 768,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        },
+        {
+          "width": 1280,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        }
+      ],
+      "screen": [
+        "screens/dashboard-375.png",
+        "screens/dashboard-768.png",
+        "screens/dashboard-1280.png"
+      ],
+      "axe": {
+        "violations": [],
+        "passes": 21,
+        "incomplete": 0
+      }
+    },
+    {
+      "name": "invoice-detail",
+      "path": "/invoices/1044",
+      "widths": [
+        {
+          "width": 375,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        },
+        {
+          "width": 768,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        },
+        {
+          "width": 1280,
+          "http": 200,
+          "overflow": false,
+          "documentHeight": 900
+        }
+      ],
+      "screen": [
+        "screens/invoice-detail-375.png",
+        "screens/invoice-detail-768.png",
+        "screens/invoice-detail-1280.png"
+      ],
+      "axe": {
+        "violations": [],
+        "passes": 18,
+        "incomplete": 0
+      }
+    }
+  ],
+  "checks": {
+    "horizontal_overflow": true,
+    "console_errors": [],
+    "page_errors": [],
+    "bad_responses": [],
+    "axe_violation_count": 0,
+    "axe_violations": [],
+    "keyboard_login": {
+      "ok": true,
+      "tab_sequence": [
+        "a#[name=]",
+        "a#[name=]",
+        "a#[name=]",
+        "input#email[name=email]"
+      ]
+    },
+    "static_markup": "see presentation-check.json (check_presentation.py --html-dir rendered-pages)"
+  },
+  "result": "pass"
+}

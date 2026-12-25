@@ -1,0 +1,10 @@
+Cookie flag check — fixed Ledgerly build (COOKIE_SECURE=1, TRUST_PROXY=1)
+
+The app was started on a temporary loopback port with COOKIE_SECURE=1 and TRUST_PROXY=1,
+behind an X-Forwarded-Proto: https header (the header a TLS reverse proxy supplies).
+
+- With X-Forwarded-Proto: https, POST /register returned 302 and Set-Cookie contained
+  Secure, HttpOnly and SameSite=Lax.
+- Without that header (plain HTTP), the Secure session cookie was not emitted.
+- Temporary instance and test account were removed/ignored; no flag or cookie value is
+  recorded here.

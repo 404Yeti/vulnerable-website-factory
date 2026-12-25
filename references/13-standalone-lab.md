@@ -147,12 +147,14 @@ repeats this hunt without trusting the builder's list.
 |---|---|---|
 | Laptop, one person | `local_isolated` | Bind `127.0.0.1:PORT`; no public ingress |
 | Laptop, classroom LAN | `local_isolated` (private network) | Bind the LAN interface only on a trusted network; restart between groups |
-| Cloud VM for a meetup/class | `internet_lab` with `ip_allowlist` | Owner authorization, security group limited to attendee/venue egress IPs (never `0.0.0.0/0`), TTL, deployment record, teardown verified |
+| Cloud VM for a meetup/class | `internet_lab` with `ip_allowlist` | Owner authorization, a public HTTPS endpoint (TLS proxy/tunnel), security group limited to attendee/venue egress IPs (never `0.0.0.0/0`), TTL, deployment record, teardown verified |
 
 The cloud VM case is an `internet_lab` deployment: write `artifacts/deployment-record.json`
-with `access_gate.type: ip_allowlist`, a TTL and owner, prove reachability from an allowed IP
-and refusal from a non-allowed one, and terminate the instance (not just the container) at the
-end. Only low-blast-radius classes may be exposed this way (`11-deployment.md` §1).
+with `access_gate.type: ip_allowlist` and `provider: platform_https`, a TTL and owner, prove
+reachability from an allowed IP and refusal from a non-allowed one, and terminate the instance
+(not just the container) at the end. An IP allowlist does not replace HTTPS: terminate TLS
+before the container, bind the app to loopback behind the proxy, and set the session cookie's
+`Secure` flag. Only low-blast-radius classes may be exposed this way (`11-deployment.md` §1).
 
 ## 10. Definition of done, mapped to the skill's gates
 

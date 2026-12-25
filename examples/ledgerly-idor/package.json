@@ -1,8 +1,8 @@
 {
-  "name": "ledgerly-idor",
+  "name": "ledgerly",
   "version": "1.0.0",
   "private": true,
-  "description": "Single-container vulnerable lab (IDOR/BOLA) — Ledgerly invoicing SaaS",
+  "description": "Ledgerly — invoicing and billing for growing teams.",
   "license": "MIT",
   "main": "src/server.js",
   "scripts": {

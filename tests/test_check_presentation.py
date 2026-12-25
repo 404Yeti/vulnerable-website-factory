@@ -82,6 +82,24 @@ class PresentationCheckTests(unittest.TestCase):
         self.assertTrue(any("stored flag hash in meta" in e for e in errors), errors)
         self.assertFalse(any(secret in e for e in errors))
 
+    def test_flag_shaped_title_is_redacted_in_report(self) -> None:
+        flag = "FLAG{0123456789abcdef0123456789abcdef}"
+        page = GOOD.replace(
+            "<title>Invoices · NorthStar Bank</title>", f"<title>{flag}</title>"
+        )
+        result = cp.check_html("flag-title", page, set(), {"127.0.0.1"})
+        self.assertTrue(any("flag-shaped value in title" in e for e in result["errors"]))
+        self.assertNotIn(flag, json.dumps(result))
+        self.assertNotIn("0123456789abcdef", json.dumps(result))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "flag-title.html").write_text(page, encoding="utf-8")
+            out = root / "report.json"
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(cp.main(["--html-dir", str(root), "--out", str(out)]), 1)
+            self.assertNotIn(flag, out.read_text(encoding="utf-8"))
+
     def test_cli_html_dir_writes_evidence_and_exit_codes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
