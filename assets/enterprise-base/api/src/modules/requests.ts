@@ -58,16 +58,16 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
   const read = (p: OrgPrincipal, id: string, q: Queryable = db) =>
     slots['request.read'](q, { orgId: p.org.id, viewer: viewerOf(p), requestId: id });
 
-  async function resolveDepartment(p: OrgPrincipal, requested: string | undefined): Promise<string> {
+  async function resolveDepartment(p: OrgPrincipal, requested: string | undefined): Promise<{ id: string; restricted: boolean }> {
     const wide = p.permissions.has('requests.view_all');
     const departmentId = requested ?? p.membership.department_id;
     if (!departmentId) throw badRequest('Choose a department for this request.', { department_id: 'Required' });
     if (!wide && departmentId !== p.membership.department_id) {
       throw forbidden('You can only raise requests for your own department.');
     }
-    const dept = await one(db, 'SELECT 1 FROM departments WHERE id = $1 AND org_id = $2', [departmentId, p.org.id]);
+    const dept = await one<{ restricted: boolean }>(db, 'SELECT restricted FROM departments WHERE id = $1 AND org_id = $2', [departmentId, p.org.id]);
     if (!dept) throw badRequest('Choose a department from this workspace.', { department_id: 'Unknown department' });
-    return departmentId;
+    return { id: departmentId, restricted: dept.restricted };
   }
 
   async function checkVendor(p: OrgPrincipal, vendorId: string | null | undefined): Promise<void> {
@@ -129,9 +129,10 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
     route(async (req, res) => {
       const p = requirePermission(req, 'requests.create');
       const body = parse(RequestInput.extend({ submit: z.boolean().default(false) }), req.body);
-      const departmentId = await resolveDepartment(p, body.department_id);
+      const department = await resolveDepartment(p, body.department_id);
       await checkVendor(p, body.vendor_id);
       const amount = total(body.lines);
+      const confidential = body.confidential || department.restricted;
       const created = await tx(db, async (client) => {
         const seq = await one<{ request_seq: number }>(client, 'UPDATE orgs SET request_seq = request_seq + 1 WHERE id = $1 RETURNING request_seq', [p.org.id]);
         const row = await one<{ id: string; number: string }>(
@@ -141,8 +142,8 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CASE WHEN $12 = 'submitted' THEN now() END)
            RETURNING id, number`,
           [
-            p.org.id, `PR-${seq!.request_seq}`, body.title, body.description, p.user.id, departmentId, body.vendor_id ?? null,
-            body.category, amount, p.org.currency, body.needed_by ?? null, body.submit ? 'submitted' : 'draft', body.confidential,
+            p.org.id, `PR-${seq!.request_seq}`, body.title, body.description, p.user.id, department.id, body.vendor_id ?? null,
+            body.category, amount, p.org.currency, body.needed_by ?? null, body.submit ? 'submitted' : 'draft', confidential,
           ],
         );
         for (const [index, line] of body.lines.entries()) {
@@ -155,7 +156,7 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
       });
       await audit(db, req, { orgId: p.org.id, actorId: p.user.id, action: body.submit ? 'request.submitted' : 'request.created', targetType: 'request', targetId: created.id, metadata: { amount_cents: amount } });
       if (body.submit) {
-        const approvers = (await approversFor(p.org.id, body.confidential)).filter((id) => id !== p.user.id);
+        const approvers = (await approversFor(p.org.id, confidential)).filter((id) => id !== p.user.id);
         await notify(db, p.org.id, approvers, { title: `${created.number} needs approval`, body: body.title, link: `/requests/${created.id}` });
       }
       res.status(201).json(created);
@@ -233,13 +234,13 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
       if (request.requester_id !== p.user.id) throw forbidden('Only the requester can edit this request.');
       if (!EDITABLE.has(request.status)) throw conflict('Only drafts and requests with changes requested can be edited.');
       const body = parse(RequestInput, req.body);
-      const departmentId = await resolveDepartment(p, body.department_id);
+      const department = await resolveDepartment(p, body.department_id);
       await checkVendor(p, body.vendor_id);
       await tx(db, async (client) => {
         await client.query(
           `UPDATE requests SET title = $1, description = $2, category = $3, department_id = $4, vendor_id = $5, needed_by = $6,
                   confidential = $7, amount_cents = $8, updated_at = now() WHERE id = $9 AND org_id = $10`,
-          [body.title, body.description, body.category, departmentId, body.vendor_id ?? null, body.needed_by ?? null, body.confidential, total(body.lines), request.id, p.org.id],
+          [body.title, body.description, body.category, department.id, body.vendor_id ?? null, body.needed_by ?? null, body.confidential || department.restricted, total(body.lines), request.id, p.org.id],
         );
         await client.query('DELETE FROM request_lines WHERE request_id = $1', [request.id]);
         for (const [index, line] of body.lines.entries()) {

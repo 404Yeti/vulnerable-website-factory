@@ -108,6 +108,24 @@ describe('confidential requests', () => {
     assert.equal(res.status, 200);
     assert.match(res.body.request.description, /FLAG\{/);
   });
+
+  it('are forced on for requests raised in a restricted department', async () => {
+    const admin = await new Client(h.base).login(await h.userWithRole('halden-industrial', 'admin'));
+    const legal = await idOf(h.db, `SELECT d.id FROM departments d JOIN orgs o ON o.id = d.org_id WHERE o.slug = 'halden-industrial' AND d.restricted LIMIT 1`);
+    const created = await admin.post('/api/requests', {
+      title: 'Regulatory filing support',
+      category: 'Professional services',
+      department_id: legal,
+      confidential: false,
+      submit: true,
+      lines: [{ description: 'Filing preparation', quantity: 1, unit_cents: 120000 }],
+    });
+    assert.equal(created.status, 201);
+    const row = await one<{ confidential: boolean }>(h.db, 'SELECT confidential FROM requests WHERE id = $1', [created.body.id]);
+    assert.equal(row?.confidential, true);
+    const approver = await new Client(h.base).login(await h.userWithRole('halden-industrial', 'approver'));
+    assert.equal((await approver.get(`/api/requests/${created.body.id}`)).status, 404);
+  });
 });
 
 describe('role-based access', () => {
