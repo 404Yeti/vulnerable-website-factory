@@ -3,8 +3,15 @@ const compactCurrency = new Intl.NumberFormat('en-US', { style: 'currency', curr
 const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const dateTimeFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-export const money = (cents: number | string | null | undefined) => currency.format(Number(cents ?? 0) / 100);
-export const moneyCompact = (cents: number | string | null | undefined) => compactCurrency.format(Number(cents ?? 0) / 100);
+export function money(cents: number | string | null | undefined): string {
+  const value = cents === null || cents === undefined ? 0 : Number(cents);
+  return Number.isFinite(value) ? currency.format(value / 100) : '—';
+}
+
+export function moneyCompact(cents: number | string | null | undefined): string {
+  const value = cents === null || cents === undefined ? 0 : Number(cents);
+  return Number.isFinite(value) ? compactCurrency.format(value / 100) : '—';
+}
 export const date = (value: string | null | undefined) => (value ? dateFormat.format(new Date(value)) : '—');
 export const dateTime = (value: string | null | undefined) => (value ? dateTimeFormat.format(new Date(value)) : '—');
 
@@ -65,5 +72,12 @@ export function actionLabel(action: string): string {
   return ACTIONS[action] ?? action.replace(/[._]/g, ' ');
 }
 
-export const centsFromInput = (value: string) => Math.round(Number(value.replace(/[^0-9.]/g, '') || '0') * 100);
+export function centsFromInput(value: string): number {
+  const trimmed = value.trim();
+  if (!trimmed) return 0;
+  const cleaned = trimmed.replace(/^\$\s*/, '').replace(/,/g, '');
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) return NaN;
+  const cents = Math.round(Number(cleaned) * 100);
+  return Number.isSafeInteger(cents) ? cents : NaN;
+}
 export const inputFromCents = (cents: number | null | undefined) => (cents === null || cents === undefined ? '' : (cents / 100).toFixed(2));

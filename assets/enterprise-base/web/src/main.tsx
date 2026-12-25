@@ -51,9 +51,9 @@ const router = createBrowserRouter([
     children: [
       { path: '/', element: <Dashboard /> },
       { path: '/requests', element: <Requests /> },
-      { path: '/requests/new', element: <RequestForm /> },
+      { path: '/requests/new', element: <RequestForm key="new" /> },
       { path: '/requests/:id', element: <RequestDetail /> },
-      { path: '/requests/:id/edit', element: <RequestForm /> },
+      { path: '/requests/:id/edit', element: <RequestForm key="edit" /> },
       { path: '/approvals', element: <Approvals /> },
       { path: '/vendors', element: <Vendors /> },
       { path: '/vendors/:id', element: <VendorDetail /> },

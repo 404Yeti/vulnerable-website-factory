@@ -5,6 +5,7 @@ import { many, one } from '../db/pool';
 import { notFound, parse, route } from '../http/errors';
 import { audit, Id, money, pageOf, viewerOf } from '../http/support';
 import { requirePermission } from '../security/context';
+import { visibility } from '../slots/shared';
 
 const VendorInput = z.object({
   name: z.string().trim().min(2).max(120),
@@ -41,14 +42,17 @@ export function vendorRoutes({ db, slots }: Deps): Router {
       }
       const clause = where.join(' AND ');
       const total = await one<{ n: string }>(db, `SELECT count(*) AS n FROM vendors v WHERE ${clause}`, params);
-      params.push(limit, offset);
+      const rowParams = [...params];
+      const visible = visibility(viewerOf(p), rowParams);
+      rowParams.push(limit, offset);
       const rows = await many<Record<string, unknown> & { spend_cents: string }>(
         db,
         `SELECT v.id, v.name, v.category, v.status, v.risk_tier, v.payment_terms, v.created_at,
                 coalesce((SELECT sum(r.amount_cents) FROM requests r
-                           WHERE r.vendor_id = v.id AND r.org_id = v.org_id AND r.status IN ('approved','ordered','received')), 0) AS spend_cents
-           FROM vendors v WHERE ${clause} ORDER BY v.name LIMIT $${params.length - 1} OFFSET $${params.length}`,
-        params,
+                           WHERE r.vendor_id = v.id AND r.org_id = v.org_id AND r.status IN ('approved','ordered','received')
+                             AND ${visible}), 0) AS spend_cents
+           FROM vendors v WHERE ${clause} ORDER BY v.name LIMIT $${rowParams.length - 1} OFFSET $${rowParams.length}`,
+        rowParams,
       );
       res.json({
         page,

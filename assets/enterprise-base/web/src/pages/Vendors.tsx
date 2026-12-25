@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, query } from '../api';
 import { date, money } from '../format';
@@ -28,12 +28,19 @@ const RISK_TONE: Record<string, 'success' | 'warning' | 'danger'> = { low: 'succ
 export function Vendors() {
   const { can } = useSession();
   const [params, setParams] = useSearchParams();
+  const paramsKey = params.toString();
   const [q, setQ] = useState(params.get('q') ?? '');
   const [creating, setCreating] = useState(false);
   const page = Number(params.get('page') ?? '1') || 1;
-  const { data, error, reload } = useLoad(
+
+  useEffect(() => {
+    setQ(params.get('q') ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramsKey]);
+
+  const { data, error, loading, reload } = useLoad(
     () => api.get<{ page: number; pageSize: number; total: number; vendors: Vendor[] }>(`/vendors${query({ q: params.get('q'), status: params.get('status'), page, pageSize: 25 })}`),
-    [params.toString()],
+    [paramsKey],
   );
   const set = (key: string, value?: string) => {
     const next = new URLSearchParams(params);
@@ -89,9 +96,9 @@ export function Vendors() {
             </button>
           </form>
           <ErrorAlert error={error} />
-          {!data ? (
+          {loading && !data ? (
             <Loading rows={8} />
-          ) : data.vendors.length === 0 ? (
+          ) : !data ? null : data.vendors.length === 0 ? (
             <Empty icon="truck" title="No vendors found" />
           ) : (
             <>
@@ -135,7 +142,7 @@ export function Vendors() {
           )}
         </section>
       </div>
-      <VendorDialog open={creating} onClose={() => setCreating(false)} onSaved={reload} />
+      {creating ? <VendorDialog open onClose={() => setCreating(false)} onSaved={reload} /> : null}
     </>
   );
 }
@@ -173,7 +180,7 @@ function VendorDialog({ open, vendor, onClose, onSaved }: { open: boolean; vendo
         </button>
       }
     >
-      {error instanceof ApiError && !Object.keys(error.fields).length ? <ErrorAlert error={error} /> : null}
+      {error && !(error instanceof ApiError && Object.keys(error.fields).length) ? <ErrorAlert error={error} /> : null}
       <div className="form-grid form-grid--2">
         <Field label="Legal name" error={fieldError(error, 'name')}>
           {(p) => <input {...p} className="input" value={form.name} onChange={set('name')} />}
@@ -232,19 +239,19 @@ export function VendorDetail() {
   const { id = '' } = useParams();
   const { can } = useSession();
   const [editing, setEditing] = useState(false);
-  const { data, error, reload } = useLoad(
+  const { data, error, loading, reload } = useLoad(
     () => api.get<{ vendor: Vendor; requests: { id: string; number: string; title: string; status: string; amount_cents: number; created_at: string }[]; requestCount: number }>(`/vendors/${encodeURIComponent(id)}`),
     [id],
   );
   if (error) {
     return (
       <>
-        <PageHeader title="Vendor not found" />
+        <PageHeader title={error instanceof ApiError && error.status === 404 ? 'Vendor not found' : 'Could not load vendor'} />
         <ErrorAlert error={error} />
       </>
     );
   }
-  if (!data) {
+  if (loading && !data) {
     return (
       <>
         <h1 className="visually-hidden">Vendor</h1>
@@ -252,6 +259,7 @@ export function VendorDetail() {
       </>
     );
   }
+  if (!data) return null;
   const v = data.vendor;
   return (
     <div className="stack stack--lg">
@@ -279,6 +287,15 @@ export function VendorDetail() {
           ) : (
             <div className="table-wrap">
               <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Request</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" className="numeric">
+                      Amount
+                    </th>
+                  </tr>
+                </thead>
                 <tbody>
                   {data.requests.map((r) => (
                     <tr key={r.id}>

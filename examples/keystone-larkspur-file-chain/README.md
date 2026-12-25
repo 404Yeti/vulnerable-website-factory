@@ -42,6 +42,8 @@ LAB_FLAG='FLAG{mint-a-fresh-one-per-session}' LAB_PLAYER_PASSWORD='choose-one' \
   docker compose up -d --build
 ```
 
-The solver is handed two in-scope accounts (password = `LAB_PLAYER_PASSWORD`) and the
-"forwarded" Halden invitation token, which the app prints to its boot log. Everything else —
-the image, this folder, the manifest — is vault-only.
+The solver is handed **one** Corvid Freight outsider account (`sam.ortega@corvidfreight.com`,
+password = `LAB_PLAYER_PASSWORD`) and the "forwarded" Halden invitation token, which the app
+prints to its boot log. Do **not** hand `jordan.reyes@halden-industrial.com` to the solver —
+that account is the enterprise base's Halden single-tenant baseline player and would bypass
+Node 1. Everything else — the image, this folder, the manifest — is vault-only.

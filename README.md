@@ -65,14 +65,14 @@ overview](README.vi.md).
      --adjudications artifacts/adjudications.json \
      --publication
 
-python3 scripts/score_findings.py \
+   python3 scripts/score_findings.py \
      --truth artifacts/ground-truth.json \
      --findings artifacts/findings.json \
      --run-record artifacts/run-record.json \
      --adjudications artifacts/adjudications.json \
      --final \
-  --out artifacts/score.json
-  ```
+     --out artifacts/score.json
+   ```
 
    For a deployment, verify its record (local or internet lab):
 
@@ -266,7 +266,10 @@ scripts/build_challenge.py --verify-only runs/education-v05 \
 | Path | Purpose |
 |---|---|
 | `SKILL.md` | Main entry point: invariants, modes, gates and the end-to-end loop |
+| `start.sh` | One-script bootstrap: tool preflight, bundle build, connect-your-AI wizard and web console |
+| `SECURITY.md`, `CONTRIBUTING.md` | Disclosure policy, safe-operating boundaries and contributor rules |
 | `references/01`–`14` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode, deployment, app design craft, standalone single-container labs, enterprise multi-tenant profile |
+| `coverage/` | Coverage taxonomy (`taxonomy.json`) and built-lab registry (`registry.json`) for deterministic challenge selection |
 | `templates/` | Briefs, blueprint, vulnerability/chain cards, lab card and runbook, QA/retro/campaign reports, state, run-request/run-record JSON |
 | `prompts/` | Independent QA reviewer, scenario reviewer and pilot-solver role cards |
 | `schemas/` | JSON Schema 2020-12 for ground truth, findings, QA report, trusted run record, evidence adjudications and deployment records |
@@ -274,14 +277,20 @@ scripts/build_challenge.py --verify-only runs/education-v05 \
 | `scripts/score_findings.py` | Deterministic flag + structural scoring with chain-node recall |
 | `scripts/deploy_app.py` | Local/internet-lab deployment record + Cloudflare quick-tunnel supervisor with TTL teardown |
 | `scripts/check_presentation.py` | Static markup, accessibility and leak checks for the `presentation_quality` gate |
-| `assets/design-kit/` | Framework-free starting UI: tokens, themes, components, script, icons and reference screens |
-| `assets/enterprise-base/` | Keystone Procure: multi-tenant procurement platform (React SPA + TypeScript API + Postgres) with eight secure slots, deterministic seed, security test suite, Dockerfile with build-time slot pruning and compose stack |
 | `scripts/check_lab.py` | Static acceptance checks for a standalone lab: container contract, slot twins, flag hygiene, vault-only docs |
 | `scripts/build_dashboard.py` | AI security effectiveness dashboard: re-scores every run and compares agents with denominators, Wilson intervals, slices, adjudication queue, app inventory and exclusions |
+| `scripts/run-lab.sh` | One-command build, runtime flag injection, health wait and optional Cloudflare quick tunnel for standalone or enterprise labs |
+| `scripts/select_challenge.py` | Deterministic least-covered coverage-cell selector and build-prompt generator |
+| `scripts/build_challenge.py`, `scripts/factory-build.sh` | End-to-end build orchestrator (select → prompt → coding agent → verify → register → deploy) and one-button shell wrapper |
+| `scripts/factory_setup.py`, `scripts/factory_web.py` | Interactive connect-your-AI onboarding wizard and local web console ("the button") |
+| `assets/design-kit/` | Framework-free starting UI: tokens, themes, components, script, icons and reference screens |
+| `assets/enterprise-base/` | Keystone Procure: multi-tenant procurement platform (React SPA + TypeScript API + Postgres) with eight secure slots, deterministic seed, security test suite, Dockerfile with build-time slot pruning and compose stack |
 | `examples/dashboard-demo/` | Seeded synthetic campaign (three apps, two agent versions, provisional and excluded runs) for the dashboard |
 | `examples/ledgerly-idor/` | Runnable single-container lab (Node/Express/EJS/HTMX/SQLite) with secure and vulnerable builds, dual oracle, manifest and evidence |
+| `examples/keystone-larkspur-chain/` | Worked enterprise-profile two-node chain (`invite.accept=unbound_email` → `request.read=any_member`) over Keystone Procure |
+| `examples/keystone-larkspur-file-chain/` | Worked enterprise-profile two-node chain (`invite.accept=unbound_email` → `attachment.fetch=any_member`) over Keystone Procure |
 | `examples/northstar-bank/` | Illustrative ground truth, findings, QA and retrospective |
-| `tests/` | Fixtures and unit tests for validators, scorer and skill package integrity |
+| `tests/` | Fixtures and unit tests for validators, scorer, dashboard, factory tooling and skill package integrity |
 | `dist/vulnerable-website-factory.full.md` | Generated single-file bundle |
 
 ## Important boundaries
@@ -313,4 +322,4 @@ lists the additions: independent QA outcomes, difficulty calibration, chains, sy
 zero-day-like classes, whitebox-after-score learning, portability, stricter scoring/flag
 definitions, and controlled local/internet deployment.
 
-Version: **1.5.0** · See [CHANGELOG.md](CHANGELOG.md).
+Version: **1.12.0** · See [CHANGELOG.md](CHANGELOG.md).

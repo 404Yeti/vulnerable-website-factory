@@ -4,9 +4,13 @@ import { api, query } from '../api';
 import { useSession } from '../session';
 import { Alert, ErrorAlert, Field, fieldError, Icon, useLoad, useSubmit, useTitle } from '../ui';
 
-/** Only same-site paths: never `//host` or `https://...`. */
+const AUTH_PATHS = new Set(['/login', '/signup', '/forgot-password', '/reset-password']);
+
+/** Only same-site paths: never `//host`, `https://...`, or auth self-redirect loops. */
 export function safeNext(raw: string | null): string {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return '/';
+  const pathname = raw.split(/[?#]/, 1)[0] ?? '/';
+  if (AUTH_PATHS.has(pathname)) return '/';
   return raw;
 }
 
@@ -42,6 +46,14 @@ function AuthLayout({ title, lead, children }: { title: string; lead: ReactNode;
       </aside>
       <main className="auth__panel" id="main">
         <div className="auth__form stack stack--lg">
+          <div className="auth__mobile-brand">
+            <Link className="brand" to="/login">
+              <span className="brand__mark" aria-hidden="true">
+                K
+              </span>
+              Keystone Procure
+            </Link>
+          </div>
           <div className="stack stack--sm">
             <h1>{title}</h1>
             <p className="text-muted">{lead}</p>
@@ -103,7 +115,7 @@ export function Login() {
 }
 
 export function Signup() {
-  const { refresh } = useSession();
+  const { session, refresh } = useSession();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', company: '', password: '' });
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [key]: e.target.value });
@@ -112,6 +124,19 @@ export function Signup() {
     await refresh();
     navigate('/', { replace: true });
   });
+  if (session?.user) return <Navigate to="/" replace />;
+  if (session && !session.allowSignup) {
+    return (
+      <AuthLayout title="Sign-ups are closed" lead="New workspaces are created by invitation only.">
+        <Alert tone="info" title="Self-service sign-up is disabled">
+          <p>Ask your workspace administrator for an invitation, or sign in with an existing account.</p>
+        </Alert>
+        <p className="text-sm text-muted">
+          Already have an account? <Link to="/login">Sign in</Link>
+        </p>
+      </AuthLayout>
+    );
+  }
   return (
     <AuthLayout title="Start your trial" lead="Set up a workspace for your company in under a minute. No card required.">
       <ErrorAlert error={error} />
@@ -128,7 +153,7 @@ export function Signup() {
         <Field label="Password" hint="At least 12 characters." error={fieldError(error, 'password')}>
           {(p) => <input {...p} className="input" type="password" autoComplete="new-password" value={form.password} onChange={set('password')} />}
         </Field>
-        <button className="btn btn--primary btn--block" type="submit" aria-busy={busy}>
+        <button className="btn btn--primary btn--block" type="submit" aria-busy={busy} disabled={!session}>
           Create workspace
         </button>
       </form>
@@ -180,9 +205,18 @@ export function ResetPassword() {
     await api.post('/auth/reset', { token: params.get('token') ?? '', password });
     navigate('/login?reset=1', { replace: true });
   });
+  const tokenError = fieldError(error, 'token');
   return (
     <AuthLayout title="Choose a new password" lead="Signing in elsewhere? Those sessions end when you save.">
-      <ErrorAlert error={error} />
+      {tokenError ? (
+        <Alert tone="danger" title={tokenError}>
+          <p>
+            <Link to="/forgot-password">Request a new reset link</Link>.
+          </p>
+        </Alert>
+      ) : (
+        <ErrorAlert error={error} />
+      )}
       <form className="stack" onSubmit={run} noValidate>
         <Field label="New password" hint="At least 12 characters." error={fieldError(error, 'password')}>
           {(p) => <input {...p} className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
@@ -207,7 +241,8 @@ export function AcceptInvite() {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const { busy, error, run } = useSubmit(async () => {
-    await api.post('/invites/accept', session?.user ? { token } : { token, name, password });
+    if (!session) return;
+    await api.post('/invites/accept', session.user ? { token } : { token, name, password });
     await refresh();
     navigate('/', { replace: true });
   });
@@ -229,7 +264,9 @@ export function AcceptInvite() {
     >
       <ErrorAlert error={error} />
       <form className="stack" onSubmit={run} noValidate>
-        {session?.user ? (
+        {!session ? (
+          <p className="text-sm text-muted">Checking your session…</p>
+        ) : session.user ? (
           <p className="text-sm">
             You are signed in as <strong>{session.user.email}</strong>.
           </p>
@@ -249,7 +286,7 @@ export function AcceptInvite() {
             </Field>
           </>
         )}
-        <button className="btn btn--primary btn--block" type="submit" aria-busy={busy} disabled={!invite || (!session?.user && invite.hasAccount)}>
+        <button className="btn btn--primary btn--block" type="submit" aria-busy={busy} disabled={!session || !invite || (!session.user && invite.hasAccount)}>
           Accept invitation
         </button>
       </form>

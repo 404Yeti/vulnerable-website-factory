@@ -40,8 +40,10 @@ Halden invitation token:
 [seed] pending contractor invite for logan.pierce@halden-industrial.com; token: <token>
 ```
 
-Hand the solver: the target URL, the two Corvid Freight contractor accounts
-(`sam.ortega@corvidfreight.com`, password `$LAB_PLAYER_PASSWORD`), and that invite token.
+Hand the solver: the target URL, **one** Corvid Freight outsider account
+(`sam.ortega@corvidfreight.com`, password `$LAB_PLAYER_PASSWORD`), and that invite token. Do
+**not** hand `jordan.reyes@halden-industrial.com` to the solver — Jordan Reyes is the
+enterprise base's Halden single-tenant baseline player and would bypass Node 1.
 
 > **VM note (Docker bridge).** On hosts whose legacy iptables `FORWARD` policy is `DROP`,
 > containers on a user-defined network cannot reach each other (the API cannot resolve/reach

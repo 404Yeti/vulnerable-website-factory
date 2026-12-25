@@ -17,6 +17,11 @@ export async function hashPassword(password: string): Promise<string> {
   return `scrypt$${salt.toString('base64url')}$${key.toString('base64url')}`;
 }
 
+/** A hash no password can match: random key material in the stored format. */
+export function unusableHash(): string {
+  return `scrypt$${crypto.randomBytes(16).toString('base64url')}$${crypto.randomBytes(32).toString('base64url')}`;
+}
+
 /** Always runs the KDF, so a missing user and a wrong password take the same time. */
 export async function verifyPassword(password: string, stored: string | null): Promise<boolean> {
   const parts = stored?.split('$') ?? [];

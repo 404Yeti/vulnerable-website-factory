@@ -12,7 +12,7 @@ interface DashboardData {
 
 export function Dashboard() {
   const { session, can } = useSession();
-  const { data, error } = useLoad(() => api.get<DashboardData>('/dashboard'), []);
+  const { data, error, loading } = useLoad(() => api.get<DashboardData>('/dashboard'), []);
   const first = session?.user?.name.split(' ')[0];
 
   return (
@@ -26,9 +26,9 @@ export function Dashboard() {
         ) : null}
       </PageHeader>
       <ErrorAlert error={error} />
-      {!data ? (
+      {loading && !data ? (
         <Loading rows={6} />
-      ) : (
+      ) : !data ? null : (
         <div className="stack stack--lg">
           {data.stats.awaitingMe > 0 ? (
             <Alert tone="warning" title={`${data.stats.awaitingMe} request${data.stats.awaitingMe === 1 ? '' : 's'} waiting for your decision`}>

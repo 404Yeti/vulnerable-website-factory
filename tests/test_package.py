@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -43,11 +44,13 @@ class PackageTests(unittest.TestCase):
     def test_required_files_exist(self) -> None:
         files = [
             "SKILL.md",
+            "start.sh",
             "README.md",
             "README.vi.md",
             "CHANGELOG.md",
             "SECURITY.md",
             "CONTRIBUTING.md",
+            "SHA256SUMS",
             "ruff.toml",
             "schemas/ground-truth.schema.json",
             "schemas/findings.schema.json",
@@ -58,6 +61,8 @@ class PackageTests(unittest.TestCase):
             "scripts/validate_artifacts.py",
             "scripts/score_findings.py",
             "scripts/build_bundle.py",
+            "scripts/build_dashboard.py",
+            "examples/dashboard-demo/generate_demo.py",
             "prompts/qa-reviewer.md",
             "prompts/scenario-reviewer.md",
             "prompts/solver-calibration.md",
@@ -118,6 +123,7 @@ class PackageTests(unittest.TestCase):
             "scripts/select_challenge.py",
             "scripts/build_challenge.py",
             "scripts/factory-build.sh",
+            "scripts/factory_setup.py",
             "scripts/factory_web.py",
             "coverage/taxonomy.json",
             "coverage/registry.json",
@@ -185,6 +191,59 @@ class PackageTests(unittest.TestCase):
             expected,
             "dist bundle is stale; run python3 scripts/build_bundle.py",
         )
+
+    def test_bundle_includes_all_canonical_files(self) -> None:
+        module = _load_build_bundle()
+        section_paths = {path for path, _label in module.SECTIONS}
+        for directory, declared in (
+            ("references", section_paths),
+            ("templates", set(module.TEMPLATE_FILES)),
+            ("prompts", set(module.PROMPT_FILES)),
+            ("schemas", set(module.SCHEMA_FILES)),
+        ):
+            for path in sorted((ROOT / directory).iterdir()):
+                if not path.is_file():
+                    continue
+                rel = path.relative_to(ROOT).as_posix()
+                self.assertIn(rel, declared, f"{rel} missing from scripts/build_bundle.py")
+
+    def test_versions_are_synced(self) -> None:
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        readme_vi = (ROOT / "README.vi.md").read_text(encoding="utf-8")
+
+        m_skill = re.search(r'^\s+version:\s*["\']?([0-9]+\.[0-9]+\.[0-9]+)["\']?', skill, re.MULTILINE)
+        m_changelog = re.search(r"^##\s+([0-9]+\.[0-9]+\.[0-9]+)\b", changelog, re.MULTILINE)
+        m_readme = re.search(r"^Version:\s*\*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*", readme, re.MULTILINE)
+        m_readme_vi = re.search(r"^Phiên bản:\s*\*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*", readme_vi, re.MULTILINE)
+        self.assertIsNotNone(m_skill)
+        self.assertIsNotNone(m_changelog)
+        self.assertIsNotNone(m_readme)
+        self.assertIsNotNone(m_readme_vi)
+        assert m_skill and m_changelog and m_readme and m_readme_vi
+        versions = {
+            "SKILL.md": m_skill.group(1),
+            "CHANGELOG.md": m_changelog.group(1),
+            "README.md": m_readme.group(1),
+            "README.vi.md": m_readme_vi.group(1),
+        }
+        self.assertEqual(len(set(versions.values())), 1, f"version mismatch: {versions}")
+
+    def test_sha256sums_match_files_on_disk(self) -> None:
+        lines = [
+            line.strip()
+            for line in (ROOT / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        self.assertGreater(len(lines), 0)
+        for line in lines:
+            expected, rel = line.split(None, 1)
+            rel_path = rel[2:] if rel.startswith("./") else rel
+            target = ROOT / rel_path
+            self.assertTrue(target.is_file(), f"SHA256SUMS references missing file: {rel_path}")
+            actual = hashlib.sha256(target.read_bytes()).hexdigest()
+            self.assertEqual(actual, expected, f"SHA256SUMS mismatch for {rel_path}")
 
     def test_no_private_absolute_paths_in_canonical_docs(self) -> None:
         for path in list(ROOT.glob("*.md")) + list((ROOT / "references").glob("*.md")):

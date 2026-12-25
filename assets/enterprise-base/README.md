@@ -14,8 +14,9 @@ LAB_FLAG='FLAG{replace_with_24_or_more_chars}' LAB_PLAYER_PASSWORD='choose-one' 
   docker compose up -d --build    # http://127.0.0.1:8080
 ```
 
-Player accounts: `jordan.reyes@halden-industrial.com` and `sam.ortega@corvidfreight.com`
-(see `api/src/seed/challenge.ts`).
+Player accounts (see `api/src/seed/challenge.ts`):
+- `jordan.reyes@halden-industrial.com` — Halden Industrial baseline requester
+- `sam.ortega@corvidfreight.com` — cross-tenant outsider (Corvid Freight) for chain labs
 
 For front-end work, run the API (`npm run dev:api` with `DATABASE_URL` and `APP_PORT=3400`)
 and `API_PORT=3400 npm run dev:web` for the Vite dev server with an `/api` proxy.

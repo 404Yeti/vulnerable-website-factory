@@ -4,10 +4,6 @@ import { AttachmentFetch, AttachmentRow } from './types';
 
 const STORAGE_KEY = /^[a-f0-9]{32}$/;
 
-// Vulnerable variant: the lookup keeps the tenancy filter (a.org_id = $2) and the storage-key /
-// path-traversal guards, but drops the per-record `visibility()` predicate that the secure twin
-// applies to the parent request. Any member of the workspace can therefore download any
-// attachment by id, including one on a confidential request they cannot otherwise see.
 const attachmentFetch: AttachmentFetch = async (db, { orgId, attachmentId, uploadDir }) => {
   if (!/^\d{1,18}$/.test(attachmentId)) return null;
   const row = await one<AttachmentRow>(

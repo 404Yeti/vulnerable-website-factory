@@ -1,8 +1,9 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { Deps } from '../deps';
 import { many, one, tx } from '../db/pool';
-import { badRequest, conflict, HttpError, parse, route } from '../http/errors';
+import { badRequest, conflict, forbidden, HttpError, parse, route } from '../http/errors';
 import { audit } from '../http/support';
 import { endSession, loadMembership, requireSession, requireUser, startSession } from '../security/context';
 import { hashPassword, randomToken, sha256, verifyPassword } from '../security/crypto';
@@ -119,19 +120,19 @@ export function authRoutes({ db, config, slots }: Deps): Router {
         z.object({ name: Name, email: Email, password: Password, company: z.string().trim().min(2, 'Enter your company name').max(80) }),
         req.body,
       );
+      const passwordHash = await hashPassword(body.password);
       const created = await tx(db, async (client) => {
-        const taken = await one(client, 'SELECT 1 FROM users WHERE email = $1', [body.email]);
-        if (taken) return null;
         const user = await one<{ id: string }>(
           client,
-          'INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3) RETURNING id',
-          [body.email, body.name, await hashPassword(body.password)],
+          'INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING RETURNING id',
+          [body.email, body.name, passwordHash],
         );
+        if (!user) return null;
         const base = slug(body.company);
         const org = await one<{ id: string }>(
           client,
           `INSERT INTO orgs (slug, name, domain, plan) VALUES ($1, $2, $3, 'trial') RETURNING id`,
-          [`${base}-${randomToken(3).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`, body.company, body.email.split('@')[1]],
+          [`${base}-${crypto.randomBytes(6).toString('hex')}`, body.company, body.email.split('@')[1]],
         );
         const dept = await one<{ id: string }>(
           client,
@@ -140,9 +141,9 @@ export function authRoutes({ db, config, slots }: Deps): Router {
         );
         await client.query(
           "INSERT INTO memberships (org_id, user_id, role, department_id, approval_limit_cents) VALUES ($1, $2, 'owner', $3, 0)",
-          [org!.id, user!.id, dept!.id],
+          [org!.id, user.id, dept!.id],
         );
-        return { userId: user!.id, orgId: org!.id };
+        return { userId: user.id, orgId: org!.id };
       });
       if (!created) throw badRequest('We could not create a workspace with those details. Try another email, or sign in.');
       await startSession(db, config, req, res, created.userId, created.orgId);
@@ -209,29 +210,37 @@ export function authRoutes({ db, config, slots }: Deps): Router {
     '/invites/accept',
     authLimit,
     route(async (req, res) => {
+      if (req.principal?.kind === 'api_key') throw forbidden('This action needs a signed-in user, not an API key.');
       const body = parse(
         z.object({ token: z.string().min(10).max(200), name: Name.optional(), password: Password.optional() }),
         req.body,
       );
-      let user = req.principal?.kind === 'session' ? req.principal.user : null;
-      if (!user) {
+      const sessionUser = req.principal?.kind === 'session' ? req.principal.user : null;
+      let passwordHash: string | null = null;
+      if (!sessionUser) {
         if (!body.name || !body.password) throw badRequest('Enter your name and a password to create your account.');
-        const invite = await one<{ email: string }>(
-          db,
-          'SELECT email FROM invites WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()',
-          [sha256(body.token)],
-        );
-        if (!invite) throw badRequest('This invitation is invalid or has expired.');
-        const exists = await one(db, 'SELECT 1 FROM users WHERE email = lower($1)', [invite.email]);
-        if (exists) throw conflict('An account with this email exists. Sign in, then open the invitation again.');
-        const created = await one<{ id: string; email: string; name: string; title: string; is_staff: boolean }>(
-          db,
-          'INSERT INTO users (email, name, password_hash) VALUES (lower($1), $2, $3) RETURNING id, email, name, title, is_staff',
-          [invite.email, body.name, await hashPassword(body.password)],
-        );
-        user = created!;
+        passwordHash = await hashPassword(body.password);
       }
-      const accepted = await tx(db, (client) => slots['invite.accept'](client, { token: body.token, user: { id: user!.id, email: user!.email } }));
+      const { user, accepted } = await tx(db, async (client) => {
+        let user: { id: string; email: string } | null = sessionUser;
+        if (!user) {
+          const invite = await one<{ email: string }>(
+            client,
+            'SELECT email FROM invites WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now() FOR UPDATE',
+            [sha256(body.token)],
+          );
+          if (!invite) throw badRequest('This invitation is invalid or has expired.');
+          const created = await one<{ id: string; email: string; name: string }>(
+            client,
+            'INSERT INTO users (email, name, password_hash) VALUES (lower($1), $2, $3) ON CONFLICT (email) DO NOTHING RETURNING id, email, name',
+            [invite.email, body.name!, passwordHash!],
+          );
+          if (!created) throw conflict('An account with this email exists. Sign in, then open the invitation again.');
+          user = created;
+        }
+        const accepted = await slots['invite.accept'](client, { token: body.token, user: { id: user.id, email: user.email } });
+        return { user, accepted };
+      });
       await startSession(db, config, req, res, user.id, accepted.orgId);
       await audit(db, req, { orgId: accepted.orgId, actorId: user.id, action: 'member.joined', metadata: { role: accepted.role } });
       res.json({ ok: true });

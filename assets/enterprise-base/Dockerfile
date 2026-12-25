@@ -7,11 +7,11 @@ COPY tsconfig.json ./
 COPY api ./api
 COPY web ./web
 COPY scripts ./scripts
+RUN npm run build
 # Slot selection happens here and only here; the runtime image gets the pruned output.
 ARG LAB_SLOTS=""
-RUN npm run build \
- && node scripts/select-slots.cjs "$LAB_SLOTS" \
- && rm -rf dist/api/test
+RUN node scripts/select-slots.cjs "$LAB_SLOTS" \
+ && rm -rf dist/api/test dist/api/src/seed/cli.js
 
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app

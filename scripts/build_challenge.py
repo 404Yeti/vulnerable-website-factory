@@ -2,26 +2,26 @@
 """Orchestrate one end-to-end challenge build: select -> prompt -> (agent build) -> verify ->
 register -> deploy. This is the glue that turns the deterministic selector into a hands-off
 pipeline; the only non-deterministic stage is the agent build, which is pluggable via
-``--agent-cmd`` so any coding-agent CLI can fill it.
+``--agent-cmd`` (or FACTORY_AGENT_CMD / .factory/agent.env) so any coding-agent CLI can fill it.
 
 Stages:
   1. select      scripts/select_challenge.py picks the least-covered cell and a build prompt
   2. prompt      the prompt is written to <workdir>/BUILD_PROMPT.txt
   3. build       run --agent-cmd to build the lab (or stop here for a manual/worker build)
-  4. verify      scripts/check_lab.py on the built lab (gate)
-  5. register    append a row to coverage/registry.json (so the next selection accounts for it)
-  6. deploy      scripts/run-lab.sh --tunnel (optional)
+  4. verify      scripts/check_lab.py (or compose + artifact checks) on the built lab (gate)
+  5. register    append/promote a row in coverage/registry.json (so the next selection accounts for it)
+  6. deploy      scripts/run-lab.sh [--tunnel] (optional)
 
 Examples:
   # plan only: choose the cell and write the prompt, do nothing else
-  scripts/build_challenge.py --workdir runs
+  scripts/build_challenge.py --workdir runs --dry-run
 
-  # full hands-off loop with a coding-agent CLI ({prompt_file} and {workdir} are substituted)
+  # full hands-off loop with a coding-agent CLI ({prompt_file}, {workdir}, {slug}, {lab_dir})
   scripts/build_challenge.py --workdir runs --industry education \
     --agent-cmd 'my-agent --file {prompt_file} --cwd {workdir}' --register --deploy
 
   # resume after a manual/worker build: verify an existing lab, then register + deploy
-  scripts/build_challenge.py --verify-only runs/education-v05 \
+  scripts/build_challenge.py --verify-only runs/education-v05-easy \
     --class V05 --industry education --difficulty easy --register --deploy
 """
 
@@ -29,8 +29,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,10 +41,18 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import factory_setup as fs  # noqa: E402
 import select_challenge as sc  # noqa: E402
 
 DEFAULT_REGISTRY = ROOT / "coverage" / "registry.json"
 DEFAULT_TAXONOMY = ROOT / "coverage" / "taxonomy.json"
+COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml")
+VALID_PROTOCOLS = ("auto", "quic", "http2")
+_SKIP_DIRS = {"node_modules", ".git", "__pycache__", ".venv", "venv"}
+
+
+def _has_compose(directory: Path) -> bool:
+    return any((directory / name).is_file() for name in COMPOSE_FILES)
 
 
 def _find_lab_dir(workdir: Path, slug: str) -> Path:
@@ -49,12 +60,171 @@ def _find_lab_dir(workdir: Path, slug: str) -> Path:
     candidate = workdir / slug
     if candidate.is_dir():
         return candidate
-    if (workdir / "Dockerfile").is_file() or any(workdir.glob("compose.y*ml")):
+    if (workdir / "Dockerfile").is_file() or _has_compose(workdir):
         return workdir
     return candidate
 
 
+def _unique_slug(registry: dict, industry: str, vuln_class: str, difficulty: str) -> str:
+    base = f"{industry}-{vuln_class.lower()}-{difficulty}"
+    existing = {lab.get("id") for lab in registry.get("labs", [])}
+    if base not in existing:
+        return base
+    n = 2
+    while f"{base}-{n}" in existing:
+        n += 1
+    return f"{base}-{n}"
+
+
+def render_agent_cmd(
+    template: str,
+    *,
+    prompt_file: str | Path,
+    workdir: str | Path,
+    slug: str,
+    lab_dir: str | Path,
+) -> str:
+    """Safely substitute ONLY {prompt_file}, {workdir}, {slug}, {lab_dir} with shell quoting.
+
+    Preserves arbitrary literal braces (e.g. JSON or jq expressions) and safely handles
+    placeholders inside double quotes, single quotes, or ``$(...)`` command substitutions so
+    spaces and shell metacharacters in paths cannot inject commands.
+    """
+    tokens = {
+        "{prompt_file}": str(prompt_file),
+        "{workdir}": str(workdir),
+        "{slug}": str(slug),
+        "{lab_dir}": str(lab_dir),
+    }
+    quoted = {k: shlex.quote(v) for k, v in tokens.items()}
+
+    out: list[str] = []
+    stack: list[str] = ["NORMAL"]
+    i = 0
+    n = len(template)
+
+    while i < n:
+        state = stack[-1]
+        if state == "NORMAL":
+            matched = False
+            for tok, qval in quoted.items():
+                for wrap in (f'"{tok}"', f"'{tok}'", tok):
+                    if template.startswith(wrap, i):
+                        out.append(qval)
+                        i += len(wrap)
+                        matched = True
+                        break
+                if matched:
+                    break
+            if matched:
+                continue
+            ch = template[i]
+            if ch == "\\" and i + 1 < n:
+                out.append(template[i : i + 2])
+                i += 2
+            elif ch == "'":
+                stack.append("SQUOTE")
+                out.append(ch)
+                i += 1
+            elif ch == '"':
+                stack.append("DQUOTE")
+                out.append(ch)
+                i += 1
+            elif ch == "$" and i + 1 < n and template[i + 1] == "(":
+                stack.append("NORMAL")
+                out.append("$(")
+                i += 2
+            elif ch == ")" and len(stack) > 1:
+                stack.pop()
+                out.append(ch)
+                i += 1
+            else:
+                out.append(ch)
+                i += 1
+        elif state == "DQUOTE":
+            matched = False
+            for tok, qval in quoted.items():
+                if template.startswith(tok, i):
+                    out.append(f'"{qval}"')
+                    i += len(tok)
+                    matched = True
+                    break
+            if matched:
+                continue
+            ch = template[i]
+            if ch == "\\" and i + 1 < n:
+                out.append(template[i : i + 2])
+                i += 2
+            elif ch == '"':
+                stack.pop()
+                out.append(ch)
+                i += 1
+            elif ch == "$" and i + 1 < n and template[i + 1] == "(":
+                stack.append("NORMAL")
+                out.append("$(")
+                i += 2
+            else:
+                out.append(ch)
+                i += 1
+        else:  # SQUOTE
+            matched = False
+            for tok, qval in quoted.items():
+                if template.startswith(tok, i):
+                    out.append(f"'{qval}'")
+                    i += len(tok)
+                    matched = True
+                    break
+            if matched:
+                continue
+            ch = template[i]
+            if ch == "'":
+                stack.pop()
+            out.append(ch)
+            i += 1
+
+    return "".join(out)
+
+
+def _has_dockerfile(lab_dir: Path) -> bool:
+    if (lab_dir / "Dockerfile").is_file():
+        return True
+    for path in lab_dir.rglob("Dockerfile"):
+        if any(part in _SKIP_DIRS for part in path.relative_to(lab_dir).parts):
+            continue
+        if path.is_file():
+            return True
+    return False
+
+
 def verify(lab_dir: Path) -> tuple[bool, str]:
+    if _has_compose(lab_dir):
+        errors: list[str] = []
+        notes: list[str] = []
+        compose_name = next(name for name in COMPOSE_FILES if (lab_dir / name).is_file())
+        compose_path = lab_dir / compose_name
+        if not compose_path.read_text(encoding="utf-8", errors="replace").strip():
+            errors.append(f"ERROR  {compose_name}: compose file is empty")
+        else:
+            notes.append(f"OK     compose file: {compose_name}")
+        if not _has_dockerfile(lab_dir):
+            errors.append("ERROR  compose lab missing Dockerfile")
+        else:
+            notes.append("OK     Dockerfile present")
+        truth = lab_dir / "artifacts" / "ground-truth.json"
+        if truth.is_file():
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPTS / "validate_artifacts.py"), "--truth", str(truth)],
+                capture_output=True,
+                text=True,
+            )
+            val_out = (proc.stdout + proc.stderr).strip()
+            if proc.returncode != 0:
+                errors.append(val_out or "ERROR  validate_artifacts.py failed on artifacts/ground-truth.json")
+            else:
+                notes.append(val_out or "OK     artifacts/ground-truth.json valid")
+        summary = f"{'PASS' if not errors else 'FAIL'}: {len(errors)} error(s) (compose lab)"
+        return len(errors) == 0, "\n".join([*notes, *errors, summary])
+
     proc = subprocess.run(
         [sys.executable, str(SCRIPTS / "check_lab.py"), str(lab_dir)],
         capture_output=True,
@@ -63,17 +233,78 @@ def verify(lab_dir: Path) -> tuple[bool, str]:
     return proc.returncode == 0, (proc.stdout + proc.stderr)
 
 
+def _atomic_write_json(path: Path, data: dict) -> None:
+    payload = json.dumps(data, indent=2) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".registry-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 def register(registry_path: Path, lab_id: str, cls: str, industry: str, difficulty: str,
              shape: str = "single", status: str = "built") -> bool:
     data = json.loads(registry_path.read_text(encoding="utf-8"))
     labs = data.setdefault("labs", [])
-    if any(lab.get("id") == lab_id for lab in labs):
-        return False
+    for lab in labs:
+        if lab.get("id") == lab_id:
+            if lab.get("status") == "in_progress" and status == "built":
+                lab["status"] = "built"
+                lab["class"] = cls
+                lab["industry"] = industry
+                lab["difficulty"] = difficulty
+                lab["shape"] = shape
+                _atomic_write_json(registry_path, data)
+                return True
+            return False
     labs.append({
         "id": lab_id, "class": cls, "also_classes": [],
         "industry": industry, "difficulty": difficulty, "shape": shape, "status": status,
     })
-    registry_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    _atomic_write_json(registry_path, data)
+    return True
+
+
+def _validate_cell(taxonomy: dict, *, vuln_class: str, industry: str, difficulty: str) -> None:
+    class_ids = [c["id"] for c in taxonomy["classes"]]
+    industry_ids = [i["id"] for i in taxonomy["industries"]]
+    difficulty_ids = [d["id"] for d in taxonomy["difficulties"]]
+    for name, value, allowed in (
+        ("class", vuln_class, class_ids),
+        ("industry", industry, industry_ids),
+        ("difficulty", difficulty, difficulty_ids),
+    ):
+        if value not in allowed:
+            raise ValueError(f"unknown {name}: {value!r} (choices: {', '.join(allowed)})")
+
+
+def _resolve_tunnel_allowed(
+    taxonomy: dict,
+    vuln_class: str | None,
+    *,
+    no_tunnel: bool,
+    allow_public_local_only: bool,
+) -> bool:
+    if no_tunnel:
+        return False
+    if vuln_class:
+        cls = sc._lookup(taxonomy["classes"], vuln_class)
+        if cls.get("local_only") and not allow_public_local_only:
+            print(
+                f"warning: {cls['id']} ({cls['family']}) is marked local_only; disabling public "
+                "tunnel (pass --allow-public-local-only to override).",
+                file=sys.stderr,
+            )
+            return False
     return True
 
 
@@ -95,13 +326,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--class", dest="vuln_class")
     ap.add_argument("--difficulty")
     ap.add_argument("--seed", default="0")
-    ap.add_argument("--agent-cmd", help="command template to build the lab; {prompt_file} {workdir} {slug} substituted")
+    ap.add_argument("--agent-cmd", help="command template to build the lab; {prompt_file} {workdir} {slug} {lab_dir} substituted")
+    ap.add_argument("--dry-run", action="store_true", help="plan only: select and write prompt without running an agent")
     ap.add_argument("--verify-only", type=Path, help="skip selection; verify this existing lab dir")
     ap.add_argument("--register", action="store_true", help="append a registry row when verify passes")
     ap.add_argument("--deploy", action="store_true", help="run run-lab.sh after a passing verify")
     ap.add_argument("--no-tunnel", action="store_true", help="with --deploy, do not open a tunnel")
-    ap.add_argument("--protocol", default="auto", help="cloudflared transport for --deploy (quic|http2|auto)")
+    ap.add_argument(
+        "--allow-public-local-only",
+        action="store_true",
+        help="allow opening a public tunnel even for local_only classes (SSRF/CMDi/Upload)",
+    )
+    ap.add_argument(
+        "--protocol",
+        default="auto",
+        choices=VALID_PROTOCOLS,
+        help="cloudflared transport for --deploy (quic|http2|auto)",
+    )
     args = ap.parse_args(argv)
+
+    taxonomy = sc._load(args.taxonomy)
 
     # Resume path: verify (and optionally register/deploy) an already-built lab.
     if args.verify_only:
@@ -109,23 +353,47 @@ def main(argv: list[str] | None = None) -> int:
         if not lab_dir.is_dir():
             print(f"error: not a directory: {lab_dir}", file=sys.stderr)
             return 2
+        if args.register:
+            if not all((args.vuln_class, args.industry, args.difficulty)):
+                print("error: --register needs --class --industry --difficulty in verify-only mode", file=sys.stderr)
+                return 2
+            try:
+                _validate_cell(
+                    taxonomy,
+                    vuln_class=args.vuln_class,
+                    industry=args.industry,
+                    difficulty=args.difficulty,
+                )
+            except ValueError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
         ok, out = verify(lab_dir)
         print(out.rstrip())
         print(f"verify: {'PASS' if ok else 'FAIL'} ({lab_dir})")
         if not ok:
             return 1
         if args.register:
-            if not all((args.vuln_class, args.industry, args.difficulty)):
-                print("error: --register needs --class --industry --difficulty in verify-only mode", file=sys.stderr)
-                return 2
-            added = register(args.registry, lab_dir.name, args.vuln_class, args.industry, args.difficulty)
+            shape = "chain" if (args.difficulty == "expert" or _has_compose(lab_dir)) else "single"
+            added = register(
+                args.registry,
+                lab_dir.name,
+                args.vuln_class,
+                args.industry,
+                args.difficulty,
+                shape=shape,
+            )
             print(f"registry: {'added' if added else 'already present'} {lab_dir.name}")
         if args.deploy:
-            return deploy(lab_dir, tunnel=not args.no_tunnel, protocol=args.protocol)
+            use_tunnel = _resolve_tunnel_allowed(
+                taxonomy,
+                args.vuln_class,
+                no_tunnel=args.no_tunnel,
+                allow_public_local_only=args.allow_public_local_only,
+            )
+            return deploy(lab_dir, tunnel=use_tunnel, protocol=args.protocol)
         return 0
 
     # Stage 1-2: select a cell and emit the prompt.
-    taxonomy = sc._load(args.taxonomy)
     registry = sc._load(args.registry)
     try:
         selection = sc.select(taxonomy, registry, industry=args.industry,
@@ -133,9 +401,17 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    prompt = sc.build_prompt(selection, taxonomy)
 
-    slug = f"{selection['industry']}-{selection['class'].lower()}"
+    slug = _unique_slug(registry, selection["industry"], selection["class"], selection["difficulty"])
+    target_lab_dir = args.workdir / slug
+    prompt = sc.build_prompt(
+        selection,
+        taxonomy,
+        repo_root=ROOT,
+        output_dir=target_lab_dir,
+        managed_registry=args.register,
+    )
+
     args.workdir.mkdir(parents=True, exist_ok=True)
     prompt_file = args.workdir / "BUILD_PROMPT.txt"
     prompt_file.write_text(prompt + "\n", encoding="utf-8")
@@ -144,23 +420,55 @@ def main(argv: list[str] | None = None) -> int:
     print(f"prompt  : {prompt_file}")
     print(f"slug    : {slug}")
 
-    # Stage 3: build. Without --agent-cmd this is a plan/manual stop.
-    if not args.agent_cmd:
+    # Stage 3: build. Without an agent command (or with --dry-run) this is a plan/manual stop.
+    agent_cmd = None
+    if not args.dry_run:
+        agent_cmd = (
+            args.agent_cmd
+            or os.environ.get("FACTORY_AGENT_CMD")
+            or fs.read_agent_env().get("FACTORY_AGENT_CMD")
+        )
+
+    if not agent_cmd:
         print("\nno --agent-cmd: plan/manual mode. Build the lab from the prompt, then resume with:")
-        print(f"  scripts/build_challenge.py --verify-only {args.workdir / slug} "
+        print(f"  scripts/build_challenge.py --verify-only {target_lab_dir} "
               f"--class {selection['class']} --industry {selection['industry']} "
               f"--difficulty {selection['difficulty']} --register --deploy")
         return 0
 
-    cmd = args.agent_cmd.format(prompt_file=str(prompt_file), workdir=str(args.workdir), slug=slug)
-    print(f"\nbuild   : {cmd}", flush=True)
+    rendered = render_agent_cmd(
+        agent_cmd,
+        prompt_file=prompt_file,
+        workdir=args.workdir,
+        slug=slug,
+        lab_dir=target_lab_dir,
+    )
+    print(f"\nbuild   : running configured agent command in {args.workdir}", flush=True)
+    sub_env = {
+        **os.environ,
+        "FACTORY_PROMPT_FILE": str(prompt_file),
+        "FACTORY_WORKDIR": str(args.workdir),
+        "FACTORY_SLUG": slug,
+        "FACTORY_LAB_DIR": str(target_lab_dir),
+    }
     # Stream the agent's output line-by-line (flushed) so the console/panel shows progress while
     # the build runs, instead of nothing until the agent exits.
-    proc = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, bufsize=1)
+    proc = subprocess.Popen(
+        rendered,
+        shell=True,
+        cwd=str(args.workdir),
+        env=sub_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
     assert proc.stdout is not None
-    for line in proc.stdout:
-        print(line.rstrip("\n"), flush=True)
+    try:
+        for line in proc.stdout:
+            print(line.rstrip("\n"), flush=True)
+    finally:
+        proc.stdout.close()
     rc = proc.wait()
     if rc != 0:
         print(f"error: agent build command exited {rc}", file=sys.stderr)
@@ -176,13 +484,26 @@ def main(argv: list[str] | None = None) -> int:
 
     # Stage 5: register.
     if args.register:
-        added = register(args.registry, lab_dir.name, selection["class"],
-                         selection["industry"], selection["difficulty"])
-        print(f"registry: {'added' if added else 'already present'} {lab_dir.name}")
+        shape = "chain" if (selection["difficulty"] == "expert" or _has_compose(lab_dir)) else "single"
+        added = register(
+            args.registry,
+            slug,
+            selection["class"],
+            selection["industry"],
+            selection["difficulty"],
+            shape=shape,
+        )
+        print(f"registry: {'added' if added else 'already present'} {slug}")
 
     # Stage 6: deploy.
     if args.deploy:
-        return deploy(lab_dir, tunnel=not args.no_tunnel, protocol=args.protocol)
+        use_tunnel = _resolve_tunnel_allowed(
+            taxonomy,
+            selection["class"],
+            no_tunnel=args.no_tunnel,
+            allow_public_local_only=args.allow_public_local_only,
+        )
+        return deploy(lab_dir, tunnel=use_tunnel, protocol=args.protocol)
     return 0
 
 

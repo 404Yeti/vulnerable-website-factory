@@ -14,6 +14,7 @@ import { RequestRow } from '../slots/types';
 export const CATEGORIES = ['Software', 'Hardware', 'Professional services', 'Facilities', 'Marketing', 'Travel', 'Training', 'Logistics', 'Office supplies'] as const;
 const STATUSES = ['draft', 'submitted', 'changes_requested', 'approved', 'rejected', 'ordered', 'received', 'cancelled'] as const;
 const EDITABLE = new Set(['draft', 'changes_requested']);
+const MAX_ATTACHMENTS_PER_REQUEST = 20;
 const ALLOWED_TYPES: Record<string, string> = {
   'application/pdf': '.pdf',
   'image/png': '.png',
@@ -35,7 +36,7 @@ const RequestInput = z.object({
   category: z.enum(CATEGORIES),
   department_id: Id.optional(),
   vendor_id: Id.nullable().optional(),
-  needed_by: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  needed_by: z.string().date().nullable().optional(),
   confidential: z.boolean().default(false),
   lines: z.array(Line).min(1, 'Add at least one line item').max(50),
 });
@@ -98,7 +99,7 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
           department: Id.optional(),
           vendor: Id.optional(),
           mine: z.enum(['1', 'true']).optional(),
-          sort: z.string().max(20).optional(),
+          sort: z.enum(['created', 'updated', 'amount', 'number', 'needed_by', 'title']).optional(),
           dir: z.enum(['asc', 'desc']).optional(),
         }),
         req.query,
@@ -171,9 +172,17 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
       if (!request) throw notFound('Request');
       const [lines, approvals, comments, attachments, history] = await Promise.all([
         many(db, 'SELECT id, position, description, quantity, unit_cents FROM request_lines WHERE request_id = $1 ORDER BY position', [request.id]),
-        many(
+        many<{
+          id: string;
+          approver_id: string;
+          decision: string;
+          note: string;
+          created_at: Date;
+          approver_name: string;
+          approver_title: string;
+        }>(
           db,
-          `SELECT a.id, a.decision, a.note, a.created_at, u.name AS approver_name, u.title AS approver_title
+          `SELECT a.id, a.approver_id, a.decision, a.note, a.created_at, u.name AS approver_name, u.title AS approver_title
              FROM approvals a JOIN users u ON u.id = a.approver_id WHERE a.request_id = $1 ORDER BY a.created_at`,
           [request.id],
         ),
@@ -197,29 +206,35 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
         ),
       ]);
       const mine = request.requester_id === p.user.id;
-      const approvedBy = (approvals as { approver_name: string }[]).length;
+      const canWrite = p.kind !== 'api_key' || p.apiKeyScope === 'write';
+      const approvalsHave = approvals.filter((a) => a.decision === 'approved').length;
+      const alreadyApproved = approvals.some((a) => a.decision === 'approved' && a.approver_id === p.user.id);
+      const canApproveConfidential = !request.confidential || ['owner', 'admin'].includes(p.membership.role);
       const canApprove =
+        canWrite &&
         p.permissions.has('requests.approve') &&
         request.status === 'submitted' &&
         !mine &&
+        !alreadyApproved &&
+        canApproveConfidential &&
         (p.membership.role === 'owner' || BigInt(request.amount_cents) <= BigInt(p.membership.approval_limit_cents));
       res.json({
         request: serialize(request),
         lines: (lines as { unit_cents: string }[]).map((l) => ({ ...l, unit_cents: money(l.unit_cents) })),
         approvals,
         approvalsNeeded: BigInt(request.amount_cents) >= BigInt(p.org.dual_approval_cents) ? 2 : 1,
-        approvalsHave: approvedBy,
+        approvalsHave,
         comments: comments.map((c) => ({ ...c, html: slots['comment.render'](c.body) })),
         attachments,
         history,
         can: {
-          edit: mine && EDITABLE.has(request.status),
-          submit: mine && EDITABLE.has(request.status),
-          cancel: (mine || p.permissions.has('settings.manage')) && ['draft', 'submitted', 'changes_requested'].includes(request.status),
+          edit: canWrite && mine && EDITABLE.has(request.status),
+          submit: canWrite && mine && EDITABLE.has(request.status),
+          cancel: canWrite && (mine || p.permissions.has('settings.manage')) && ['draft', 'submitted', 'changes_requested'].includes(request.status),
           decide: canApprove,
-          fulfil: p.permissions.has('settings.manage') && ['approved', 'ordered'].includes(request.status),
-          comment: true,
-          attach: mine || p.permissions.has('requests.approve'),
+          fulfil: canWrite && p.permissions.has('settings.manage') && ['approved', 'ordered'].includes(request.status),
+          comment: canWrite,
+          attach: canWrite && (mine || p.permissions.has('requests.approve')),
         },
       });
     }),
@@ -237,11 +252,23 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
       const department = await resolveDepartment(p, body.department_id);
       await checkVendor(p, body.vendor_id);
       await tx(db, async (client) => {
-        await client.query(
+        const locked = await one<{ status: string; department_id: string }>(
+          client,
+          'SELECT status, department_id FROM requests WHERE id = $1 AND org_id = $2 FOR UPDATE',
+          [request.id, p.org.id],
+        );
+        if (!locked) throw notFound('Request');
+        if (!EDITABLE.has(locked.status)) {
+          throw conflict('Only drafts and requests with changes requested can be edited.');
+        }
+        const updated = await one<{ id: string }>(
+          client,
           `UPDATE requests SET title = $1, description = $2, category = $3, department_id = $4, vendor_id = $5, needed_by = $6,
-                  confidential = $7, amount_cents = $8, updated_at = now() WHERE id = $9 AND org_id = $10`,
+                  confidential = $7, amount_cents = $8, updated_at = now()
+            WHERE id = $9 AND org_id = $10 AND status IN ('draft', 'changes_requested') RETURNING id`,
           [body.title, body.description, body.category, department.id, body.vendor_id ?? null, body.needed_by ?? null, body.confidential || department.restricted, total(body.lines), request.id, p.org.id],
         );
+        if (!updated) throw conflict('Only drafts and requests with changes requested can be edited.');
         await client.query('DELETE FROM request_lines WHERE request_id = $1', [request.id]);
         for (const [index, line] of body.lines.entries()) {
           await client.query(
@@ -262,12 +289,17 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
       const request = await read(p, req.params.id);
       if (!request) throw notFound('Request');
       if (request.requester_id !== p.user.id) throw forbidden('Only the requester can submit this request.');
-      const row = await one(
-        db,
-        `UPDATE requests SET status = 'submitted', submitted_at = now(), updated_at = now()
-          WHERE id = $1 AND org_id = $2 AND status IN ('draft', 'changes_requested') RETURNING id`,
-        [request.id, p.org.id],
-      );
+      const row = await tx(db, async (client) => {
+        const updated = await one<{ id: string }>(
+          client,
+          `UPDATE requests SET status = 'submitted', submitted_at = now(), updated_at = now()
+            WHERE id = $1 AND org_id = $2 AND status IN ('draft', 'changes_requested') RETURNING id`,
+          [request.id, p.org.id],
+        );
+        if (!updated) return null;
+        await client.query('DELETE FROM approvals WHERE request_id = $1', [request.id]);
+        return updated;
+      });
       if (!row) throw conflict('This request has already been submitted.');
       await audit(db, req, { orgId: p.org.id, actorId: p.user.id, action: 'request.submitted', targetType: 'request', targetId: request.id });
       const approvers = (await approversFor(p.org.id, request.confidential)).filter((id) => id !== p.user.id);
@@ -328,7 +360,7 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
         action: `request.${body.decision}`,
         targetType: 'request',
         targetId: visible.id,
-        metadata: { status: result.status },
+        metadata: body.note ? { status: result.status, note: body.note } : { status: result.status },
       });
       const labels = { approved: 'approved', rejected: 'rejected', changes_requested: 'sent back for changes' } as const;
       if (result.status !== 'submitted') {
@@ -387,14 +419,21 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
 
   router.post(
     '/requests/:id/attachments',
-    (req, _res, next) => {
-      try {
-        requireOrg(req);
-        next();
-      } catch (error) {
-        next(error);
+    route(async (req, _res, next) => {
+      const p = requireOrg(req);
+      const request = await read(p, req.params.id);
+      if (!request) throw notFound('Request');
+      if (request.requester_id !== p.user.id && !p.permissions.has('requests.approve')) throw forbidden();
+      const count = await one<{ n: string }>(
+        db,
+        'SELECT count(*) AS n FROM attachments WHERE request_id = $1 AND org_id = $2',
+        [request.id, p.org.id],
+      );
+      if (Number(count?.n ?? 0) >= MAX_ATTACHMENTS_PER_REQUEST) {
+        throw badRequest(`A request can have at most ${MAX_ATTACHMENTS_PER_REQUEST} attachments.`);
       }
-    },
+      next();
+    }),
     upload.single('file'),
     route(async (req, res) => {
       const p = requireOrg(req);
@@ -409,14 +448,32 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
       }
       const filename = path.basename(file.originalname).replace(/[^\w.\- ()]/g, '_').slice(0, 120);
       const storageKey = crypto.randomBytes(16).toString('hex');
+      const filePath = path.join(config.uploadDir, storageKey);
       await fs.promises.mkdir(config.uploadDir, { recursive: true });
-      await fs.promises.writeFile(path.join(config.uploadDir, storageKey), file.buffer, { flag: 'wx', mode: 0o600 });
-      const row = await one<{ id: string }>(
-        db,
-        `INSERT INTO attachments (org_id, request_id, uploader_id, filename, content_type, size_bytes, storage_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-        [p.org.id, request.id, p.user.id, filename, file.mimetype, file.size, storageKey],
-      );
+      await fs.promises.writeFile(filePath, file.buffer, { flag: 'wx', mode: 0o600 });
+      let row: { id: string } | null;
+      try {
+        row = await tx(db, async (client) => {
+          await client.query('SELECT id FROM requests WHERE id = $1 AND org_id = $2 FOR UPDATE', [request.id, p.org.id]);
+          const count = await one<{ n: string }>(
+            client,
+            'SELECT count(*) AS n FROM attachments WHERE request_id = $1 AND org_id = $2',
+            [request.id, p.org.id],
+          );
+          if (Number(count?.n ?? 0) >= MAX_ATTACHMENTS_PER_REQUEST) {
+            throw badRequest(`A request can have at most ${MAX_ATTACHMENTS_PER_REQUEST} attachments.`);
+          }
+          return one<{ id: string }>(
+            client,
+            `INSERT INTO attachments (org_id, request_id, uploader_id, filename, content_type, size_bytes, storage_key)
+             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+            [p.org.id, request.id, p.user.id, filename, file.mimetype, file.size, storageKey],
+          );
+        });
+      } catch (error) {
+        await fs.promises.unlink(filePath).catch(() => undefined);
+        throw error;
+      }
       await audit(db, req, { orgId: p.org.id, actorId: p.user.id, action: 'request.attachment_added', targetType: 'request', targetId: request.id, metadata: { filename } });
       res.status(201).json({ id: row!.id, filename });
     }),
@@ -455,7 +512,11 @@ export function requestRoutes({ db, config, slots }: Deps): Router {
         limit: 100,
         offset: 0,
       });
-      const decided = await many<{ request_id: string }>(db, 'SELECT request_id FROM approvals WHERE approver_id = $1', [p.user.id]);
+      const decided = await many<{ request_id: string }>(
+        db,
+        "SELECT request_id FROM approvals WHERE approver_id = $1 AND decision = 'approved'",
+        [p.user.id],
+      );
       const done = new Set(decided.map((d) => d.request_id));
       const limit = BigInt(p.membership.approval_limit_cents);
       const rows = result.rows

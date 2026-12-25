@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { api, query } from '../api';
+import { FormEvent, useEffect, useRef, useState } from 'react';
+import { api, ApiError, query } from '../api';
 import { actionLabel, centsFromInput, dateTime, inputFromCents, relative } from '../format';
 import { useSession } from '../session';
 import {
@@ -8,13 +8,21 @@ import {
 
 export function Settings() {
   const { can } = useSession();
+  const canSettings = can('settings.manage');
+  const canKeys = can('apikeys.manage');
   return (
     <>
       <PageHeader title="Settings" subtitle="Workspace policy and integrations." />
-      <div className="stack stack--lg">
-        {can('settings.manage') ? <OrgSettings /> : null}
-        {can('apikeys.manage') ? <ApiKeys /> : null}
-      </div>
+      {!canSettings && !canKeys ? (
+        <Alert tone="info" title="You do not have permission to manage workspace settings.">
+          <p>Ask a workspace administrator if you need changes to policy or API keys.</p>
+        </Alert>
+      ) : (
+        <div className="stack stack--lg">
+          {canSettings ? <OrgSettings /> : null}
+          {canKeys ? <ApiKeys /> : null}
+        </div>
+      )}
     </>
   );
 }
@@ -22,7 +30,7 @@ export function Settings() {
 function OrgSettings() {
   const toast = useToast();
   const { refresh } = useSession();
-  const { data, error } = useLoad(
+  const { data, error, loading } = useLoad(
     () => api.get<{ org: { name: string; slug: string; plan: string; domain: string; dual_approval_cents: number }; counts: { members: number; departments: number; vendors: number } }>('/org'),
     [],
   );
@@ -31,12 +39,19 @@ function OrgSettings() {
     if (data) setForm({ name: data.org.name, threshold: inputFromCents(data.org.dual_approval_cents) });
   }, [data]);
   const save = useSubmit(async () => {
-    await api.patch('/org', { name: form.name, dual_approval_cents: centsFromInput(form.threshold) });
+    const dual_approval_cents = centsFromInput(form.threshold);
+    if (!Number.isFinite(dual_approval_cents)) {
+      throw new ApiError(400, 'validation_error', 'Enter a valid approval threshold.', {
+        dual_approval_cents: 'Enter a valid non-negative dollar amount.',
+      });
+    }
+    await api.patch('/org', { name: form.name, dual_approval_cents });
     await refresh();
     toast('Workspace settings saved');
   });
   if (error) return <ErrorAlert error={error} />;
-  if (!data) return <Loading />;
+  if (loading && !data) return <Loading />;
+  if (!data) return null;
   return (
     <form onSubmit={save.run} noValidate className="stack stack--lg">
       <section className="form-section" aria-labelledby="org-heading">
@@ -94,33 +109,56 @@ interface ApiKey {
 
 function ApiKeys() {
   const toast = useToast();
-  const { data, error, reload } = useLoad(() => api.get<{ keys: ApiKey[] }>('/api-keys'), []);
+  const { data, error, loading, reload } = useLoad(() => api.get<{ keys: ApiKey[] }>('/api-keys'), []);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: '', scope: 'read' });
   const [created, setCreated] = useState('');
+  const revokingRef = useRef<Set<string>>(new Set());
+  const [revoking, setRevoking] = useState<Record<string, boolean>>({});
+  const [revokeError, setRevokeError] = useState<unknown>(null);
   const create = useSubmit(async () => {
     const res = await api.post<{ key: string }>('/api-keys', form);
     setCreated(res.key);
     setForm({ name: '', scope: 'read' });
     reload();
   });
+  const openCreate = () => {
+    setCreated('');
+    setForm({ name: '', scope: 'read' });
+    create.setError(null);
+    setOpen(true);
+  };
+  const closeCreate = () => {
+    setOpen(false);
+    setCreated('');
+    setForm({ name: '', scope: 'read' });
+    create.setError(null);
+  };
   const revoke = async (key: ApiKey) => {
-    await api.delete(`/api-keys/${key.id}`);
-    toast(`${key.name} revoked`);
-    reload();
+    if (revokingRef.current.has(key.id)) return;
+    revokingRef.current.add(key.id);
+    setRevoking((prev) => ({ ...prev, [key.id]: true }));
+    setRevokeError(null);
+    try {
+      await api.delete(`/api-keys/${encodeURIComponent(key.id)}`);
+      toast(`${key.name} revoked`);
+      reload();
+    } catch (err) {
+      setRevokeError(err);
+    } finally {
+      revokingRef.current.delete(key.id);
+      setRevoking((prev) => {
+        const next = { ...prev };
+        delete next[key.id];
+        return next;
+      });
+    }
   };
   return (
     <section className="card" aria-labelledby="keys-title">
       <div className="card__header">
         <h2 id="keys-title">API keys</h2>
-        <button
-          className="btn btn--secondary btn--sm"
-          type="button"
-          onClick={() => {
-            setCreated('');
-            setOpen(true);
-          }}
-        >
+        <button className="btn btn--secondary btn--sm" type="button" onClick={openCreate}>
           <Icon name="key" small />
           Create key
         </button>
@@ -131,9 +169,10 @@ function ApiKeys() {
         </p>
       </div>
       <ErrorAlert error={error} />
-      {!data ? (
+      <ErrorAlert error={revokeError} />
+      {loading && !data ? (
         <Loading />
-      ) : data.keys.length === 0 ? (
+      ) : !data ? null : data.keys.length === 0 ? (
         <Empty icon="key" title="No API keys yet" />
       ) : (
         <div className="table-wrap">
@@ -163,7 +202,13 @@ function ApiKeys() {
                   <td>{k.revoked_at ? <Badge tone="danger">Revoked</Badge> : relative(k.last_used_at)}</td>
                   <td className="text-right">
                     {!k.revoked_at ? (
-                      <button className="btn btn--ghost btn--sm" type="button" onClick={() => void revoke(k)}>
+                      <button
+                        className="btn btn--ghost btn--sm"
+                        type="button"
+                        disabled={Boolean(revoking[k.id])}
+                        aria-busy={Boolean(revoking[k.id])}
+                        onClick={() => void revoke(k)}
+                      >
                         Revoke
                       </button>
                     ) : null}
@@ -177,7 +222,7 @@ function ApiKeys() {
       <Dialog
         open={open}
         title={created ? 'Copy your new key' : 'Create an API key'}
-        onClose={() => setOpen(false)}
+        onClose={closeCreate}
         onSubmit={create.run}
         actions={
           created ? null : (
@@ -193,10 +238,11 @@ function ApiKeys() {
           </Alert>
         ) : (
           <>
+            <ErrorAlert error={create.error} />
             <Field label="Name" hint="Where the key is used, e.g. “ERP sync”." error={fieldError(create.error, 'name')}>
               {(p) => <input {...p} className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
             </Field>
-            <Field label="Access">
+            <Field label="Access" error={fieldError(create.error, 'scope')}>
               {(p) => (
                 <select {...p} className="select" value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })}>
                   <option value="read">Read only</option>
@@ -226,7 +272,7 @@ interface AuditEvent {
 export function Audit() {
   const [filters, setFilters] = useState({ action: '', page: 1 });
   const [draft, setDraft] = useState('');
-  const { data, error } = useLoad(
+  const { data, error, loading } = useLoad(
     () => api.get<{ page: number; pageSize: number; total: number; events: AuditEvent[] }>(`/audit${query({ action: filters.action, page: filters.page, pageSize: 50 })}`),
     [filters.action, filters.page],
   );
@@ -266,9 +312,9 @@ export function Audit() {
           </button>
         </form>
         <ErrorAlert error={error} />
-        {!data ? (
+        {loading && !data ? (
           <Loading rows={10} />
-        ) : data.events.length === 0 ? (
+        ) : !data ? null : data.events.length === 0 ? (
           <Empty icon="shield" title="No events match" />
         ) : (
           <>
@@ -324,11 +370,19 @@ export function Staff() {
   );
   const [locking, setLocking] = useState<{ id: string; name: string; locked: boolean } | null>(null);
   const lock = useSubmit(async () => {
-    await api.post(`/admin/users/${locking!.id}/lock`, { locked: !locking!.locked });
+    await api.post(`/admin/users/${encodeURIComponent(locking!.id)}/lock`, { locked: !locking!.locked });
     toast(locking!.locked ? `${locking!.name} unlocked` : `${locking!.name} locked and signed out`);
     setLocking(null);
     users.reload();
   });
+  const openLock = (target: { id: string; name: string; locked: boolean }) => {
+    lock.setError(null);
+    setLocking(target);
+  };
+  const closeLock = () => {
+    setLocking(null);
+    lock.setError(null);
+  };
   return (
     <>
       <PageHeader title="Staff console" subtitle="Keystone platform support. Every action here is audited." />
@@ -337,9 +391,10 @@ export function Staff() {
           <div className="card__header">
             <h2 id="orgs-title">Workspaces</h2>
           </div>
-          {!orgs.data ? (
+          <ErrorAlert error={orgs.error} />
+          {orgs.loading && !orgs.data ? (
             <Loading />
-          ) : (
+          ) : !orgs.data ? null : (
             <div className="table-wrap">
               <table className="table">
                 <thead>
@@ -392,12 +447,23 @@ export function Staff() {
               Search
             </button>
           </form>
-          {!users.data ? (
+          <ErrorAlert error={users.error} />
+          {users.loading && !users.data ? (
             <Loading />
-          ) : (
+          ) : !users.data ? null : (
             <>
               <div className="table-wrap">
                 <table className="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">User</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Last active</th>
+                      <th scope="col" className="text-right">
+                        <span className="visually-hidden">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
                   <tbody>
                     {users.data.users.map((u) => (
                       <tr key={u.id}>
@@ -411,7 +477,7 @@ export function Staff() {
                         <td>{relative(u.last_login_at)}</td>
                         <td className="text-right">
                           {!u.is_staff ? (
-                            <button className="btn btn--ghost btn--sm" type="button" onClick={() => setLocking({ id: u.id, name: u.name, locked: u.locked })}>
+                            <button className="btn btn--ghost btn--sm" type="button" onClick={() => openLock({ id: u.id, name: u.name, locked: u.locked })}>
                               {u.locked ? 'Unlock' : 'Lock'}
                             </button>
                           ) : null}
@@ -429,7 +495,7 @@ export function Staff() {
       <Dialog
         open={locking !== null}
         title={locking?.locked ? `Unlock ${locking.name}?` : `Lock ${locking?.name}?`}
-        onClose={() => setLocking(null)}
+        onClose={closeLock}
         onSubmit={lock.run}
         actions={
           <button className={locking?.locked ? 'btn btn--primary' : 'btn btn--danger'} type="submit" aria-busy={lock.busy}>

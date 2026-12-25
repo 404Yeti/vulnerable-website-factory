@@ -43,6 +43,7 @@ export interface Principal {
   sessionHash?: string;
   csrf?: string;
   apiKeyId?: string;
+  apiKeyScope?: 'read' | 'write';
 }
 
 declare module 'express-serve-static-core' {
@@ -173,6 +174,7 @@ async function fromApiKey(db: Pool, key: string): Promise<Principal | null> {
     membership: scoped.membership,
     permissions: new Set(granted),
     apiKeyId: row.key_id,
+    apiKeyScope: row.scope,
   };
 }
 
@@ -185,6 +187,9 @@ export function authenticate(db: Pool) {
       if (auth?.startsWith('Bearer ')) {
         const principal = await fromApiKey(db, auth.slice(7).trim());
         if (!principal) throw new HttpError(401, 'unauthenticated', 'That API key is not valid.');
+        if (principal.kind === 'api_key' && principal.apiKeyScope === 'read' && UNSAFE.has(req.method)) {
+          throw forbidden('This API key is read-only.');
+        }
         req.principal = principal;
         return next();
       }

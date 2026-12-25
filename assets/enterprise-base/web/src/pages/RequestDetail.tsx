@@ -9,14 +9,14 @@ import {
 import { RequestSummary } from './Requests';
 
 interface Detail {
-  request: RequestSummary & { description: string; vendor_id: string | null; department_id: string; submitted_at: string | null; decided_at: string | null };
+  request: RequestSummary & { description: string; vendor_id: string | null; department_id: string; decided_at: string | null };
   lines: { id: string; position: number; description: string; quantity: number; unit_cents: number }[];
   approvals: { id: string; decision: string; note: string; created_at: string; approver_name: string; approver_title: string }[];
   approvalsNeeded: number;
   approvalsHave: number;
   comments: { id: string; body: string; html: string; created_at: string; author_name: string }[];
   attachments: { id: string; filename: string; content_type: string; size_bytes: number; created_at: string; uploader_name: string }[];
-  history: { action: string; created_at: string; actor_name: string | null }[];
+  history: { id?: string; action: string; created_at: string; actor_name: string | null }[];
   can: { edit: boolean; submit: boolean; cancel: boolean; decide: boolean; fulfil: boolean; comment: boolean; attach: boolean };
 }
 
@@ -39,7 +39,8 @@ export function RequestDetail() {
   const navigate = useNavigate();
   const toast = useToast();
   const { refresh } = useSession();
-  const { data, error, reload } = useLoad(() => api.get<Detail>(`/requests/${encodeURIComponent(id)}`), [id]);
+  const encodedId = encodeURIComponent(id);
+  const { data, error, loading, reload } = useLoad(() => api.get<Detail>(`/requests/${encodedId}`), [id]);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [note, setNote] = useState('');
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -47,7 +48,7 @@ export function RequestDetail() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const decide = useSubmit(async () => {
-    const result = await api.post<{ status: string; approvalsNeeded: number; approvalsHave: number }>(`/requests/${id}/decision`, { decision: decision!, note });
+    const result = await api.post<{ status: string; approvalsNeeded: number; approvalsHave: number }>(`/requests/${encodedId}/decision`, { decision: decision!, note });
     setDecision(null);
     setNote('');
     toast(
@@ -55,30 +56,49 @@ export function RequestDetail() {
         ? `Approval recorded. ${result.approvalsHave} of ${result.approvalsNeeded} approvals in.`
         : `Request ${result.status === 'changes_requested' ? 'sent back' : result.status}.`,
     );
-    void refresh();
+    try {
+      await refresh();
+    } catch {
+      // Session refresh is best-effort after decision succeeds.
+    }
     reload();
   });
 
+  const openDecision = (next: Decision) => {
+    setNote('');
+    decide.setError(null);
+    setDecision(next);
+  };
+
+  const closeDecision = () => {
+    setDecision(null);
+    setNote('');
+    decide.setError(null);
+  };
+
   const [actBusy, setActBusy] = useState(false);
+  const actBusyRef = useRef(false);
   const [actError, setActError] = useState<unknown>(null);
   const act = async (path: string, body: Record<string, unknown>, message: string) => {
-    if (actBusy) return;
+    if (actBusyRef.current) return;
+    actBusyRef.current = true;
     setActBusy(true);
     setActError(null);
     try {
-      await api.post(`/requests/${id}/${path}`, body);
+      await api.post(`/requests/${encodedId}/${path}`, body);
       toast(message);
       reload();
     } catch (err) {
       setActError(err);
     } finally {
+      actBusyRef.current = false;
       setActBusy(false);
       setConfirmCancel(false);
     }
   };
 
   const postComment = useSubmit(async () => {
-    await api.post(`/requests/${id}/comments`, { body: comment });
+    await api.post(`/requests/${encodedId}/comments`, { body: comment });
     setComment('');
     reload();
   });
@@ -88,7 +108,7 @@ export function RequestDetail() {
     if (!file) throw new ApiError(400, 'bad_request', 'Choose a file to upload.');
     const form = new FormData();
     form.append('file', file);
-    await api.post(`/requests/${id}/attachments`, form);
+    await api.post(`/requests/${encodedId}/attachments`, form);
     if (fileRef.current) fileRef.current.value = '';
     toast(`${file.name} attached`);
     reload();
@@ -106,18 +126,38 @@ export function RequestDetail() {
       </>
     );
   }
-  if (!data) {
+  if (loading && !data) {
     return (
       <>
         <h1 className="visually-hidden">Purchase request</h1>
-        <ErrorAlert error={error} />
         <Loading rows={8} />
+      </>
+    );
+  }
+  if (!data) {
+    return (
+      <>
+        <PageHeader title="Could not load request" />
+        <ErrorAlert error={error} />
       </>
     );
   }
 
   const r = data.request;
   const total = data.lines.reduce((sum, l) => sum + l.quantity * l.unit_cents, 0);
+  const latestChangesRequest = data.approvals
+    .filter((a) => a.decision === 'changes_requested')
+    .reduce<Detail['approvals'][number] | null>(
+      (latest, entry) => (!latest || new Date(entry.created_at).getTime() >= new Date(latest.created_at).getTime() ? entry : latest),
+      null,
+    );
+  const historyKeyCounts = new Map<string, number>();
+  const historyRows = data.history.map((h) => {
+    const base = h.id ?? `${h.created_at}|${h.action}|${h.actor_name ?? ''}`;
+    const seen = historyKeyCounts.get(base) ?? 0;
+    historyKeyCounts.set(base, seen + 1);
+    return { item: h, key: seen === 0 ? base : `${base}#${seen}` };
+  });
 
   return (
     <div className="stack stack--lg">
@@ -138,20 +178,20 @@ export function RequestDetail() {
           </Link>
         ) : null}
         {data.can.submit ? (
-          <button className="btn btn--primary" type="button" aria-busy={actBusy} onClick={() => void act('submit', {}, 'Submitted for approval')}>
+          <button className="btn btn--primary" type="button" disabled={actBusy} aria-busy={actBusy} onClick={() => void act('submit', {}, 'Submitted for approval')}>
             <Icon name="send" small />
             Submit
           </button>
         ) : null}
         {data.can.decide ? (
           <>
-            <button className="btn btn--secondary" type="button" onClick={() => setDecision('changes_requested')}>
+            <button className="btn btn--secondary" type="button" onClick={() => openDecision('changes_requested')}>
               Request changes
             </button>
-            <button className="btn btn--danger" type="button" onClick={() => setDecision('rejected')}>
+            <button className="btn btn--danger" type="button" onClick={() => openDecision('rejected')}>
               Reject
             </button>
-            <button className="btn btn--primary" type="button" onClick={() => setDecision('approved')}>
+            <button className="btn btn--primary" type="button" onClick={() => openDecision('approved')}>
               <Icon name="check" small />
               Approve
             </button>
@@ -161,6 +201,7 @@ export function RequestDetail() {
           <button
             className="btn btn--primary"
             type="button"
+            disabled={actBusy}
             aria-busy={actBusy}
             onClick={() => {
               const step = r.status === 'approved' ? 'ordered' : 'received';
@@ -183,9 +224,9 @@ export function RequestDetail() {
           <p>Only the requester and workspace administrators can see this request.</p>
         </Alert>
       ) : null}
-      {r.status === 'changes_requested' && data.approvals.length ? (
+      {r.status === 'changes_requested' ? (
         <Alert tone="warning" title="Changes requested">
-          <p>{data.approvals[data.approvals.length - 1]!.note}</p>
+          <p>{latestChangesRequest?.note || 'An approver asked for updates before approving this request.'}</p>
         </Alert>
       ) : null}
 
@@ -288,18 +329,20 @@ export function RequestDetail() {
                   </div>
                 </article>
               ))}
-              <form className="stack" onSubmit={postComment.run}>
-                <Field label="Add a comment" hint="Supports **bold**, _italic_, `code`, [links](https://…) and @mentions.">
-                  {(p) => <textarea {...p} className="textarea" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />}
-                </Field>
-                <ErrorAlert error={postComment.error} />
-                <div className="cluster">
-                  <button className="btn btn--secondary" type="submit" aria-busy={postComment.busy} disabled={!comment.trim()}>
-                    <Icon name="message" small />
-                    Comment
-                  </button>
-                </div>
-              </form>
+              {data.can.comment ? (
+                <form className="stack" onSubmit={postComment.run}>
+                  <Field label="Add a comment" hint="Supports **bold**, _italic_, `code`, [links](https://…) and @mentions.">
+                    {(p) => <textarea {...p} className="textarea" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} />}
+                  </Field>
+                  <ErrorAlert error={postComment.error} />
+                  <div className="cluster">
+                    <button className="btn btn--secondary" type="submit" aria-busy={postComment.busy} disabled={!comment.trim()}>
+                      <Icon name="message" small />
+                      Comment
+                    </button>
+                  </div>
+                </form>
+              ) : null}
             </div>
           </section>
         </div>
@@ -378,8 +421,8 @@ export function RequestDetail() {
             </div>
             <div className="card__body">
               <ol className="timeline">
-                {data.history.map((h, i) => (
-                  <li key={i} className="timeline__item">
+                {historyRows.map(({ item: h, key }) => (
+                  <li key={key} className="timeline__item">
                     <Avatar label={initials(h.actor_name ?? 'System')} />
                     <div>
                       <p className="text-sm">
@@ -398,7 +441,7 @@ export function RequestDetail() {
       <Dialog
         open={decision !== null}
         title={decision ? DECISION_COPY[decision].title : ''}
-        onClose={() => setDecision(null)}
+        onClose={closeDecision}
         onSubmit={(e: FormEvent) => void decide.run(e)}
         actions={
           decision ? (
@@ -426,7 +469,7 @@ export function RequestDetail() {
           void act('cancel', {}, 'Request cancelled');
         }}
         actions={
-          <button className="btn btn--danger" type="submit" aria-busy={actBusy}>
+          <button className="btn btn--danger" type="submit" disabled={actBusy} aria-busy={actBusy}>
             Cancel request
           </button>
         }

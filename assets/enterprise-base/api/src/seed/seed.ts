@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { Pool, PoolClient } from 'pg';
 import { tx } from '../db/pool';
-import { hashPassword, randomToken, sha256 } from '../security/crypto';
+import { hashPassword, randomToken, sha256, unusableHash } from '../security/crypto';
 import { ChallengeSeed, PLAYERS, placeFlag, SeedContext } from './challenge';
 import { COMMENTS, FIRST_NAMES, LAST_NAMES, MONTHS, ORGS, REQUEST_TEMPLATES, VENDOR_CATEGORY } from './data';
 
@@ -43,11 +43,6 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/** A hash no password can match: random key material in the stored format. */
-function unusableHash(): string {
-  return `scrypt$${crypto.randomBytes(16).toString('base64url')}$${crypto.randomBytes(32).toString('base64url')}`;
-}
-
 export async function seed(pool: Pool, options: SeedOptions): Promise<SeedSummary> {
   const rand = mulberry32(options.seed ?? 20260115);
   const int = (min: number, max: number) => min + Math.floor(rand() * (max - min + 1));
@@ -74,7 +69,9 @@ export async function seed(pool: Pool, options: SeedOptions): Promise<SeedSummar
   let users = 0;
   let requests = 0;
   let challenge: ChallengeSeed | undefined;
+  const writtenFiles: string[] = [];
 
+  try {
   await tx(pool, async (client) => {
     const ctx: SeedContext = {
       orgs: new Map(),
@@ -83,6 +80,9 @@ export async function seed(pool: Pool, options: SeedOptions): Promise<SeedSummar
         const n = (seq.get(slug) ?? 1000) + 1;
         seq.set(slug, n);
         return `PR-${n}`;
+      },
+      trackUpload(filePath) {
+        writtenFiles.push(filePath);
       },
     };
 
@@ -139,11 +139,14 @@ export async function seed(pool: Pool, options: SeedOptions): Promise<SeedSummar
 
       for (const [role, code, title] of roles.slice(0, spec.people)) {
         let name: string;
-        do name = `${pick(FIRST_NAMES)} ${pick(LAST_NAMES)}`;
-        while (usedNames.has(name));
+        let handle: string;
+        let email: string;
+        do {
+          name = `${pick(FIRST_NAMES)} ${pick(LAST_NAMES)}`;
+          handle = name.toLowerCase().replace(/[^a-z]+/g, '.');
+          email = `${handle}@${spec.domain}`;
+        } while (usedNames.has(name) || usedEmails.has(email));
         usedNames.add(name);
-        const handle = name.toLowerCase().replace(/[^a-z]+/g, '.');
-        const email = `${handle}@${spec.domain}`;
         usedEmails.add(email);
         const userId = await insertUser(name, email, title, unusableHash(), int(200, 400));
         const limit = role === 'admin' ? 25_000_000 : role === 'approver' ? pick([2_500_000, 5_000_000, 10_000_000]) : 0;
@@ -279,7 +282,9 @@ export async function seed(pool: Pool, options: SeedOptions): Promise<SeedSummar
           const content = csv
             ? `description,quantity,unit_price\n${lines.map((l) => `"${l.description}",${l.quantity},${(l.unit / 100).toFixed(2)}`).join('\n')}\n`
             : `Quotation for ${title}\nValid for 30 days.\n\n${lines.map((l) => `${l.quantity} x ${l.description} @ ${(l.unit / 100).toFixed(2)}`).join('\n')}\n`;
-          fs.writeFileSync(path.join(options.uploadDir, key), content, { mode: 0o600 });
+          const filePath = path.join(options.uploadDir, key);
+          fs.writeFileSync(filePath, content, { mode: 0o600 });
+          writtenFiles.push(filePath);
           await client.query(
             `INSERT INTO attachments (org_id, request_id, uploader_id, filename, content_type, size_bytes, storage_key, created_at)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
@@ -329,6 +334,16 @@ export async function seed(pool: Pool, options: SeedOptions): Promise<SeedSummar
       );
     }
   });
+  } catch (error) {
+    for (const filePath of writtenFiles) {
+      try {
+        fs.rmSync(filePath, { force: true });
+      } catch {
+        // ignore cleanup error
+      }
+    }
+    throw error;
+  }
 
   return {
     orgs: ORGS.length,

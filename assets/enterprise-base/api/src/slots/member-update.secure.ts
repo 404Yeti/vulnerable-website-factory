@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { one } from '../db/pool';
+import { many, one } from '../db/pool';
 import { forbidden, notFound, parse, badRequest } from '../http/errors';
 import { manageableRoles, ROLES } from '../security/rbac';
 import { MemberUpdate } from './types';
@@ -16,9 +16,9 @@ const Input = z
 const memberUpdate: MemberUpdate = async (db, { orgId, actor, memberId, input }) => {
   const changes = parse(Input, input);
   if (!/^\d{1,18}$/.test(memberId)) throw notFound('Member');
-  const target = await one<{ id: string; user_id: string; role: string }>(
+  const target = await one<{ id: string; user_id: string; role: string; status: string }>(
     db,
-    'SELECT id, user_id, role FROM memberships WHERE id = $1 AND org_id = $2 FOR UPDATE',
+    'SELECT id, user_id, role, status FROM memberships WHERE id = $1 AND org_id = $2 FOR UPDATE',
     [memberId, orgId],
   );
   if (!target) throw notFound('Member');
@@ -29,13 +29,17 @@ const memberUpdate: MemberUpdate = async (db, { orgId, actor, memberId, input })
   if (target.user_id === actor.userId && (changes.role || changes.status)) {
     throw forbidden('Ask another administrator to change your own role or status.');
   }
-  if (target.role === 'owner' && (changes.role && changes.role !== 'owner' || changes.status === 'suspended')) {
-    const owners = await one<{ n: string }>(
+  if (
+    target.role === 'owner' &&
+    target.status === 'active' &&
+    ((changes.role && changes.role !== 'owner') || changes.status === 'suspended')
+  ) {
+    const owners = await many<{ id: string }>(
       db,
-      "SELECT count(*) AS n FROM memberships WHERE org_id = $1 AND role = 'owner' AND status = 'active'",
+      "SELECT id FROM memberships WHERE org_id = $1 AND role = 'owner' AND status = 'active' ORDER BY id FOR UPDATE",
       [orgId],
     );
-    if (Number(owners?.n) <= 1) throw badRequest('A workspace needs at least one active owner.');
+    if (owners.length <= 1) throw badRequest('A workspace needs at least one active owner.');
   }
   if (changes.department_id) {
     const dept = await one(db, 'SELECT 1 FROM departments WHERE id = $1 AND org_id = $2', [changes.department_id, orgId]);

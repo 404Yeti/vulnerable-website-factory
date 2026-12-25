@@ -16,7 +16,7 @@ export function createApp(deps: Deps): Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', deps.config.trustProxy ? 1 : false);
-  app.use(securityHeaders);
+  app.use(securityHeaders(deps.config.cookieSecure));
 
   app.get('/healthz', (_req, res) => {
     res.type('text/plain').send('ok');
@@ -46,6 +46,7 @@ export function createApp(deps: Deps): Express {
     app.use(
       '/assets',
       express.static(path.join(deps.config.webDir, 'assets'), { immutable: true, maxAge: '365d', index: false }),
+      (_req, _res, next) => next(notFound('Asset')),
     );
     app.use(express.static(deps.config.webDir, { index: false, maxAge: '1h' }));
     app.get('*', (_req, res) => {

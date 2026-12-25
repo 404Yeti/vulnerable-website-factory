@@ -9,8 +9,9 @@ function bool(name: string, fallback: boolean): boolean {
 function int(name: string, fallback: number): number {
   const raw = process.env[name];
   if (raw === undefined || raw === '') return fallback;
+  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be a positive integer`);
   const value = Number.parseInt(raw, 10);
-  if (!Number.isFinite(value)) throw new Error(`${name} must be an integer`);
+  if (!Number.isSafeInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
   return value;
 }
 

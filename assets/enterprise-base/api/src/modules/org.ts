@@ -106,13 +106,21 @@ export function orgRoutes({ db, slots }: Deps): Router {
       const p = requirePermission(req, 'departments.manage');
       const id = parse(Id, req.params.id);
       const body = parse(DepartmentInput.partial().strict(), req.body);
-      const row = await one(
-        db,
-        `UPDATE departments SET name = coalesce($1, name), code = coalesce($2, code),
-                budget_cents = coalesce($3, budget_cents), restricted = coalesce($4, restricted)
-          WHERE id = $5 AND org_id = $6 RETURNING id`,
-        [body.name ?? null, body.code ?? null, body.budget_cents ?? null, body.restricted ?? null, id, p.org.id],
-      );
+      let row;
+      try {
+        row = await one(
+          db,
+          `UPDATE departments SET name = coalesce($1, name), code = coalesce($2, code),
+                  budget_cents = coalesce($3, budget_cents), restricted = coalesce($4, restricted)
+            WHERE id = $5 AND org_id = $6 RETURNING id`,
+          [body.name ?? null, body.code ?? null, body.budget_cents ?? null, body.restricted ?? null, id, p.org.id],
+        );
+      } catch (error) {
+        if ((error as { code?: string }).code === '23505') {
+          throw conflict('A department with that code already exists.');
+        }
+        throw error;
+      }
       if (!row) throw notFound('Department');
       await audit(db, req, { orgId: p.org.id, actorId: p.user.id, action: 'department.updated', targetType: 'department', targetId: id, metadata: body });
       res.json({ ok: true });
@@ -254,7 +262,11 @@ export function orgRoutes({ db, slots }: Deps): Router {
     route(async (req, res) => {
       const p = requirePermission(req, 'members.manage');
       const id = parse(Id, req.params.id);
-      const row = await one(db, 'UPDATE invites SET revoked_at = now() WHERE id = $1 AND org_id = $2 AND accepted_at IS NULL RETURNING id', [id, p.org.id]);
+      const row = await one(
+        db,
+        'UPDATE invites SET revoked_at = now() WHERE id = $1 AND org_id = $2 AND accepted_at IS NULL AND revoked_at IS NULL RETURNING id',
+        [id, p.org.id],
+      );
       if (!row) throw notFound('Invitation');
       await audit(db, req, { orgId: p.org.id, actorId: p.user.id, action: 'invite.revoked', targetType: 'invite', targetId: id });
       res.json({ ok: true });

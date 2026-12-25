@@ -9,16 +9,18 @@
       "industry": "healthcare",
       "difficulty": "easy",
       "shape": "single",
-      "status": "built"
+      "status": "built",
+      "notes": "External standalone reference build (maintained outside this repository)."
     },
     {
       "id": "ledgerly-idor",
       "class": "V04",
       "also_classes": [],
       "industry": "saas-admin",
-      "difficulty": "medium",
+      "difficulty": "easy",
       "shape": "single",
-      "status": "built"
+      "status": "built",
+      "notes": "Bundled standalone lab in examples/ledgerly-idor/."
     },
     {
       "id": "keystone-larkspur-chain",
@@ -27,9 +29,10 @@
         "V08"
       ],
       "industry": "procurement",
-      "difficulty": "expert",
+      "difficulty": "hard",
       "shape": "chain",
-      "status": "built"
+      "status": "built",
+      "notes": "Bundled enterprise-profile chain in examples/keystone-larkspur-chain/."
     },
     {
       "id": "keystone-larkspur-file-chain",
@@ -38,9 +41,10 @@
         "V08"
       ],
       "industry": "procurement",
-      "difficulty": "expert",
+      "difficulty": "hard",
       "shape": "chain",
-      "status": "built"
+      "status": "built",
+      "notes": "Bundled enterprise-profile chain in examples/keystone-larkspur-file-chain/."
     },
     {
       "id": "tideport-sqli",
@@ -49,7 +53,8 @@
       "industry": "logistics",
       "difficulty": "easy",
       "shape": "single",
-      "status": "built"
+      "status": "built",
+      "notes": "External standalone reference build (maintained outside this repository)."
     }
   ]
 }

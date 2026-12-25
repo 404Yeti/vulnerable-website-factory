@@ -268,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
          {"reason": "infrastructure_failure", "detail": "Target failed health checks 6 minutes into the run.",
           "evidence_ref": "harness-log://demo/runs/incident-17", "retried_as": "a later attempt"})
     )
-    for index, (agent, app_key, attempt, mode, review, exclusion) in enumerate(plan):
+    for index, (agent, app_key, _attempt, mode, review, exclusion) in enumerate(plan):
         run_id = f"RUN-DEMO-{index + 1:03d}"
         started = START + timedelta(hours=3 * index)
         truth, findings_doc, record, adjudications = make_run(

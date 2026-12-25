@@ -22,6 +22,8 @@ describe('LAB_SLOTS selection', () => {
 
   it('rejects unknown slots and unsafe variant names', () => {
     assert.throws(() => parseSelection('request.delete=secure'), /unknown slot/);
+    assert.throws(() => parseSelection('toString=secure'), /unknown slot/);
+    assert.throws(() => parseSelection('request.read=secure=extra'), /malformed/);
     assert.throws(() => parseSelection('request.read=../../etc'), /bad variant/);
     assert.throws(() => parseSelection('request.read='), /bad variant/);
   });
@@ -55,6 +57,27 @@ describe('LAB_SLOTS selection', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('pruned slot files contain no tell-tale comments', () => {
+    const src = path.join(__dirname, '..', 'src', 'slots');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slots-clean-'));
+    try {
+      for (const file of fs.readdirSync(src)) fs.copyFileSync(path.join(src, file), path.join(dir, file));
+      const script = path.join(__dirname, '..', '..', '..', 'scripts', 'select-slots.cjs');
+      execFileSync(process.execPath, [script, 'invite.accept=unbound_email,attachment.fetch=any_member', dir], { stdio: 'pipe' });
+      for (const file of fs.readdirSync(dir)) {
+        if (!file.endsWith('.js')) continue;
+        const text = fs.readFileSync(path.join(dir, file), 'utf8');
+        const comments = text.match(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g) ?? [];
+        for (const comment of comments) {
+          assert.doesNotMatch(comment, /Vulnerable variant|LAB_SLOTS|exploit/i, `${file}: ${comment}`);
+        }
+        assert.doesNotMatch(text, /Vulnerable variant/i, file);
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('secure comment renderer', () => {
@@ -73,5 +96,11 @@ describe('secure comment renderer', () => {
       assert.doesNotMatch(render(input), /href="(?!https?:)/i, input);
       assert.doesNotMatch(render(input), /onmouseover="/i, input);
     }
+  });
+
+  it('preserves markdown-like tokens inside link URLs and inline code', () => {
+    const html = render('[doc](https://example.com/**a**/`b`) `**raw**`');
+    assert.match(html, /href="https:\/\/example\.com\/\*\*a\*\*\/`b`"/);
+    assert.match(html, /<code>\*\*raw\*\*<\/code>/);
   });
 });

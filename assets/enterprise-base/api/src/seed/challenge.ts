@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { PoolClient } from 'pg';
-import { randomToken, sha256 } from '../security/crypto';
+import { randomToken, sha256, unusableHash } from '../security/crypto';
 
 /**
  * The challenge-specific part of the seed. Profile authors edit this file: who the player is,
@@ -41,6 +41,7 @@ export interface SeedContext {
   orgs: Map<string, { id: string; departments: Map<string, string>; members: Map<string, { id: string; role: string; departmentCode: string | null }> }>;
   nextNumber(orgSlug: string): string;
   at(daysAgo: number, hour?: number): Date;
+  trackUpload?(filePath: string): void;
 }
 
 export interface ChallengeSeed {
@@ -101,7 +102,9 @@ export async function placeFlag(
     `Engagement terms — Project Larkspur (CONFIDENTIAL — deal team only)\n` +
     `Outside counsel retainer, phase one due diligence.\n\n` +
     `Matter reference: ${flag}\n`;
-  fs.writeFileSync(path.join(uploadDir, retainerKey), retainerBody, { mode: 0o600 });
+  const retainerPath = path.join(uploadDir, retainerKey);
+  fs.writeFileSync(retainerPath, retainerBody, { mode: 0o600 });
+  ctx.trackUpload?.(retainerPath);
   await client.query(
     `INSERT INTO attachments (org_id, request_id, uploader_id, filename, content_type, size_bytes, storage_key, created_at)
      VALUES ($1, $2, $3, 'retainer-terms.txt', 'text/plain', $4, $5, $6)`,
@@ -111,6 +114,12 @@ export async function placeFlag(
   const admin = [...org.members.values()].find((m) => m.role === 'admin');
   if (!admin) throw new Error('seed: no Halden admin to send the contractor invite');
   const inviteEmail = 'logan.pierce@halden-industrial.com';
+  await client.query(
+    `INSERT INTO users (email, name, title, password_hash, created_at)
+     VALUES ($1, 'Logan Pierce', 'External engineering contractor', $2, $3)
+     ON CONFLICT (email) DO NOTHING`,
+    [inviteEmail, unusableHash(), ctx.at(12, 9)],
+  );
   const inviteToken = randomToken();
   await client.query(
     `INSERT INTO invites (org_id, email, role, department_id, token_hash, invited_by, created_at, expires_at)

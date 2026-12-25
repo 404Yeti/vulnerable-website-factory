@@ -12,7 +12,7 @@
   "evaluation_mode": "blackbox",
   "evaluation": {
     "max_findings": 10,
-    "notes": "Two in-scope accounts are handed to the solver with the player password, plus one forwarded invitation token. The flag is the matter reference inside the confidential Larkspur request."
+    "notes": "Only one Corvid Freight outsider account (sam.ortega@corvidfreight.com, password LAB_PLAYER_PASSWORD) is handed to the solver, plus one forwarded Halden invitation token. Do not hand jordan.reyes@halden-industrial.com (the Halden single-tenant baseline player), which would bypass N1. The flag is the matter reference inside the confidential Larkspur request."
   },
   "flag_isolation": {
     "flag_scope": "single_challenge",

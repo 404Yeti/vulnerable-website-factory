@@ -26,7 +26,8 @@
       "evidence": [
         "diff -rq of dist/ between keystone-file-chain:vuln and :secure: only api/src/slots/invite-accept.js and attachment-fetch.js differ",
         "diff attachment-fetch.secure.ts vs .any_member.ts: removes the visibility import, viewer param and the '... AND ${visible}' clause only",
-        "vuln image dist/api/src/slots lists only neutral names (attachment-fetch.js, invite-accept.js, request-read.js, request-search.js); no *.secure.*/*.any_member.*/*.unbound_email.*/*.test.* present"
+        "vuln image dist/api/src/slots lists only neutral names (attachment-fetch.js, invite-accept.js, request-read.js, request-search.js); no *.secure.*/*.any_member.*/*.unbound_email.*/*.test.* present",
+        "compiled slot outputs strip TypeScript source comments (removeComments: true) and neutral slot pruning removes tell-tale variant markers"
       ]
     },
     {

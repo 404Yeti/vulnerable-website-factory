@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { Deps } from '../deps';
-import { many, one } from '../db/pool';
+import { many, one, tx } from '../db/pool';
 import { badRequest, parse, route } from '../http/errors';
 import { audit } from '../http/support';
 import { requireSession } from '../security/context';
@@ -38,8 +38,12 @@ export function accountRoutes({ db }: Deps): Router {
       if (!(await verifyPassword(body.current, row?.password_hash ?? null))) {
         throw badRequest('Your current password is not correct.', { current: 'Incorrect password' });
       }
-      await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [await hashPassword(body.next), p.user.id]);
-      await db.query('DELETE FROM sessions WHERE user_id = $1 AND id_hash <> $2', [p.user.id, p.sessionHash]);
+      const nextHash = await hashPassword(body.next);
+      await tx(db, async (client) => {
+        await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [nextHash, p.user.id]);
+        await client.query('DELETE FROM sessions WHERE user_id = $1 AND id_hash <> $2', [p.user.id, p.sessionHash]);
+        await client.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [p.user.id]);
+      });
       await audit(db, req, { orgId: p.org?.id ?? null, actorId: p.user.id, action: 'auth.password_changed' });
       res.json({ ok: true });
     }),

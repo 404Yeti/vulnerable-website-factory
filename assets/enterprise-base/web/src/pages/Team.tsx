@@ -1,6 +1,6 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api, query } from '../api';
+import { api, ApiError, query } from '../api';
 import { centsFromInput, date, inputFromCents, money, moneyCompact, relative } from '../format';
 import { useSession } from '../session';
 import {
@@ -78,7 +78,7 @@ function Members() {
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState({ q: '', role: '', page: 1 });
   const [editing, setEditing] = useState<Member | null>(null);
-  const { data, error, reload } = useLoad(
+  const { data, error, loading, reload } = useLoad(
     () => api.get<{ page: number; pageSize: number; total: number; manageableRoles: string[]; members: Member[] }>(`/members${query({ ...filters, pageSize: 25 })}`),
     [filters.q, filters.role, filters.page],
   );
@@ -119,9 +119,9 @@ function Members() {
         </button>
       </form>
       <ErrorAlert error={error} />
-      {!data ? (
+      {loading && !data ? (
         <Loading rows={8} />
-      ) : data.members.length === 0 ? (
+      ) : !data ? null : data.members.length === 0 ? (
         <Empty icon="users" title="No one matches those filters" />
       ) : (
         <>
@@ -195,10 +195,16 @@ function MemberDialog({ member, roles, onClose, onSaved }: { member: Member; rol
     status: member.status,
   });
   const { busy, error, run } = useSubmit(async () => {
-    await api.patch(`/members/${member.user_id}`, {
+    const approval_limit_cents = centsFromInput(form.limit);
+    if (!Number.isFinite(approval_limit_cents)) {
+      throw new ApiError(400, 'validation_error', 'Enter a valid approval limit.', {
+        approval_limit_cents: 'Enter a valid non-negative dollar amount.',
+      });
+    }
+    await api.patch(`/members/${encodeURIComponent(member.id)}`, {
       role: form.role,
       department_id: form.department_id || null,
-      approval_limit_cents: centsFromInput(form.limit),
+      approval_limit_cents,
       status: form.status,
     });
     toast(`${member.name} updated`);
@@ -258,14 +264,18 @@ function MemberDialog({ member, roles, onClose, onSaved }: { member: Member; rol
 }
 
 function Invites() {
+  const { session } = useSession();
   const toast = useToast();
   const departments = useDepartments();
-  const { data, error, reload } = useLoad(
+  const { data, error, loading, reload } = useLoad(
     () => api.get<{ invites: { id: string; email: string; role: string; created_at: string; expires_at: string; invited_by: string; department_name: string | null }[] }>('/invites'),
     [],
   );
   const [form, setForm] = useState({ email: '', role: 'requester', department_id: '' });
   const [link, setLink] = useState('');
+  const revokingRef = useRef<Set<string>>(new Set());
+  const [revoking, setRevoking] = useState<Record<string, boolean>>({});
+  const [revokeError, setRevokeError] = useState<unknown>(null);
   const invite = useSubmit(async () => {
     const res = await api.post<{ link: string }>('/invites', { ...form, department_id: form.department_id || null });
     setLink(`${window.location.origin}${res.link}`);
@@ -273,9 +283,24 @@ function Invites() {
     reload();
   });
   const revoke = async (id: string) => {
-    await api.delete(`/invites/${id}`);
-    toast('Invitation revoked');
-    reload();
+    if (revokingRef.current.has(id)) return;
+    revokingRef.current.add(id);
+    setRevoking((prev) => ({ ...prev, [id]: true }));
+    setRevokeError(null);
+    try {
+      await api.delete(`/invites/${encodeURIComponent(id)}`);
+      toast('Invitation revoked');
+      reload();
+    } catch (err) {
+      setRevokeError(err);
+    } finally {
+      revokingRef.current.delete(id);
+      setRevoking((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
   };
   return (
     <div className="split">
@@ -284,13 +309,22 @@ function Invites() {
           <h2 id="pending-title">Pending invitations</h2>
         </div>
         <ErrorAlert error={error} />
-        {!data ? (
+        <ErrorAlert error={revokeError} />
+        {loading && !data ? (
           <Loading />
-        ) : data.invites.length === 0 ? (
+        ) : !data ? null : data.invites.length === 0 ? (
           <Empty icon="send" title="No pending invitations" />
         ) : (
           <div className="table-wrap">
             <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Invitee</th>
+                  <th scope="col" className="text-right">
+                    <span className="visually-hidden">Actions</span>
+                  </th>
+                </tr>
+              </thead>
               <tbody>
                 {data.invites.map((i) => (
                   <tr key={i.id}>
@@ -302,7 +336,13 @@ function Invites() {
                       </span>
                     </td>
                     <td className="text-right">
-                      <button className="btn btn--ghost btn--sm" type="button" onClick={() => void revoke(i.id)}>
+                      <button
+                        className="btn btn--ghost btn--sm"
+                        type="button"
+                        disabled={Boolean(revoking[i.id])}
+                        aria-busy={Boolean(revoking[i.id])}
+                        onClick={() => void revoke(i.id)}
+                      >
                         Revoke
                       </button>
                     </td>
@@ -324,21 +364,21 @@ function Invites() {
               <code className="secret">{link}</code>
             </Alert>
           ) : null}
-          {invite.error && !fieldError(invite.error, 'email') ? <ErrorAlert error={invite.error} /> : null}
+          {invite.error && !(invite.error instanceof ApiError && Object.keys(invite.error.fields).length) ? <ErrorAlert error={invite.error} /> : null}
           <Field label="Work email" error={fieldError(invite.error, 'email')}>
             {(p) => <input {...p} className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />}
           </Field>
-          <Field label="Role">
+          <Field label="Role" error={fieldError(invite.error, 'role')}>
             {(p) => (
               <select {...p} className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
                 <option value="requester">Requester</option>
                 <option value="approver">Approver</option>
                 <option value="auditor">Auditor</option>
-                <option value="admin">Administrator</option>
+                {session?.membership?.role === 'owner' ? <option value="admin">Administrator</option> : null}
               </select>
             )}
           </Field>
-          <Field label="Department" optional>
+          <Field label="Department" optional error={fieldError(invite.error, 'department_id')}>
             {(p) => (
               <select {...p} className="select" value={form.department_id} onChange={(e) => setForm({ ...form, department_id: e.target.value })}>
                 <option value="">No department</option>
@@ -364,7 +404,7 @@ function Invites() {
 
 export function Departments() {
   const { can } = useSession();
-  const { data, error, reload } = useDepartments();
+  const { data, error, loading, reload } = useDepartments();
   const [editing, setEditing] = useState<Department | 'new' | null>(null);
   const budgets = can('budgets.view');
   return (
@@ -381,9 +421,9 @@ export function Departments() {
         ) : null}
       </PageHeader>
       <ErrorAlert error={error} />
-      {!data ? (
+      {loading && !data ? (
         <Loading rows={6} />
-      ) : (
+      ) : !data ? null : (
         <section className="card" aria-labelledby="dept-title">
           <h2 className="visually-hidden" id="dept-title">
             Departments
@@ -462,8 +502,14 @@ function DepartmentDialog({ department, onClose, onSaved }: { department: Depart
     restricted: department?.restricted ?? false,
   });
   const { busy, error, run } = useSubmit(async () => {
-    const body = { name: form.name, code: form.code, budget_cents: centsFromInput(form.budget), restricted: form.restricted };
-    if (department) await api.patch(`/departments/${department.id}`, body);
+    const budget_cents = centsFromInput(form.budget);
+    if (!Number.isFinite(budget_cents)) {
+      throw new ApiError(400, 'validation_error', 'Enter a valid annual budget.', {
+        budget_cents: 'Enter a valid non-negative dollar amount.',
+      });
+    }
+    const body = { name: form.name, code: form.code, budget_cents, restricted: form.restricted };
+    if (department) await api.patch(`/departments/${encodeURIComponent(department.id)}`, body);
     else await api.post('/departments', body);
     toast(department ? 'Department updated' : 'Department added');
     onSaved();
@@ -481,7 +527,7 @@ function DepartmentDialog({ department, onClose, onSaved }: { department: Depart
         </button>
       }
     >
-      {error && !Object.keys((error as { fields?: object }).fields ?? {}).length ? <ErrorAlert error={error} /> : null}
+      {error && !(error instanceof ApiError && Object.keys(error.fields).length) ? <ErrorAlert error={error} /> : null}
       <Field label="Name" error={fieldError(error, 'name')}>
         {(p) => <input {...p} className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
       </Field>

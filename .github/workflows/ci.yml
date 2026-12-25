@@ -5,9 +5,12 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   lint:
-    name: Lint (ruff)
+    name: Lint (ruff + shell syntax)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,17 +23,24 @@ jobs:
         run: pip install "ruff==0.17.8"
 
       - name: Lint first-party tooling
-        run: ruff check scripts tests
+        run: ruff check scripts tests examples/dashboard-demo/generate_demo.py examples/ledgerly-idor/oracle/oracle.py
+
+      - name: Check shell script syntax
+        run: bash -n start.sh scripts/*.sh
 
   package-tests:
-    name: Package tests + validators (Python)
+    name: Package tests + validators (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Run unit + package test suite
         run: python -m unittest discover -s tests -v
@@ -50,6 +60,12 @@ jobs:
             echo "No example manifests found to validate" >&2
             exit 1
           fi
+
+      - name: Validate Ledgerly example QA report
+        run: |
+          python scripts/validate_artifacts.py \
+            --truth examples/ledgerly-idor/artifacts/ground-truth.json \
+            --qa examples/ledgerly-idor/artifacts/qa-report.json
 
   enterprise-base:
     name: Enterprise base API tests (Node + Postgres)
@@ -85,6 +101,9 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      - name: Build React SPA
+        run: npm run build:web
 
       - name: API + slot oracle tests
         run: npm test

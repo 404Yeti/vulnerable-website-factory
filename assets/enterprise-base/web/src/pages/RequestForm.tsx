@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api';
 import { centsFromInput, inputFromCents, money } from '../format';
@@ -26,30 +26,40 @@ interface FormState {
 let lineKey = 0;
 const newLine = (description = '', quantity = '1', unit = ''): LineDraft => ({ key: ++lineKey, description, quantity, unit });
 
+const emptyForm = (departmentId: string): FormState => ({
+  title: '',
+  description: '',
+  category: 'Software',
+  department_id: departmentId,
+  vendor_id: '',
+  needed_by: '',
+  confidential: false,
+});
+
 export function RequestForm() {
   const { id } = useParams();
   const editing = Boolean(id);
   const navigate = useNavigate();
   const toast = useToast();
-  const { session } = useSession();
+  const { session, can } = useSession();
   const { departments, vendors } = useOptions();
   const categories = useLoad(() => api.get<{ categories: string[] }>('/meta/categories').then((r) => r.categories), []);
   const existing = useLoad(
     () => (id ? api.get<{ request: FormState & { status: string; number: string; vendor_id: string | null; needed_by: string | null }; lines: { description: string; quantity: number; unit_cents: number }[]; can: { edit: boolean } }>(`/requests/${encodeURIComponent(id)}`) : Promise.resolve(null)),
     [id],
   );
-  const [form, setForm] = useState<FormState>({
-    title: '',
-    description: '',
-    category: 'Software',
-    department_id: session?.membership?.department_id ?? '',
-    vendor_id: '',
-    needed_by: '',
-    confidential: false,
-  });
+  const [form, setForm] = useState<FormState>(() => emptyForm(session?.membership?.department_id ?? ''));
   const [lines, setLines] = useState<LineDraft[]>([newLine()]);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<unknown>(null);
+
+  useEffect(() => {
+    setForm(emptyForm(session?.membership?.department_id ?? ''));
+    setLines([newLine()]);
+    setError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   useEffect(() => {
     const data = existing.data;
@@ -73,7 +83,21 @@ export function RequestForm() {
   const setLine = (key: number, patch: Partial<LineDraft>) => setLines((list) => list.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   const save = async (submit: boolean) => {
-    if (busy) return;
+    if (busyRef.current) return;
+    const fieldErrors: Record<string, string> = {};
+    const parsedLines = lines.map((l, index) => {
+      const unit_cents = centsFromInput(l.unit);
+      if (!Number.isFinite(unit_cents)) {
+        fieldErrors[`lines.${index}.unit_cents`] = 'Enter a valid non-negative dollar amount.';
+      }
+      return { description: l.description, quantity: Number(l.quantity) || 0, unit_cents };
+    });
+    if (Object.keys(fieldErrors).length > 0) {
+      setError(new ApiError(400, 'validation_error', 'Check the highlighted fields below.', fieldErrors));
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     const payload = {
@@ -84,13 +108,14 @@ export function RequestForm() {
       vendor_id: form.vendor_id || null,
       needed_by: form.needed_by || null,
       confidential: form.confidential,
-      lines: lines.map((l) => ({ description: l.description, quantity: Number(l.quantity) || 0, unit_cents: centsFromInput(l.unit) })),
+      lines: parsedLines,
     };
     try {
       let target = id;
       if (editing) {
-        await api.patch(`/requests/${id}`, payload);
-        if (submit) await api.post(`/requests/${id}/submit`);
+        const encodedId = encodeURIComponent(id!);
+        await api.patch(`/requests/${encodedId}`, payload);
+        if (submit) await api.post(`/requests/${encodedId}/submit`);
       } else {
         const created = await api.post<{ id: string; number: string }>('/requests', { ...payload, submit });
         target = created.id;
@@ -101,12 +126,25 @@ export function RequestForm() {
       setError(err);
       window.scrollTo({ top: 0 });
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
+  if (!editing && !can('requests.create')) {
+    return (
+      <>
+        <PageHeader title="Cannot create purchase requests" />
+        <Alert tone="info" title="Your role does not have permission to create purchase requests.">
+          <p>
+            <Link to="/requests">Back to purchase requests</Link>
+          </p>
+        </Alert>
+      </>
+    );
+  }
   if (editing && existing.error) return <ErrorAlert error={existing.error} />;
-  if (editing && !existing.data) {
+  if (editing && existing.loading && !existing.data) {
     return (
       <>
         <h1 className="visually-hidden">Edit request</h1>
@@ -114,6 +152,7 @@ export function RequestForm() {
       </>
     );
   }
+  if (editing && !existing.data) return null;
   if (editing && existing.data && !existing.data.can.edit) {
     return (
       <>

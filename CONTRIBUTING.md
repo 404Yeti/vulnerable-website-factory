@@ -4,17 +4,21 @@ Thanks for helping improve the Vulnerable Website Factory. A few rules keep the 
 
 ## Ground rules
 
-1. Read `docs/specs/` (where present), `SKILL.md` and the relevant `references/` before coding.
-   Do not change files under `contracts/` or `schemas/` unless the task explicitly says so.
-2. **Write tests first**, then code. Run the related tests before opening a PR.
-3. Never disable, delete, or skip tests; never lower coverage thresholds; never edit
-   `tests/acceptance/`.
-4. Never hardcode secrets. All configuration comes from environment variables.
-5. **Code outside a `vuln_*` slot variant must be safe** — parameterized queries, authorization
-   checks, input validation, output encoding. A vulnerability may only exist inside a declared
-   `vuln_*` slot.
+1. Read `SKILL.md` and the relevant files in `references/` before coding. Do not change
+   files under `schemas/` unless the task explicitly calls for a schema update and matching
+   validator/test updates.
+2. **Write tests first**, then code. Run the related tests under `tests/` (and
+   `assets/enterprise-base/api/test/` for enterprise-base changes) before opening a PR.
+3. Never disable, delete, or skip tests; never lower verification or security gates; keep
+   all fixtures and examples in `examples/` validating cleanly.
+4. Never hardcode secrets. All runtime configuration and flags come from environment
+   variables.
+5. **Code outside a vulnerable slot variant must be safe** — parameterized queries,
+   authorization checks, input validation, output encoding. A vulnerability may only exist
+   inside a declared slot variant under `examples/` or `assets/enterprise-base/api/src/slots/`.
 6. Keep each PR diff focused (~400 lines). Split larger work into multiple PRs.
-7. On completion, update `CHANGELOG.md` (and `docs/progress.md` where present).
+7. On completion, update `CHANGELOG.md` and keep `scripts/`, `README.md`, and `tests/`
+   consistent with your changes.
 
 ## The golden isolation rule
 

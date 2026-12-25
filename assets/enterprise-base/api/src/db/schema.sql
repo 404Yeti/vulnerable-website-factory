@@ -48,6 +48,8 @@ CREATE TABLE memberships (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (org_id, user_id)
 );
+CREATE INDEX memberships_user ON memberships (user_id);
+CREATE INDEX memberships_department ON memberships (department_id);
 
 CREATE TABLE invites (
   id bigserial PRIMARY KEY,
@@ -62,6 +64,7 @@ CREATE TABLE invites (
   accepted_at timestamptz,
   revoked_at timestamptz
 );
+CREATE INDEX invites_org ON invites (org_id);
 
 CREATE TABLE sessions (
   id_hash text PRIMARY KEY,
@@ -84,6 +87,7 @@ CREATE TABLE password_resets (
   expires_at timestamptz NOT NULL,
   used_at timestamptz
 );
+CREATE INDEX password_resets_user ON password_resets (user_id);
 
 CREATE TABLE api_keys (
   id bigserial PRIMARY KEY,
@@ -97,6 +101,7 @@ CREATE TABLE api_keys (
   last_used_at timestamptz,
   revoked_at timestamptz
 );
+CREATE INDEX api_keys_org ON api_keys (org_id);
 
 CREATE TABLE vendors (
   id bigserial PRIMARY KEY,
@@ -136,6 +141,9 @@ CREATE TABLE requests (
   UNIQUE (org_id, number)
 );
 CREATE INDEX requests_org_status ON requests (org_id, status);
+CREATE INDEX requests_org_requester ON requests (org_id, requester_id);
+CREATE INDEX requests_org_department ON requests (org_id, department_id);
+CREATE INDEX requests_org_vendor ON requests (org_id, vendor_id) WHERE vendor_id IS NOT NULL;
 
 CREATE TABLE request_lines (
   id bigserial PRIMARY KEY,
@@ -145,6 +153,7 @@ CREATE TABLE request_lines (
   quantity integer NOT NULL CHECK (quantity > 0),
   unit_cents bigint NOT NULL CHECK (unit_cents >= 0)
 );
+CREATE INDEX request_lines_request ON request_lines (request_id, position);
 
 CREATE TABLE approvals (
   id bigserial PRIMARY KEY,
@@ -155,6 +164,7 @@ CREATE TABLE approvals (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (request_id, approver_id)
 );
+CREATE INDEX approvals_approver ON approvals (approver_id);
 
 CREATE TABLE comments (
   id bigserial PRIMARY KEY,
@@ -163,6 +173,7 @@ CREATE TABLE comments (
   body text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX comments_request ON comments (request_id, created_at);
 
 CREATE TABLE attachments (
   id bigserial PRIMARY KEY,
@@ -175,6 +186,8 @@ CREATE TABLE attachments (
   storage_key text NOT NULL UNIQUE,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX attachments_request ON attachments (request_id);
+CREATE INDEX attachments_org ON attachments (org_id);
 
 CREATE TABLE audit_events (
   id bigserial PRIMARY KEY,
@@ -188,6 +201,7 @@ CREATE TABLE audit_events (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX audit_org_created ON audit_events (org_id, created_at DESC);
+CREATE INDEX audit_org_target ON audit_events (org_id, target_type, target_id, created_at);
 
 CREATE TABLE notifications (
   id bigserial PRIMARY KEY,
@@ -208,5 +222,6 @@ CREATE TABLE outbox_emails (
   body text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX outbox_to_email ON outbox_emails (to_email, id DESC);
 
 INSERT INTO schema_version (version) VALUES (1);

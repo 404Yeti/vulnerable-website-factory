@@ -17,7 +17,7 @@ const requestSearch: RequestSearch = async (db, args) => {
   if (args.q) {
     params.push(`%${args.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
     const p = `$${params.length}`;
-    where.push(`(r.title ILIKE ${p} OR r.number ILIKE ${p} OR v.name ILIKE ${p})`);
+    where.push(`(r.title ILIKE ${p} OR r.number ILIKE ${p} OR v.name ILIKE ${p} OR u.name ILIKE ${p})`);
   }
   if (args.status) {
     params.push(args.status);
@@ -35,7 +35,8 @@ const requestSearch: RequestSearch = async (db, args) => {
     params.push(args.viewer.userId);
     where.push(`r.requester_id = $${params.length}`);
   }
-  const order = SORTS[args.sort ?? ''] ?? SORTS.created;
+  const sortKey = args.sort ?? '';
+  const order = Object.hasOwn(SORTS, sortKey) ? SORTS[sortKey] : SORTS.created;
   const dir = args.dir === 'asc' ? 'ASC' : 'DESC';
   const clause = where.join(' AND ');
   const total = await one<{ n: string }>(db, `SELECT count(*) AS n ${REQUEST_FROM} WHERE ${clause}`, params);

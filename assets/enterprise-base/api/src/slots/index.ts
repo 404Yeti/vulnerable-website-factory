@@ -20,8 +20,10 @@ export function parseSelection(raw: string | undefined): Map<string, string> {
   for (const part of (raw ?? '').split(',')) {
     const item = part.trim();
     if (!item) continue;
-    const [slot, variant] = item.split('=').map((s) => s.trim());
-    if (!(slot in SLOT_FILES)) throw new Error(`LAB_SLOTS names an unknown slot: ${slot}`);
+    const parts = item.split('=').map((s) => s.trim());
+    if (parts.length !== 2) throw new Error(`LAB_SLOTS has a malformed entry: ${item}`);
+    const [slot, variant] = parts;
+    if (!Object.hasOwn(SLOT_FILES, slot)) throw new Error(`LAB_SLOTS names an unknown slot: ${slot}`);
     if (!variant || !/^[a-z0-9_]+$/.test(variant)) throw new Error(`LAB_SLOTS has a bad variant for ${slot}`);
     selection.set(slot, variant);
   }

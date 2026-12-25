@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { dateTime, relative } from '../format';
@@ -43,6 +43,7 @@ export function Profile() {
             <p>Shown to colleagues on requests, approvals and comments.</p>
           </div>
           <div className="stack">
+            {saveProfile.error && !fieldError(saveProfile.error, 'name') && !fieldError(saveProfile.error, 'title') ? <ErrorAlert error={saveProfile.error} /> : null}
             <div className="form-grid form-grid--2">
               <Field label="Full name" error={fieldError(saveProfile.error, 'name')}>
                 {(p) => <input {...p} className="input" autoComplete="name" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} />}
@@ -65,9 +66,9 @@ export function Profile() {
             <p>Changing it signs you out on every other device.</p>
           </div>
           <div className="stack">
-            {savePassword.error && !fieldError(savePassword.error, 'next') ? <ErrorAlert error={savePassword.error} /> : null}
+            {savePassword.error && !fieldError(savePassword.error, 'next') && !fieldError(savePassword.error, 'current') ? <ErrorAlert error={savePassword.error} /> : null}
             <div className="form-grid form-grid--2">
-              <Field label="Current password">
+              <Field label="Current password" error={fieldError(savePassword.error, 'current')}>
                 {(p) => <input {...p} className="input" type="password" autoComplete="current-password" value={passwords.current} onChange={(e) => setPasswords({ ...passwords, current: e.target.value })} />}
               </Field>
               <Field label="New password" hint="At least 12 characters." error={fieldError(savePassword.error, 'next')}>
@@ -89,9 +90,11 @@ export function Profile() {
               Sign out other devices
             </button>
           </div>
-          {!sessions.data ? (
+          <ErrorAlert error={sessions.error} />
+          <ErrorAlert error={endOthers.error} />
+          {sessions.loading && !sessions.data ? (
             <Loading />
-          ) : (
+          ) : !sessions.data ? null : (
             <div className="table-wrap">
               <table className="table">
                 <thead>
@@ -126,7 +129,8 @@ export function Profile() {
 
 export function Notifications() {
   const { refresh } = useSession();
-  const { data, error, reload } = useLoad(
+  const toast = useToast();
+  const { data, error, loading, reload } = useLoad(
     () => api.get<{ notifications: { id: string; title: string; body: string; link: string; created_at: string; read_at: string | null }[] }>('/notifications'),
     [],
   );
@@ -135,8 +139,29 @@ export function Notifications() {
     await refresh();
     reload();
   });
-  const markOne = (id: string) => {
-    void api.post('/notifications/read', { id }).then(() => refresh());
+  const markingRef = useRef<Set<string>>(new Set());
+  const [marking, setMarking] = useState<Record<string, boolean>>({});
+  const [markOneError, setMarkOneError] = useState<unknown>(null);
+  const markOne = async (id: string) => {
+    if (markingRef.current.has(id)) return;
+    markingRef.current.add(id);
+    setMarking((prev) => ({ ...prev, [id]: true }));
+    setMarkOneError(null);
+    try {
+      await api.post('/notifications/read', { id });
+      await refresh();
+      reload();
+    } catch (err) {
+      setMarkOneError(err);
+      toast('Could not mark notification as read', 'danger');
+    } finally {
+      markingRef.current.delete(id);
+      setMarking((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
   };
   return (
     <>
@@ -146,9 +171,11 @@ export function Notifications() {
         </button>
       </PageHeader>
       <ErrorAlert error={error} />
-      {!data ? (
+      <ErrorAlert error={markAll.error} />
+      <ErrorAlert error={markOneError} />
+      {loading && !data ? (
         <Loading rows={6} />
-      ) : data.notifications.length === 0 ? (
+      ) : !data ? null : data.notifications.length === 0 ? (
         <div className="card">
           <Empty icon="bell" title="Nothing new">
             You will hear about approvals and comments here.
@@ -161,12 +188,23 @@ export function Notifications() {
           </h2>
           <div className="table-wrap">
             <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Notification</th>
+                  <th scope="col" className="text-right">
+                    When
+                  </th>
+                  <th scope="col" className="text-right">
+                    <span className="visually-hidden">Actions</span>
+                  </th>
+                </tr>
+              </thead>
               <tbody>
                 {data.notifications.map((n) => (
                   <tr key={n.id} className={n.read_at ? undefined : 'notification--unread'}>
                     <td>
                       {n.link.startsWith('/') && !n.link.startsWith('//') ? (
-                        <Link className="table__primary" to={n.link} onClick={() => markOne(n.id)}>
+                        <Link className="table__primary" to={n.link} onClick={() => { if (!n.read_at) void markOne(n.id); }}>
                           {n.title}
                         </Link>
                       ) : (
@@ -175,6 +213,19 @@ export function Notifications() {
                       <span className="table__secondary">{n.body}</span>
                     </td>
                     <td className="text-right text-sm text-muted">{relative(n.created_at)}</td>
+                    <td className="text-right">
+                      {!n.read_at ? (
+                        <button
+                          className="btn btn--ghost btn--sm"
+                          type="button"
+                          disabled={Boolean(marking[n.id])}
+                          aria-busy={Boolean(marking[n.id])}
+                          onClick={() => void markOne(n.id)}
+                        >
+                          Mark read
+                        </button>
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>

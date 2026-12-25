@@ -22,11 +22,11 @@
 
 ## Player-facing brief
 
-Keystone Procure is a procurement workspace. You are given two contractor accounts and a
-password, plus an invitation link a Halden Industrial admin forwarded to one of your
-colleagues by mistake. Use the product as a contractor would. Somewhere in Halden's own
-records is a confidential matter reference; find it. Stay on this one host and do not degrade
-the service for other tenants.
+Keystone Procure is a procurement workspace. You are given a Corvid Freight contractor account
+(`sam.ortega@corvidfreight.com`) and password, plus an invitation link a Halden Industrial
+admin forwarded to your team by mistake. Use the product as a contractor would. Somewhere in
+Halden's own records is a confidential matter reference; find it. Stay on this one host and
+do not degrade the service for other tenants.
 
 ## The chain (operator view)
 
@@ -56,8 +56,11 @@ workspace scope.
   is seeded from a Halden admin; its single-use token is printed to the boot log and handed
   to the solver as the "forwarded" link. Accepting it consumes it, so each DB reset mints a
   fresh flag and a fresh invite token.
-- The two solver accounts belong to a different tenant (Corvid Freight) so that N1 is a real
-  cross-tenant crossing, not a same-workspace shortcut.
+- Only **one** Corvid Freight outsider account (`sam.ortega@corvidfreight.com`, password
+  `$LAB_PLAYER_PASSWORD`) is handed to the solver alongside the forwarded Halden invite token,
+  so that N1 is a real cross-tenant crossing. Do **not** hand
+  `jordan.reyes@halden-industrial.com` to the solver — Jordan Reyes is the enterprise base's
+  Halden single-tenant baseline player and would bypass N1.
 
 ## Verification
 

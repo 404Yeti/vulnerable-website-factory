@@ -115,6 +115,34 @@ class DeploymentTests(unittest.TestCase):
         data["teardown_verified"] = True
         self.assertEqual(va.validate_deployment_record(data), [])
 
+    def test_internet_lab_requires_https_urls(self) -> None:
+        for field in ("target_url", "health_url"):
+            data = copy.deepcopy(self.record)
+            data[field] = data[field].replace("https://", "http://", 1)
+            errors = va.validate_deployment_record(data, self.truth)
+            self.assertTrue(
+                any(field in e and "https://" in e for e in errors), errors
+            )
+
+    def test_stopped_at_rules_for_active_and_stopped_deployments(self) -> None:
+        active = copy.deepcopy(self.record)
+        active["stopped_at"] = "2026-12-24T06:00:00Z"
+        self.assertTrue(
+            any("stopped_at = null" in e for e in va.validate_deployment_record(active))
+        )
+
+        early = copy.deepcopy(self.record)
+        early["status"] = "stopped"
+        early["teardown_verified"] = True
+        early["stopped_at"] = "2026-12-24T04:59:59Z"
+        self.assertTrue(
+            any("before started_at" in e for e in va.validate_deployment_record(early))
+        )
+
+        at_start = copy.deepcopy(early)
+        at_start["stopped_at"] = at_start["started_at"]
+        self.assertEqual(va.validate_deployment_record(at_start), [])
+
     def test_ids_must_match_truth(self) -> None:
         data = copy.deepcopy(self.record)
         data["challenge_id"] = "CH-OTHER"

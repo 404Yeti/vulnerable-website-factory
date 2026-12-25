@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, query } from '../api';
 import { date, money } from '../format';
@@ -18,6 +18,7 @@ export interface RequestSummary {
   category: string;
   confidential: boolean;
   needed_by: string | null;
+  submitted_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -69,6 +70,7 @@ export function Requests() {
   const dir = params.get('dir') ?? 'desc';
   const page = Number(params.get('page') ?? '1') || 1;
   const { departments, vendors } = useOptions();
+  const paramsKey = params.toString();
   const [draft, setDraft] = useState({
     q: params.get('q') ?? '',
     department: params.get('department') ?? '',
@@ -76,7 +78,17 @@ export function Requests() {
     mine: params.get('mine') === '1',
   });
 
-  const { data, error } = useLoad(
+  useEffect(() => {
+    setDraft({
+      q: params.get('q') ?? '',
+      department: params.get('department') ?? '',
+      vendor: params.get('vendor') ?? '',
+      mine: params.get('mine') === '1',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramsKey]);
+
+  const { data, error, loading } = useLoad(
     () =>
       api.get<ListResponse>(
         `/requests${query({
@@ -91,7 +103,7 @@ export function Requests() {
           pageSize: 20,
         })}`,
       ),
-    [params.toString()],
+    [paramsKey],
   );
 
   const update = (changes: Record<string, string | undefined>) => {
@@ -194,9 +206,9 @@ export function Requests() {
           </form>
 
           <ErrorAlert error={error} />
-          {!data ? (
+          {loading && !data ? (
             <Loading rows={8} />
-          ) : data.requests.length === 0 ? (
+          ) : !data ? null : data.requests.length === 0 ? (
             <Empty icon="search" title="No matching requests">
               Try a different status tab or clear the filters.
             </Empty>
@@ -275,7 +287,7 @@ interface QueueRow extends RequestSummary {
 }
 
 export function Approvals() {
-  const { data, error } = useLoad(() => api.get<{ requests: QueueRow[]; limit_cents: number }>('/approvals/queue'), []);
+  const { data, error, loading } = useLoad(() => api.get<{ requests: QueueRow[]; limit_cents: number }>('/approvals/queue'), []);
   const { session } = useSession();
   const owner = session?.membership?.role === 'owner';
   return (
@@ -291,9 +303,9 @@ export function Approvals() {
         }
       />
       <ErrorAlert error={error} />
-      {!data ? (
+      {loading && !data ? (
         <Loading rows={6} />
-      ) : data.requests.length === 0 ? (
+      ) : !data ? null : data.requests.length === 0 ? (
         <div className="card">
           <Empty icon="check-circle" title="You are all caught up">
             New requests that need your approval will appear here.
@@ -329,7 +341,7 @@ export function Approvals() {
                       </span>
                     </td>
                     <td>{r.department_name}</td>
-                    <td>{date(r.created_at)}</td>
+                    <td>{date(r.submitted_at ?? r.created_at)}</td>
                     <td>
                       <div className="cluster">
                         {r.needs_two ? <Badge tone="info">Two approvers</Badge> : null}

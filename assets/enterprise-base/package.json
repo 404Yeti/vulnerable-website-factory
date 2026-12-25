@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "build:api": "tsc -p tsconfig.json && node -e \"require('fs').copyFileSync('api/src/db/schema.sql','dist/api/src/db/schema.sql')\"",
+    "build:api": "node -e \"require('fs').rmSync('dist/api',{recursive:true,force:true})\" && tsc -p tsconfig.json && node -e \"require('fs').copyFileSync('api/src/db/schema.sql','dist/api/src/db/schema.sql')\"",
     "build:web": "vite build --config web/vite.config.ts",
     "build": "npm run build:api && npm run build:web",
     "start": "node dist/api/src/server.js",

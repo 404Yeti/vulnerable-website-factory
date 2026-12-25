@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -101,9 +103,49 @@ def render_command(provider_id: str) -> str:
     return provider(provider_id)["template"]
 
 
+_ENV_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _extra_bin_dirs(*, include_npm: bool = False) -> list[str]:
+    dirs: list[str] = []
+    local_bin = Path.home() / ".local" / "bin"
+    if local_bin.is_dir():
+        dirs.append(str(local_bin))
+    if include_npm and shutil.which("npm") is not None:
+        try:
+            res = subprocess.run(
+                ["npm", "prefix", "-g"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            prefix = res.stdout.strip()
+            if res.returncode == 0 and prefix:
+                npm_bin = Path(prefix) / "bin"
+                if npm_bin.is_dir():
+                    dirs.append(str(npm_bin))
+        except Exception:
+            pass
+    return dirs
+
+
+def _find_binary(binary: str | None, *, search_extra: bool = False, include_npm: bool = False) -> str | None:
+    if not binary:
+        return None
+    found = shutil.which(binary)
+    if found is not None or not search_extra:
+        return found
+    extra = _extra_bin_dirs(include_npm=include_npm)
+    if not extra:
+        return None
+    search_path = os.pathsep.join([os.environ.get("PATH", ""), *extra])
+    return shutil.which(binary, path=search_path)
+
+
 def is_installed(provider_id: str) -> bool:
     binary = provider(provider_id)["bin"]
-    return bool(binary) and shutil.which(binary) is not None
+    return _find_binary(binary) is not None
 
 
 def compose_env(provider_id: str, command: str) -> dict[str, str]:
@@ -121,10 +163,17 @@ def _parse_env(text: str) -> dict[str, str]:
         key, _, value = line.partition("=")
         key = key.strip()
         value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        if key:
-            out[key] = value
+        if not key:
+            continue
+        if value:
+            try:
+                tokens = shlex.split(value, comments=False, posix=True)
+            except ValueError:
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                    value = value[1:-1]
+            else:
+                value = tokens[0] if len(tokens) == 1 else " ".join(tokens)
+        out[key] = value
     return out
 
 
@@ -136,18 +185,37 @@ def read_agent_env(path: Path | None = None) -> dict[str, str]:
     return _parse_env(path.read_text(encoding="utf-8"))
 
 
+def _validate_env_pair(key: str, value: str) -> None:
+    if any(ch in key for ch in "\n\r\0") or not _ENV_KEY_RE.fullmatch(key):
+        raise ValueError(f"invalid env key: {key!r}")
+    if any(ch in value for ch in "\n\r\0"):
+        raise ValueError(f"invalid control character in value for {key!r}")
+
+
 def write_agent_env(mapping: dict[str, str], path: Path | None = None) -> None:
-    """Persist the mapping as KEY=value lines, single-quoting values that need it."""
+    """Persist the mapping as POSIX shell-safe KEY=value lines with 0600 permissions."""
     path = path or ENV_FILE
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lines = ["# Written by scripts/factory_setup.py — do not commit (see .gitignore).",
-             "# The console and build pipeline read this to find your coding agent.", ""]
     for key, value in mapping.items():
-        if value and (any(ch in value for ch in " \"$(){}|&;<>") or "'" not in value):
-            lines.append(f"{key}='{value}'")
-        else:
-            lines.append(f"{key}={value}")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        _validate_env_pair(key, value)
+    if path.parent == ENV_DIR or path.parent.name == ".factory":
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(path.parent, 0o700)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [
+        "# Written by scripts/factory_setup.py — do not commit (see .gitignore).",
+        "# The console and build pipeline read this to find your coding agent.",
+        "",
+    ]
+    for key, value in mapping.items():
+        lines.append(f"{key}={shlex.quote(value)}")
+    content = ("\n".join(lines) + "\n").encode("utf-8")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        os.write(fd, content)
+    finally:
+        os.close(fd)
 
 
 def load_agent_env(path: Path | None = None, environ: dict | None = None) -> dict[str, str]:
@@ -194,17 +262,29 @@ def _choose_provider() -> str:
 
 
 def install_provider(provider_id: str) -> bool:
-    """Run the provider's documented install command. Returns True if the CLI is on PATH after."""
+    """Run the provider's documented install command. Returns True if it succeeds and the CLI is found."""
     p = provider(provider_id)
     cmd = p.get("install")
     if not cmd:
         return is_installed(provider_id)
     print(f"\nInstalling {p['label']}:\n  {cmd}\n")
     try:
-        subprocess.run(cmd, shell=True, cwd=str(ROOT), check=False)
+        res = subprocess.run(cmd, shell=True, cwd=str(ROOT), check=False)
     except Exception as exc:  # pragma: no cover - best-effort
-        print(f"  install command failed: {exc}")
-    return is_installed(provider_id)
+        print(f"  install command failed: {exc}", file=sys.stderr)
+        return False
+    if res.returncode != 0:
+        print(f"  install command exited with status {res.returncode}", file=sys.stderr)
+        return False
+    found = _find_binary(p["bin"], search_extra=True, include_npm="npm" in cmd)
+    if found:
+        bin_dir = str(Path(found).parent)
+        path_parts = os.environ.get("PATH", "").split(os.pathsep)
+        if bin_dir not in path_parts:
+            os.environ["PATH"] = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}" if os.environ.get("PATH") else bin_dir
+            print(f"  note: found {p['bin']} in {bin_dir}; add it to PATH in your shell profile.")
+        return True
+    return False
 
 
 def _run_login(provider_id: str) -> None:
@@ -222,9 +302,17 @@ def _run_login(provider_id: str) -> None:
         return
     print(f"\nSigning in to {p['label']}. A browser window/link will open — follow it to finish.\n")
     try:
-        subprocess.run(login, cwd=str(ROOT), check=False)
+        res = subprocess.run(login, cwd=str(ROOT), check=False)
     except FileNotFoundError:
-        print(f"  Could not run `{' '.join(login)}`.")
+        print(f"  Could not run `{' '.join(login)}`.", file=sys.stderr)
+        if note:
+            print(f"  {note}")
+        return
+    if res.returncode != 0:
+        print(
+            f"  warning: `{' '.join(login)}` exited with status {res.returncode}; sign-in may be incomplete.",
+            file=sys.stderr,
+        )
         if note:
             print(f"  {note}")
 
@@ -273,7 +361,7 @@ def main(argv: list[str] | None = None) -> int:
         if not cmd:
             print("no agent configured; run scripts/factory_setup.py", file=sys.stderr)
             return 1
-        print(f"export FACTORY_AGENT_CMD={cmd!r}")
+        print(f"export FACTORY_AGENT_CMD={shlex.quote(cmd)}")
         return 0
 
     interactive = args.provider is None
@@ -287,8 +375,16 @@ def main(argv: list[str] | None = None) -> int:
         do_install = p["install"] and not args.no_install and (
             args.install or (interactive and _ask("\nInstall it now? (Y/n)", "y").lower() in ("y", "yes"))
         )
-        if do_install and install_provider(pid):
-            print(f"  Installed. {p['bin']} is ready.")
+        if do_install:
+            if install_provider(pid):
+                print(f"  Installed. {p['bin']} is ready.")
+            else:
+                print(
+                    f"error: failed to install {p['label']} ({p['bin']}); nothing saved.",
+                    file=sys.stderr,
+                )
+                if not interactive or _ask("\nContinue anyway? (y/N)", "n").lower() not in ("y", "yes"):
+                    return 1
         elif interactive and _ask("\nContinue anyway? (y/N)", "n").lower() not in ("y", "yes"):
             print("Stopped. Re-run this once the CLI is installed.")
             return 1

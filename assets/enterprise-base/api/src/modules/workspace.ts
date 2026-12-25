@@ -6,6 +6,7 @@ import { notFound, parse, route } from '../http/errors';
 import { audit, Id, money, pageOf, viewerOf } from '../http/support';
 import { requireOrg, requirePermission, requireSession, requireStaff } from '../security/context';
 import { randomToken, sha256 } from '../security/crypto';
+import { visibility } from '../slots/shared';
 
 export function workspaceRoutes({ db, slots }: Deps): Router {
   const router = Router();
@@ -129,11 +130,14 @@ export function workspaceRoutes({ db, slots }: Deps): Router {
       const search = (status: string | undefined, limit: number, mine = false) =>
         slots['request.search'](db, { orgId: p.org.id, viewer, status, mine, sort: 'updated', dir: 'desc', limit, offset: 0 });
       const [recent, open, mineOpen] = await Promise.all([search(undefined, 6), search('submitted', 1), search('submitted', 1, true)]);
+      const spendParams: unknown[] = [p.org.id];
+      const spendVisible = visibility(viewer, spendParams);
       const spend = await one<{ approved: string; count: string }>(
         db,
-        `SELECT coalesce(sum(amount_cents), 0) AS approved, count(*) AS count FROM requests
-          WHERE org_id = $1 AND status IN ('approved', 'ordered', 'received') AND decided_at >= date_trunc('month', now())`,
-        [p.org.id],
+        `SELECT coalesce(sum(r.amount_cents), 0) AS approved, count(*) AS count FROM requests r
+          WHERE r.org_id = $1 AND r.status IN ('approved', 'ordered', 'received')
+            AND r.decided_at >= date_trunc('month', now()) AND ${spendVisible}`,
+        spendParams,
       );
       let awaitingMe = 0;
       if (p.permissions.has('requests.approve')) {
@@ -142,7 +146,7 @@ export function workspaceRoutes({ db, slots }: Deps): Router {
           `SELECT count(*) AS n FROM requests r
             WHERE r.org_id = $1 AND r.status = 'submitted' AND r.requester_id <> $2
               AND ($3 OR NOT r.confidential)
-              AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.request_id = r.id AND a.approver_id = $2)`,
+              AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.request_id = r.id AND a.approver_id = $2 AND a.decision = 'approved')`,
           [p.org.id, p.user.id, ['owner', 'admin'].includes(p.membership.role)],
         );
         awaitingMe = Number(row?.n ?? 0);

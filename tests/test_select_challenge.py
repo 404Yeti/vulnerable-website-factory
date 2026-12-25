@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -49,7 +50,6 @@ class SelectTest(unittest.TestCase):
             sc.select(TAXONOMY, REGISTRY, industry="atlantis")
 
     def test_prefers_uncovered_cell(self) -> None:
-        # A registry that saturates exactly one cell must not see that cell chosen.
         saturated = {"labs": [
             {"id": f"x{i}", "class": "V01", "industry": "logistics", "difficulty": "easy",
              "shape": "single", "status": "built"}
@@ -75,22 +75,40 @@ class SelectTest(unittest.TestCase):
         s = sc.select(TAXONOMY, reg, vuln_class="V08", industry="procurement", difficulty="expert")
         self.assertEqual(s["coverage"]["cell_count"], 1)
 
+    def test_also_classes_null_does_not_crash(self) -> None:
+        reg = {"labs": [{"id": "c", "class": "V04", "also_classes": None,
+                         "industry": "procurement", "difficulty": "easy",
+                         "shape": "single", "status": "built"}]}
+        s = sc.select(TAXONOMY, reg, vuln_class="V04", industry="procurement", difficulty="easy")
+        self.assertEqual(s["coverage"]["cell_count"], 1)
+
 
 class PromptTest(unittest.TestCase):
-    def test_prompt_has_key_fields(self) -> None:
+    def test_prompt_has_key_fields_and_valid_paths(self) -> None:
         s = sc.select(TAXONOMY, REGISTRY, vuln_class="V01", industry="banking", difficulty="easy")
-        p = sc.build_prompt(s, TAXONOMY)
+        p = sc.build_prompt(s, TAXONOMY, repo_root=ROOT, output_dir=Path("/tmp/runs/banking-v01-easy"))
         self.assertIn("SQL injection", p)
         self.assertIn("CWE-89", p)
         self.assertIn("Banking", p)
         self.assertIn("FLAG{[A-Za-z0-9_-]{24,}}", p)
         self.assertIn("SECURE baseline FIRST", p)
+        self.assertNotIn("northline-xss", p)
+        self.assertIn(str(ROOT / "examples" / "ledgerly-idor"), p)
+        self.assertIn("/tmp/runs/banking-v01-easy", p)
+        self.assertIn(str(ROOT / "SKILL.md"), p)
+        self.assertIn(str(ROOT / "coverage" / "registry.json"), p)
+
+    def test_managed_registry_omits_registry_edit_instruction(self) -> None:
+        s = sc.select(TAXONOMY, REGISTRY, vuln_class="V01", industry="banking", difficulty="easy")
+        p = sc.build_prompt(s, TAXONOMY, managed_registry=True)
+        self.assertNotIn("coverage/registry.json", p)
 
     def test_expert_uses_chain_profile(self) -> None:
         s = sc.select(TAXONOMY, REGISTRY, vuln_class="V04", industry="banking", difficulty="expert")
         p = sc.build_prompt(s, TAXONOMY)
         self.assertIn("enterprise base", p.lower())
         self.assertIn("2-node chain", p)
+        self.assertIn(str(ROOT / "assets" / "enterprise-base"), p)
 
     def test_easy_uses_standalone_profile(self) -> None:
         s = sc.select(TAXONOMY, REGISTRY, vuln_class="V01", industry="banking", difficulty="easy")
@@ -102,6 +120,14 @@ class PromptTest(unittest.TestCase):
         s = sc.select(TAXONOMY, REGISTRY, vuln_class="V05", industry="banking", difficulty="hard")
         p = sc.build_prompt(s, TAXONOMY)
         self.assertIn("strictly local", p)
+
+    def test_emit_prompt_creates_nested_parent_dirs(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "nested" / "deep" / "prompt.txt"
+            rc = sc.main(["--difficulty", "easy", "--emit-prompt", str(out), "--json"])
+            self.assertEqual(rc, 0)
+            self.assertTrue(out.is_file())
+            self.assertGreater(len(out.read_text(encoding="utf-8")), 100)
 
 
 if __name__ == "__main__":

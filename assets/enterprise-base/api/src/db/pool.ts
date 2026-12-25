@@ -5,7 +5,11 @@ import { Pool, PoolClient, QueryResultRow } from 'pg';
 export type Queryable = Pool | PoolClient;
 
 export function createPool(databaseUrl: string): Pool {
-  return new Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000 });
+  const pool = new Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000 });
+  pool.on('error', (err) => {
+    console.error('[db] idle client error:', err.message);
+  });
+  return pool;
 }
 
 export async function one<T extends QueryResultRow>(
@@ -28,16 +32,21 @@ export async function many<T extends QueryResultRow>(
 
 export async function tx<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
+  let rollbackErr: Error | undefined;
   try {
     await client.query('BEGIN');
     const value = await work(client);
     await client.query('COMMIT');
     return value;
   } catch (error) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch (err) {
+      rollbackErr = err instanceof Error ? err : new Error(String(err));
+    }
     throw error;
   } finally {
-    client.release();
+    client.release(rollbackErr);
   }
 }
 

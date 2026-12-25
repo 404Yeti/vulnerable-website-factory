@@ -214,42 +214,80 @@ export function Dialog({ open, title, wide, onClose, onSubmit, actions, children
 export function useSubmit<T>(action: () => Promise<T>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const run = useCallback(
-    async (event?: FormEvent) => {
-      event?.preventDefault();
-      if (busy) return undefined;
-      setBusy(true);
-      setError(null);
-      try {
-        return await action();
-      } catch (err) {
-        setError(err);
-        return undefined;
-      } finally {
-        setBusy(false);
-      }
-    },
-    [action, busy],
-  );
+  const busyRef = useRef(false);
+  const actionRef = useRef(action);
+  actionRef.current = action;
+  const run = useCallback(async (event?: FormEvent) => {
+    event?.preventDefault();
+    if (busyRef.current) return undefined;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      return await actionRef.current();
+    } catch (err) {
+      setError(err);
+      return undefined;
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }, []);
   return { busy, error, run, setError };
 }
 
 export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
+  const prevDeps = useRef<unknown[]>(deps);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+
+  const depsChanged =
+    prevDeps.current.length !== deps.length ||
+    deps.some((dep, i) => !Object.is(dep, prevDeps.current[i]));
+
   useEffect(() => {
     let live = true;
+    const changed =
+      prevDeps.current.length !== deps.length ||
+      deps.some((dep, i) => !Object.is(dep, prevDeps.current[i]));
+    prevDeps.current = deps;
+    if (changed) setData(null);
+    setLoading(true);
     setError(null);
-    loader()
-      .then((value) => live && setData(value))
-      .catch((err) => live && setError(err));
+    let promise: Promise<T>;
+    try {
+      promise = loader();
+    } catch (err) {
+      setError(err);
+      setLoading(false);
+      return undefined;
+    }
+    promise
+      .then((value) => {
+        if (live) setData(value);
+      })
+      .catch((err) => {
+        if (live) setError(err);
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, version]);
-  return { data, error, reload: () => setVersion((v) => v + 1), setData };
+
+  return {
+    data: depsChanged ? null : data,
+    error: depsChanged ? null : error,
+    loading: depsChanged ? true : loading,
+    reload,
+    setData,
+  };
 }
 
 interface ToastItem {

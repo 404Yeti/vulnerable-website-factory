@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from './api';
 import { initials } from './format';
@@ -39,11 +39,17 @@ function Shell() {
   const [navOpen, setNavOpen] = useState(false);
   const [menuKey, setMenuKey] = useState(0);
   const [q, setQ] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
+  const [switchingOrg, setSwitchingOrg] = useState(false);
+  const menuRef = useRef<HTMLDetailsElement>(null);
+
+  const user = session!.user!;
+  const org = session!.org;
 
   useEffect(() => {
     setNavOpen(false);
     setMenuKey((k) => k + 1);
-  }, [location.pathname]);
+  }, [location.pathname, org?.id]);
 
   useEffect(() => {
     if (!navOpen) return undefined;
@@ -52,8 +58,27 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [navOpen]);
 
-  const user = session!.user!;
-  const org = session!.org;
+  useEffect(() => {
+    const onPointerDown = (event: MouseEvent) => {
+      const menu = menuRef.current;
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && menuRef.current?.open) {
+        menuRef.current.open = false;
+        const summary = menuRef.current.querySelector('summary');
+        if (summary instanceof HTMLElement) summary.focus();
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
 
   const main: NavItem[] = [
     { to: '/', label: 'Overview', icon: 'home', show: !!org, end: true },
@@ -95,6 +120,8 @@ function Shell() {
   };
 
   const switchOrg = async (orgId: string) => {
+    if (switchingOrg) return;
+    setSwitchingOrg(true);
     try {
       await api.post('/session/org', { orgId });
       await refresh();
@@ -102,6 +129,21 @@ function Shell() {
       toast('Switched workspace');
     } catch {
       toast('Could not switch workspace', 'danger');
+    } finally {
+      setSwitchingOrg(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+      navigate('/login');
+    } catch {
+      toast('Could not sign out. Try again.', 'danger');
+    } finally {
+      setSigningOut(false);
     }
   };
 
@@ -116,7 +158,7 @@ function Shell() {
           <h1>No active workspace</h1>
           <p className="text-muted">Your account is not an active member of any workspace. Ask an administrator for a new invitation.</p>
           <div className="cluster">
-            <button className="btn btn--secondary" type="button" onClick={() => void signOut()}>
+            <button className="btn btn--secondary" type="button" disabled={signingOut} aria-busy={signingOut} onClick={() => void handleSignOut()}>
               Sign out
             </button>
           </div>
@@ -133,7 +175,7 @@ function Shell() {
       <div className="app" data-nav-open={navOpen ? '' : undefined}>
         <aside className="sidebar" id="sidebar" aria-label="Primary">
           <div className="sidebar__brand">
-            <Link className="brand" to="/">
+            <Link className="brand" to={org ? '/' : '/staff'}>
               <span className="brand__mark" aria-hidden="true">
                 K
               </span>
@@ -173,28 +215,32 @@ function Shell() {
               <Icon name="menu" />
               <span className="visually-hidden">Open navigation</span>
             </button>
-            <form className="topbar__search" role="search" onSubmit={search}>
-              <label className="visually-hidden" htmlFor="global-search">
-                Search purchase requests
-              </label>
-              <Icon name="search" small />
-              <input
-                className="input"
-                id="global-search"
-                type="search"
-                placeholder="Search requests, vendors, people"
-                autoComplete="off"
-                value={q}
-                onChange={(event) => setQ(event.target.value)}
-              />
-            </form>
+            {org ? (
+              <form className="topbar__search" role="search" onSubmit={search}>
+                <label className="visually-hidden" htmlFor="global-search">
+                  Search purchase requests
+                </label>
+                <Icon name="search" small />
+                <input
+                  className="input"
+                  id="global-search"
+                  type="search"
+                  placeholder="Search requests, vendors, people"
+                  autoComplete="off"
+                  value={q}
+                  onChange={(event) => setQ(event.target.value)}
+                />
+              </form>
+            ) : null}
             <div className="topbar__actions">
-              <Link className="icon-btn" to="/notifications">
-                <Icon name="bell" />
-                {session!.unreadNotifications ? <span className="icon-btn__dot" aria-hidden="true" /> : null}
-                <span className="visually-hidden">Notifications ({session!.unreadNotifications ?? 0} unread)</span>
-              </Link>
-              <details className="menu" key={menuKey}>
+              {org ? (
+                <Link className="icon-btn" to="/notifications">
+                  <Icon name="bell" />
+                  {session!.unreadNotifications ? <span className="icon-btn__dot" aria-hidden="true" /> : null}
+                  <span className="visually-hidden">Notifications ({session!.unreadNotifications ?? 0} unread)</span>
+                </Link>
+              ) : null}
+              <details className="menu" key={menuKey} ref={menuRef}>
                 <summary className="user-chip" aria-label={`Account menu for ${user.name}`}>
                   <span className="avatar" aria-hidden="true">
                     {initials(user.name)}
@@ -222,6 +268,7 @@ function Shell() {
                           key={o.id}
                           className="menu__item org-switch"
                           type="button"
+                          disabled={switchingOrg}
                           aria-current={o.id === org?.id ? 'true' : undefined}
                           onClick={() => void switchOrg(o.id)}
                         >
@@ -232,7 +279,7 @@ function Shell() {
                     </>
                   ) : null}
                   <hr className="menu__divider" />
-                  <button className="menu__item" type="button" onClick={() => void signOut().then(() => navigate('/login'))}>
+                  <button className="menu__item" type="button" disabled={signingOut} onClick={() => void handleSignOut()}>
                     <Icon name="log-out" small />
                     Sign out
                   </button>
@@ -242,7 +289,9 @@ function Shell() {
           </header>
 
           <main className="page" id="main">
-            <Outlet />
+            <div key={org?.id ?? 'no-org'}>
+              <Outlet />
+            </div>
           </main>
           <footer className="site-footer">© 2026 Keystone Procure, Inc. · Purchase requests, approvals and spend control</footer>
         </div>

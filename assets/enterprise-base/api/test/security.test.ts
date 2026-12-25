@@ -134,23 +134,41 @@ describe('role-based access', () => {
     for (const url of ['/api/audit', '/api/api-keys', '/api/admin/orgs', '/api/approvals/queue']) {
       assert.equal((await c.get(url)).status, 403, url);
     }
-    const someone = await idOf(h.db, `SELECT m.user_id AS id FROM memberships m JOIN orgs o ON o.id = m.org_id WHERE o.slug = 'halden-industrial' AND m.role = 'requester' ORDER BY m.id DESC LIMIT 1`);
+    const someone = await idOf(h.db, `SELECT m.id FROM memberships m JOIN orgs o ON o.id = m.org_id WHERE o.slug = 'halden-industrial' AND m.role = 'requester' ORDER BY m.id DESC LIMIT 1`);
     assert.equal((await c.patch(`/api/members/${someone}`, { role: 'admin' })).status, 403);
   });
 
   it('stops an admin from minting owners or editing themselves', async () => {
     const email = await h.userWithRole('halden-industrial', 'admin');
     const c = await new Client(h.base).login(email);
-    const me = await idOf(h.db, 'SELECT id FROM users WHERE email = $1', [email]);
-    const target = await idOf(h.db, `SELECT m.user_id AS id FROM memberships m JOIN orgs o ON o.id = m.org_id WHERE o.slug = 'halden-industrial' AND m.role = 'requester' ORDER BY m.id LIMIT 1`);
+    const me = await idOf(
+      h.db,
+      `SELECT m.id FROM memberships m JOIN users u ON u.id = m.user_id JOIN orgs o ON o.id = m.org_id
+        WHERE u.email = $1 AND o.slug = 'halden-industrial'`,
+      [email],
+    );
+    const target = await idOf(h.db, `SELECT m.id FROM memberships m JOIN orgs o ON o.id = m.org_id WHERE o.slug = 'halden-industrial' AND m.role = 'requester' ORDER BY m.id LIMIT 1`);
     assert.equal((await c.patch(`/api/members/${target}`, { role: 'owner' })).status, 403);
     assert.equal((await c.patch(`/api/members/${me}`, { role: 'requester' })).status, 403);
     assert.equal((await c.patch(`/api/members/${target}`, { role: 'approver' })).status, 200);
+    const updated = await one<{ role: string }>(h.db, 'SELECT role FROM memberships WHERE id = $1', [target]);
+    assert.equal(updated?.role, 'approver');
+
+    const ownerEmail = await h.userWithRole('halden-industrial', 'owner');
+    const owner = await new Client(h.base).login(ownerEmail);
+    const ownerMembership = await idOf(
+      h.db,
+      `SELECT m.id FROM memberships m JOIN users u ON u.id = m.user_id JOIN orgs o ON o.id = m.org_id
+        WHERE u.email = $1 AND o.slug = 'halden-industrial'`,
+      [ownerEmail],
+    );
+    assert.equal((await owner.patch(`/api/members/${ownerMembership}`, { role: 'admin' })).status, 403);
+    assert.equal((await owner.patch(`/api/members/${ownerMembership}`, { status: 'suspended' })).status, 403);
   });
 
   it('rejects unknown fields in a member update', async () => {
     const c = await new Client(h.base).login(await h.userWithRole('halden-industrial', 'admin'));
-    const target = await idOf(h.db, `SELECT m.user_id AS id FROM memberships m JOIN orgs o ON o.id = m.org_id WHERE o.slug = 'halden-industrial' AND m.role = 'requester' ORDER BY m.id LIMIT 1`);
+    const target = await idOf(h.db, `SELECT m.id FROM memberships m JOIN orgs o ON o.id = m.org_id WHERE o.slug = 'halden-industrial' AND m.role = 'requester' ORDER BY m.id LIMIT 1`);
     assert.equal((await c.patch(`/api/members/${target}`, { org_id: '1' })).status, 400);
   });
 
@@ -292,11 +310,45 @@ describe('API keys', () => {
     const listed = await admin.get('/api/api-keys');
     assert.doesNotMatch(JSON.stringify(listed.body), new RegExp(created.body.key));
 
+    const draft = await admin.post('/api/requests', {
+      title: 'API key scope check',
+      category: 'Software',
+      submit: false,
+      lines: [{ description: 'Seat', quantity: 1, unit_cents: 1000 }],
+    });
+    assert.equal(draft.status, 201);
+    const draftId = draft.body.id as string;
+
     const bot = new Client(h.base);
     bot.bearer = created.body.key;
     assert.equal((await bot.get('/api/requests')).status, 200);
+    const detail = await bot.get(`/api/requests/${draftId}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.can.edit, false);
+    assert.equal(detail.body.can.submit, false);
+    assert.equal(detail.body.can.cancel, false);
+    assert.equal(detail.body.can.comment, false);
+    assert.equal(detail.body.can.attach, false);
+
     const write = await bot.post('/api/requests', { title: 'Via key', category: 'Software', lines: [{ description: 'x', quantity: 1, unit_cents: 1 }] });
     assert.equal(write.status, 403);
+    assert.equal((await bot.post(`/api/requests/${draftId}/comments`, { body: 'from read key' })).status, 403);
+    assert.equal(
+      (
+        await bot.patch(`/api/requests/${draftId}`, {
+          title: 'Edited via read key',
+          category: 'Software',
+          lines: [{ description: 'Seat', quantity: 1, unit_cents: 1000 }],
+        })
+      ).status,
+      403,
+    );
+    assert.equal((await bot.post(`/api/requests/${draftId}/submit`)).status, 403);
+    assert.equal((await bot.post(`/api/requests/${draftId}/cancel`)).status, 403);
+    const form = new FormData();
+    form.append('file', new Blob(['hello'], { type: 'text/plain' }), 'note.txt');
+    assert.equal((await bot.call('POST', `/api/requests/${draftId}/attachments`, undefined, { body: form })).status, 403);
+    assert.equal((await bot.post('/api/notifications/read', {})).status, 403);
     assert.equal((await bot.get('/api/api-keys')).status, 403);
   });
 });

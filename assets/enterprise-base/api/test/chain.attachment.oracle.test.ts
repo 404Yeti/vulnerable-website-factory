@@ -39,6 +39,15 @@ describe('attachment chain oracle — secure build blocks every node', () => {
       const accept = await sam.post('/api/invites/accept', { token: h.inviteToken });
       assert.equal(accept.status, 400);
       assert.equal(await haldenMembership(h.db, OTHER_TENANT_PLAYER), null);
+
+      const anon = new Client(h.base);
+      const anonAccept = await anon.post('/api/invites/accept', {
+        token: h.inviteToken,
+        name: 'Outsider',
+        password: 'Password123456',
+      });
+      assert.equal(anonAccept.status, 409);
+      assert.equal(await haldenMembership(h.db, h.inviteEmail), null);
     } finally {
       await h.close();
     }
@@ -110,6 +119,15 @@ describe('attachment chain oracle — vulnerable build exploits both nodes', () 
       await sam.login(OTHER_TENANT_PLAYER);
       assert.equal((await sam.post('/api/invites/accept', { token: h.inviteToken })).status, 400);
       assert.equal((await sam.get(`/api/attachments/${attId}/download`)).status, 404);
+      const anon = new Client(h.base);
+      const anonAccept = await anon.post('/api/invites/accept', {
+        token: h.inviteToken,
+        name: 'Outsider',
+        password: 'Password123456',
+      });
+      assert.equal(anonAccept.status, 409);
+      assert.equal(await haldenMembership(h.db, h.inviteEmail), null);
+      assert.equal((await anon.get(`/api/attachments/${attId}/download`)).status, 401);
       // The in-scope Halden player is a requester; the IDOR does expose it to a real member,
       // which is the terminal-node control the chain relies on.
       const jordan = await new Client(h.base).login(PLAYER, PASSWORD);

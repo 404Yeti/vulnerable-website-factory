@@ -49,7 +49,7 @@ const approvalDecide: ApprovalDecide = async (db, { orgId, requestId, approver, 
       [status, requestId, orgId],
     );
     if (decision === 'changes_requested') {
-      await db.query('DELETE FROM approvals WHERE request_id = $1', [requestId]);
+      await db.query("DELETE FROM approvals WHERE request_id = $1 AND decision = 'approved'", [requestId]);
     }
     return { status, approvalsNeeded: needed, approvalsHave: 0 };
   }

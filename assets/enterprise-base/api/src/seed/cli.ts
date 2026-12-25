@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import fs from 'fs';
 import { loadConfig } from '../config';
 import { createPool, migrate } from '../db/pool';
 import { seed } from './seed';
@@ -13,6 +14,8 @@ async function main(): Promise<void> {
   const db = createPool(config.databaseUrl);
   try {
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+    fs.rmSync(config.uploadDir, { recursive: true, force: true });
+    fs.mkdirSync(config.uploadDir, { recursive: true, mode: 0o700 });
     await migrate(db);
     const flag = process.env.LAB_FLAG || `FLAG{${crypto.randomBytes(24).toString('base64url')}}`;
     const summary = await seed(db, { flag, playerPassword: process.env.LAB_PLAYER_PASSWORD, uploadDir: config.uploadDir });

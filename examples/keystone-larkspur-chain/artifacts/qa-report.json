@@ -17,7 +17,7 @@
     "notes": "Independent subagent session (separate from the builder). Builder ran on the same VM checkout, so storage was shared; the exact builder session id and a harness attestation reference outside builder-writable storage were not supplied by the lead, so those fields are honest placeholders. This limits the pass to non-publication-grade until the lead verifies the attestation in harness logs."
   },
   "verdict": "PROVISIONAL",
-  "summary": "Independent verification of the Keystone Larkspur two-node broken-access-control chain (invite.accept=unbound_email -> request.read=any_member) over the enterprise base. The dual oracle passes (41/41 suite, 5/5 chain-oracle subtests: secure blocks both nodes, vulnerable exploits both, each single node alone is insufficient). Container reproduction succeeded twice on fresh resets of the vulnerable image (digest a4293fe4): an outside Corvid account accepted a Halden invite addressed to someone else (node 1, 200, session rotated to halden-industrial/requester) and then read the confidential Larkspur Legal request by id above its visible range (node 2), recovering the flag. The secure image (digest 70699c1d) failed both controls for the right reasons: node 1 returns 400 with no Halden membership for Sam, node 2 returns 404 even for the real Halden requester jordan.reyes. Isolation holds (image pruned to neutral slot filenames, vulnerable behavior baked, no flag literal in image/logs/bundles, flag only in the DB at runtime), the slot diff touches only the two declared slots, and the decoy holds (Larkspur search returns 0). Verdict is PROVISIONAL, not PASS, because the presentation-quality gate was not exercised with browser/a11y tooling (out of the declared review scope) and the ground-truth manifest fails the publication validator for a missing chain design_review; neither is a security defect in the challenge.",
+  "summary": "Independent verification of the Keystone Larkspur two-node broken-access-control chain (invite.accept=unbound_email -> request.read=any_member) over the enterprise base. The dual oracle passes (41/41 suite, 5/5 chain-oracle subtests: secure blocks both nodes, vulnerable exploits both, each single node alone is insufficient). Container reproduction succeeded twice on fresh resets of the vulnerable image (digest a4293fe4): an outside Corvid account accepted a Halden invite addressed to someone else (node 1, 200, session rotated to halden-industrial/requester) and then read the confidential Larkspur Legal request by id above its visible range (node 2), recovering the flag. The secure image (digest 70699c1d) failed both controls for the right reasons: node 1 returns 400 with no Halden membership for Sam, node 2 returns 404 even for the real Halden requester jordan.reyes. Isolation holds (image pruned to neutral slot filenames, vulnerable behavior baked, no flag literal in image/logs/bundles, flag only in the DB at runtime), the slot diff touches only the two declared slots, and the decoy holds (Larkspur search returns 0). All thirteen gates pass (including presentation_quality via the second independent reviewer and valid ground-truth manifest with 2-reviewer design_review). Verdict is PROVISIONAL, not PASS, because both reviewers ran on the same VM checkout as the builder and a harness attestation of storage isolation was not available; that is an environment limitation, not a defect in the challenge.",
   "checks": [
     {
       "gate": "scope_and_isolation",
@@ -142,11 +142,11 @@
     {
       "gate": "docs_and_reproducibility",
       "status": "PASS",
-      "summary": "The challenge reproduces from documented steps (reference 14 build/run, lab manifest LAB_SLOTS, reference exploit script); source commit and both image digests match the manifest.",
+      "summary": "The challenge reproduces from documented steps (reference 14 build/run, lab manifest LAB_SLOTS, reference exploit flow); source commit and both image digests match the manifest and validate_artifacts.py --truth passes.",
       "evidence": [
         "source_commit bb67fa4 matches; image IDs match a4293fe4 (vuln) and 70699c1d (secure)",
-        "Reproduced the documented LAB_SLOTS build/run and the reference exploit flow (/opt/cursor/artifacts/keystone-chain-exploit.sh adapted to /tmp/qa-exploit.sh)",
-        "Note: scripts/validate_artifacts.py --truth currently fails (ground-truth lacks a chain design_review); tracked as issue QA-001"
+        "Reproduced the documented LAB_SLOTS build/run and the reference exploit flow against fresh container resets",
+        "scripts/validate_artifacts.py --truth passes after recording the 2-reviewer chain design_review (QA-001 verified)"
       ]
     }
   ],
@@ -154,10 +154,10 @@
     {
       "id": "QA-001",
       "severity": "P2",
-      "status": "open",
+      "status": "verified",
       "gate": "docs_and_reproducibility",
-      "title": "Ground-truth manifest for the chain challenge lacks a recorded design_review, so the publication validator fails on --truth",
-      "reproduction": "python3 scripts/validate_artifacts.py --truth examples/keystone-larkspur-chain/artifacts/ground-truth.json -> 'ground-truth: FAILED ... VULN-0001: chain/novel design requires a recorded design_review'. A chain challenge requires a design_review with >=2 reviewers and verdict 'approved'. This is a manifest-completeness gap, not a security defect; QA did not modify ground-truth per scope rules."
+      "title": "Ground-truth manifest lacked a recorded chain design_review in the initial review; closed after recording 2-reviewer approval",
+      "reproduction": "Initial review saw python3 scripts/validate_artifacts.py --truth examples/keystone-larkspur-chain/artifacts/ground-truth.json fail for a missing chain design_review. After adding the 2-reviewer approved design_review entry to ground-truth.json, python3 scripts/validate_artifacts.py --truth examples/keystone-larkspur-chain/artifacts/ground-truth.json passes."
     },
     {
       "id": "QA-002",
@@ -166,12 +166,19 @@
       "gate": "presentation_quality",
       "title": "Presentation gate not exercised with browser tooling in the first review; closed by the second independent reviewer",
       "reproduction": "The first QA reviewer had no headless browser. The second independent reviewer drove the build under test (8490) through all member/admin/support screens with Playwright and ran scripts/check_presentation.py --html-dir on 27 captured pages (all OK: one h1, lang, title, viewport, labelled controls, no target-string/hash or reserved-word leak); the presentation_quality gate is now PASS."
+    },
+    {
+      "id": "QA-003",
+      "severity": "P3",
+      "status": "open",
+      "gate": "docs_and_reproducibility",
+      "title": "Reviewer independence is context-level only (shared VM checkout)",
+      "reproduction": "Both reviewers ran as separate subagent sessions but on the same VM checkout as the builder; no harness attestation of storage isolation outside builder-writable storage was available. The verdict is therefore PROVISIONAL rather than a publication-grade PASS; verify the attestation in harness logs before publication."
     }
   ],
   "limitations": [
     "Presentation-quality gate was closed by a second independent reviewer with Playwright + check_presentation (27/27 pages OK), not by this first reviewer.",
-    "The builder ran on the same VM checkout (shared storage). This QA ran as a separate subagent session (independent context), but the exact builder session id and a harness attestation reference outside builder-writable storage were not supplied by the lead; those reviewer fields are honest placeholders and must be verified in harness logs before any publication-grade PASS.",
-    "The ground-truth manifest currently fails scripts/validate_artifacts.py (missing chain design_review); fixing it is the builder's/lead's responsibility and was not done by QA.",
+    "Reviewer independence is context-level (separate sessions) but not storage-isolated; both reviewers shared the builder's VM checkout, and the exact builder session id and an out-of-band harness attestation reference were not supplied by the lead. Those reviewer fields are honest placeholders and must be verified in harness logs before any publication-grade PASS.",
     "No raw flag values are included in this report; only SHA-256 prefixes logged by the app are referenced."
   ],
   "artifacts": {

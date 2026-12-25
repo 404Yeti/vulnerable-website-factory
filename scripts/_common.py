@@ -84,7 +84,7 @@ def route_key(endpoint: str) -> str:
             normalised.append("{x}")
         else:
             normalised.append(segment)
-    result = "/".join(normalised)
+    result = "/".join(normalised) or "/"
     if len(result) > 1:
         result = result.rstrip("/")
     return f"{method} {result}"
