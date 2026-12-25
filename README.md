@@ -119,6 +119,31 @@ point: a multi-tenant procurement and approvals platform with five roles, platfo
 two-person approvals, API keys, audit and a strict security baseline. Each lab swaps in one
 reviewed slot variant at build time (`references/14-enterprise-profile.md`).
 
+## Run a lab in one command
+
+`scripts/run-lab.sh` builds a lab, publishes it on a free local port, waits for its health
+check, and optionally opens a Cloudflare quick tunnel — for both lab shapes (a Compose lab
+like `assets/enterprise-base`, or a single-container lab with a bare `Dockerfile`). The flag
+is generated per run and passed only at runtime (never baked into the image).
+
+```bash
+# single-container lab, exposed publicly over an ephemeral HTTPS tunnel
+scripts/run-lab.sh ../northline-xss --tunnel
+
+# the enterprise base with two vulnerable slots selected, local only
+scripts/run-lab.sh assets/enterprise-base \
+  --slots "invite.accept=unbound_email,attachment.fetch=any_member"
+```
+
+`cloudflared` must be on `PATH` for `--tunnel`; see `references/11-deployment.md` for the
+deployment record, TTL and teardown that a longer-lived internet lab still requires.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request: the Python unit + package suite and a
+validation pass over every bundled example manifest, plus the enterprise-base API and slot
+oracle tests against a Postgres service.
+
 ## What is in the box
 
 | Path | Purpose |
@@ -158,6 +183,11 @@ reviewed slot variant at build time (`references/14-enterprise-profile.md`).
 - A challenge is not "verified" because the exploit works. It requires the secure controls,
   clean QA, leak checks and score lock. The validator is a gate assistant, not a substitute
   for judgment.
+- **QA independence of the bundled Keystone chains is `PROVISIONAL`, not publication-grade.**
+  Their two fresh-context reviewers ran on the same VM and checkout as the builder, so a
+  harness attestation of storage isolation was not produced. Every functional gate passes;
+  promoting them to a publication `PASS` needs an out-of-band independence attestation, not a
+  code change. This is recorded in each chain's `artifacts/qa-report.json`.
 
 ## Source relationship
 
