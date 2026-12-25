@@ -114,6 +114,7 @@ class PackageTests(unittest.TestCase):
             "examples/keystone-larkspur-file-chain/artifacts/qa-report.json",
             "scripts/run-lab.sh",
             "scripts/select_challenge.py",
+            "scripts/build_challenge.py",
             "coverage/taxonomy.json",
             "coverage/registry.json",
             ".github/workflows/ci.yml",

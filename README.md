@@ -162,6 +162,28 @@ When a lab is verified, append a row to `coverage/registry.json` so the next sel
 for it. This is the deterministic selector + prompt generator that a future one-click build
 pipeline drives; `scripts/run-lab.sh` is the deploy primitive on the other end.
 
+## Build the next challenge end to end
+
+`scripts/build_challenge.py` is the orchestrator that chains the deterministic stages into one
+hands-off loop: **select** the least-covered cell → write the **prompt** → **build** (pluggable
+coding-agent CLI) → **verify** with `check_lab.py` → **register** the lab → **deploy** with
+`run-lab.sh`. The only non-deterministic stage is the build itself, supplied through
+`--agent-cmd` so any headless agent can fill it (`{prompt_file}`, `{workdir}`, `{slug}` are
+substituted).
+
+```bash
+# plan only: pick the cell and write the prompt, do nothing else
+scripts/build_challenge.py --workdir runs
+
+# full loop with a coding-agent CLI, then register and tunnel it up
+scripts/build_challenge.py --workdir runs --industry education \
+  --agent-cmd 'my-agent --file {prompt_file} --cwd {workdir}' --register --deploy
+
+# resume after a manual or worker build: verify, register, deploy an existing lab
+scripts/build_challenge.py --verify-only runs/education-v05 \
+  --class V05 --industry education --difficulty easy --register --deploy
+```
+
 ## What is in the box
 
 | Path | Purpose |
