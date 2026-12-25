@@ -11,6 +11,8 @@
 # Options:
 #   --port N            Host port to publish (default: a free port chosen automatically)
 #   --tunnel            After the app is healthy, open a Cloudflare quick tunnel and print the URL
+#   --protocol P        cloudflared tunnel transport (quic|http2|auto; default: auto). Use http2
+#                       on networks that block UDP/7844, where the default QUIC dial times out.
 #   --slots "a=b,c=d"   LAB_SLOTS for a compose lab (selects vulnerable slot variants)
 #   --flag FLAG{...}    Use this flag instead of generating one (must match FLAG{[A-Za-z0-9_-]{24,}})
 #   --name NAME         Container/image name (default: the lab directory's basename)
@@ -25,12 +27,13 @@ set -euo pipefail
 
 die() { echo "error: $*" >&2; exit 1; }
 
-usage() { sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 LAB_DIR=""
 HOST_PORT=""
 CONTAINER_PORT="3000"
 WANT_TUNNEL=0
+PROTOCOL="auto"
 SLOTS=""
 FLAG=""
 NAME=""
@@ -40,6 +43,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --port) HOST_PORT="${2:?}"; shift 2 ;;
     --tunnel) WANT_TUNNEL=1; shift ;;
+    --protocol) PROTOCOL="${2:?}"; shift 2 ;;
     --slots) SLOTS="${2:?}"; shift 2 ;;
     --flag) FLAG="${2:?}"; shift 2 ;;
     --name) NAME="${2:?}"; shift 2 ;;
@@ -130,7 +134,9 @@ command -v cloudflared >/dev/null 2>&1 || die "cloudflared is not on PATH (see d
 echo
 echo "opening Cloudflare quick tunnel..."
 TLOG="$(mktemp)"
-cloudflared tunnel --url "$LOCAL_URL" >"$TLOG" 2>&1 &
+CF_ARGS=(tunnel --url "$LOCAL_URL")
+[ "$PROTOCOL" != "auto" ] && CF_ARGS+=(--protocol "$PROTOCOL")
+cloudflared "${CF_ARGS[@]}" >"$TLOG" 2>&1 &
 TPID=$!
 trap 'kill "$TPID" 2>/dev/null || true; rm -f "$TLOG"' INT TERM EXIT
 

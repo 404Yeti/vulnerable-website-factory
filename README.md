@@ -136,7 +136,9 @@ scripts/run-lab.sh assets/enterprise-base \
 ```
 
 `cloudflared` must be on `PATH` for `--tunnel`; see `references/11-deployment.md` for the
-deployment record, TTL and teardown that a longer-lived internet lab still requires.
+deployment record, TTL and teardown that a longer-lived internet lab still requires. On a
+network that blocks UDP/7844 (some cloud VMs), the default QUIC tunnel dial times out — add
+`--protocol http2` to route the tunnel over TCP/443 instead.
 
 ## Continuous integration
 
