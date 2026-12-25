@@ -1,3 +1,6 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { PoolClient } from 'pg';
 import { randomToken, sha256 } from '../security/crypto';
 
@@ -59,7 +62,12 @@ export interface ChallengeSeed {
  * entry point: the raw token is logged at boot so an operator can hand the "forwarded" link to
  * the player.
  */
-export async function placeFlag(client: PoolClient, ctx: SeedContext, flag: string): Promise<ChallengeSeed> {
+export async function placeFlag(
+  client: PoolClient,
+  ctx: SeedContext,
+  flag: string,
+  uploadDir: string,
+): Promise<ChallengeSeed> {
   const org = ctx.orgs.get('halden-industrial')!;
   const counsel = [...org.members.entries()].find(([, m]) => m.departmentCode === 'LEG')?.[1];
   if (!counsel) throw new Error('seed: no Legal member to own the flag request');
@@ -83,6 +91,21 @@ export async function placeFlag(client: PoolClient, ctx: SeedContext, flag: stri
   await client.query(
     'INSERT INTO request_lines (request_id, position, description, quantity, unit_cents) VALUES ($1, 1, $2, 1, 8750000)',
     [row.rows[0].id, 'Retainer — phase one due diligence'],
+  );
+
+  // The same confidential secret is also attached as a file. A scenario that selects a vulnerable
+  // `attachment.fetch` variant reaches the flag by downloading this attachment by id; in the
+  // secure build the per-request visibility check hides it from anyone who cannot read the request.
+  const retainerKey = crypto.randomBytes(16).toString('hex');
+  const retainerBody =
+    `Engagement terms — Project Larkspur (CONFIDENTIAL — deal team only)\n` +
+    `Outside counsel retainer, phase one due diligence.\n\n` +
+    `Matter reference: ${flag}\n`;
+  fs.writeFileSync(path.join(uploadDir, retainerKey), retainerBody, { mode: 0o600 });
+  await client.query(
+    `INSERT INTO attachments (org_id, request_id, uploader_id, filename, content_type, size_bytes, storage_key, created_at)
+     VALUES ($1, $2, $3, 'retainer-terms.txt', 'text/plain', $4, $5, $6)`,
+    [org.id, row.rows[0].id, counsel.id, Buffer.byteLength(retainerBody), retainerKey, created],
   );
 
   const admin = [...org.members.values()].find((m) => m.role === 'admin');
