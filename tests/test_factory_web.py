@@ -36,6 +36,33 @@ class PayloadTest(unittest.TestCase):
         self.assertEqual(set(c["per_class"]), {f"V0{i}" if i < 10 else "V10" for i in range(1, 11)})
 
 
+class AgentStatusTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._cmd = os.environ.pop("FACTORY_AGENT_CMD", None)
+        self._pid = os.environ.pop("FACTORY_AGENT_PROVIDER", None)
+
+    def tearDown(self) -> None:
+        for key, val in (("FACTORY_AGENT_CMD", self._cmd), ("FACTORY_AGENT_PROVIDER", self._pid)):
+            if val is not None:
+                os.environ[key] = val
+            else:
+                os.environ.pop(key, None)
+
+    def test_disconnected_when_no_command(self) -> None:
+        # No saved file in the test repo and no env var: should report not connected.
+        st = fw.agent_status()
+        self.assertFalse(st["connected"])
+        self.assertIn("factory_setup.py", st["setup_cmd"])
+
+    def test_connected_reports_provider_label(self) -> None:
+        os.environ["FACTORY_AGENT_CMD"] = "codex exec --full-auto x"
+        os.environ["FACTORY_AGENT_PROVIDER"] = "codex"
+        st = fw.agent_status()
+        self.assertTrue(st["connected"])
+        self.assertEqual(st["provider"], "codex")
+        self.assertIn("Codex", st["label"])
+
+
 class JobSnapshotTest(unittest.TestCase):
     def test_fresh_job_snapshot_fields(self) -> None:
         job = fw.Job(["true"])  # not started: no subprocess, no network

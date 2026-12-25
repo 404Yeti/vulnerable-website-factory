@@ -164,15 +164,30 @@ When a lab is verified, append a row to `coverage/registry.json` so the next sel
 for it. This is the deterministic selector + prompt generator that a future one-click build
 pipeline drives; `scripts/run-lab.sh` is the deploy primitive on the other end.
 
+## Connect your AI (one-time setup)
+
+The build stage is pluggable: the factory shells out to whatever headless coding-agent CLI you use.
+A step-by-step wizard wires it up the way `claude` or `codex` onboard you — pick your AI, sign in
+through a browser link, done:
+
+```bash
+scripts/factory_setup.py          # pick Claude Code / Codex / Cursor / Gemini / your own, then sign in
+scripts/factory_setup.py --status # show what's connected
+```
+
+It saves the build command to `.factory/agent.env` (git-ignored; no secrets — the provider's own
+CLI owns your credentials), and the console and pipeline read it automatically. You can still set
+`FACTORY_AGENT_CMD` by hand instead; an explicit value always wins over the saved file.
+
 ## The button: a local web console
 
 `scripts/factory_web.py` is a browser UI for the machine — the literal button. Open it, and a
 **Build & deploy** button runs the whole loop; the coverage grid shows what's covered and the
-"Next" line previews what the matrix will pick. The live tunnel URL appears in the page when the
-lab is up.
+"Next" line previews what the matrix will pick. A banner at the top shows whether your AI is
+connected, and the live tunnel URL appears in the page when the lab is up.
 
 ```bash
-export FACTORY_AGENT_CMD='cursor-agent --headless --prompt-file {prompt_file} --cwd {workdir}'
+scripts/factory_setup.py          # once, to connect your AI (see above)
 scripts/factory_web.py            # http://127.0.0.1:8099
 ```
 

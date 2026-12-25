@@ -40,6 +40,7 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import factory_setup as fs  # noqa: E402
 import select_challenge as sc  # noqa: E402
 
 TAXONOMY = ROOT / "coverage" / "taxonomy.json"
@@ -70,6 +71,17 @@ def check_token(expected, *, header=None, query=None, cookie_header=None) -> boo
                 given = p[len("ftoken="):]
                 break
     return bool(given) and hmac.compare_digest(given, expected)
+
+
+def agent_status() -> dict:
+    """Which coding agent is connected, for the panel's status banner. Reads the live environment
+    first (set by the user or by load_agent_env) and falls back to the saved .factory/agent.env."""
+    saved = fs.read_agent_env()
+    cmd = os.environ.get("FACTORY_AGENT_CMD") or saved.get("FACTORY_AGENT_CMD")
+    pid = os.environ.get("FACTORY_AGENT_PROVIDER") or saved.get("FACTORY_AGENT_PROVIDER")
+    label = fs.PROVIDERS[pid]["label"] if pid in fs.PROVIDERS else (pid or None)
+    return {"connected": bool(cmd), "provider": pid, "label": label,
+            "setup_cmd": "scripts/factory_setup.py"}
 
 
 def options_payload() -> dict:
@@ -295,9 +307,15 @@ pre{background:#0a0e16;border:1px solid var(--line);border-radius:8px;padding:12
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin-top:10px}
 .cell{background:#0e1521;border:1px solid var(--line);border-radius:7px;padding:8px;text-align:center;font-size:12px}
 .cell .n{font-size:17px;font-weight:700}.cell.zero .n{color:var(--warn)}.cell.some .n{color:var(--good)}
+.banner{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:9px;margin:0 0 18px;font-size:13.5px;border:1px solid var(--line)}
+.banner.on{background:#10241a;border-color:#1f4d36;color:var(--good)}
+.banner.off{background:#241a10;border-color:#4d3a1f;color:var(--warn)}
+.banner .dot{width:9px;height:9px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.banner code{background:#0a0e16;border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--ink)}
 </style></head><body><div class="wrap">
 <h1>Vulnerable Website Factory</h1>
 <p class="sub">Click build. The coverage matrix decides what to make &mdash; no prompt to write.</p>
+<div class="banner off" id="status"><span class="dot"></span><span id="statustext">Checking your AI&hellip;</span></div>
 
 <div class="card">
   <div class="row">
@@ -332,6 +350,7 @@ const opt=(el,items)=>items.forEach(i=>{const o=document.createElement('option')
 function sel(){return{industry:$('#industry').value,class:$('#class').value,difficulty:$('#difficulty').value}}
 async function loadOpts(){const r=await fetch('api/options');const d=await r.json();opt($('#industry'),d.industries);opt($('#class'),d.classes);opt($('#difficulty'),d.difficulties)}
 async function loadCov(){const r=await fetch('api/coverage');const d=await r.json();$('#covsum').textContent=`${d.total_labs} labs built across ${d.total_cells} matrix cells`;const g=$('#cov');g.innerHTML='';for(const c of Object.keys(d.per_class)){const n=d.per_class[c];const el=document.createElement('div');el.className='cell '+(n?'some':'zero');el.innerHTML=`<div class="n">${n}</div>${c}`;g.appendChild(el)}}
+async function loadStatus(){let d;try{d=await(await fetch('api/status')).json()}catch(e){return}const b=$('#status'),t=$('#statustext');if(d.connected){b.className='banner on';t.innerHTML='AI connected: <b>'+(d.label||d.provider||'custom command')+'</b> &mdash; ready to build &amp; deploy.'}else{b.className='banner off';t.innerHTML='No AI connected. Run <code>'+d.setup_cmd+'</code> to pick your AI and sign in. Preview and dry run still work without it.'}}
 async function preview(){const q=new URLSearchParams(sel());const r=await fetch('api/plan?'+q);const d=await r.json();if(d.error){$('#pick').textContent=d.error;return}const s=d.selection;$('#pick').innerHTML=`Next: <b>${s.class}</b> &middot; ${s.industry} &middot; ${s.difficulty}`}
 let timer=null,currentJob=null;
 function resetBtn(){$('#build').disabled=false;$('#build').innerHTML='Build &amp; deploy'}
@@ -348,7 +367,7 @@ async function poll(id,since){
 }
 async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';$('#log').textContent='Starting\u2026';$('#urlbox').style.display='none';const body={...sel(),dry_run:$('#dry').checked};const r=await fetch('api/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(d.error){$('#log').textContent=d.error;resetBtn();return}currentJob=d.job_id;poll(d.job_id,0)}
 $('#preview').onclick=preview;$('#build').onclick=build;$('#stop').onclick=stopLab;
-loadOpts().then(preview);loadCov();
+loadOpts().then(preview);loadCov();loadStatus();
 </script></body></html>"""
 
 
@@ -385,6 +404,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header("Set-Cookie", f"ftoken={q['token']}; Path=/; HttpOnly; SameSite=Strict")
                 self.end_headers()
                 self.wfile.write(body)
+            elif u.path == "/api/status":
+                self._json(agent_status())
             elif u.path == "/api/options":
                 self._json(options_payload())
             elif u.path == "/api/coverage":
@@ -436,6 +457,7 @@ def main(argv=None) -> int:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8099)
     args = ap.parse_args(argv)
+    fs.load_agent_env()  # pick up a FACTORY_AGENT_CMD saved by scripts/factory_setup.py
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     agent = "set" if os.environ.get("FACTORY_AGENT_CMD") else "NOT set (Preview/dry run only)"
     token = "REQUIRED (FACTORY_WEB_TOKEN set)" if os.environ.get("FACTORY_WEB_TOKEN") else "open (localhost)"
