@@ -180,10 +180,26 @@ class Job:
         self.ready = False        # public URL has answered 200
         self.probe_done = False   # readiness probe finished (ready or timed out)
         self.proc: subprocess.Popen | None = None
+        self.started = time.monotonic()
+        self._last_out = self.started
         self._lock = threading.Lock()
 
     def start(self) -> None:
         threading.Thread(target=self._run, daemon=True).start()
+        threading.Thread(target=self._heartbeat, daemon=True).start()
+
+    def _heartbeat(self) -> None:
+        """Append a heartbeat line when the build goes quiet, so the panel always shows it's alive
+        (the agent stage can run for minutes with little output)."""
+        while True:
+            time.sleep(5)
+            with self._lock:
+                if self.status != "running":
+                    return
+                if time.monotonic() - self._last_out >= 15:
+                    elapsed = int(time.monotonic() - self.started)
+                    self.lines.append(f"... still working ({elapsed}s elapsed)")
+                    self._last_out = time.monotonic()
 
     def _run(self) -> None:
         try:
@@ -202,6 +218,7 @@ class Job:
             line = line.rstrip("\n")
             with self._lock:
                 self.lines.append(line)
+                self._last_out = time.monotonic()
                 m = _TUNNEL_RE.search(line)
                 first_url = bool(m and not self.url)
                 if first_url:
@@ -240,7 +257,7 @@ class Job:
     def snapshot(self, since: int) -> dict:
         with self._lock:
             return {"status": self.status, "url": self.url, "ready": self.ready,
-                    "probe_done": self.probe_done,
+                    "probe_done": self.probe_done, "elapsed": int(time.monotonic() - self.started),
                     "lines": self.lines[since:], "total": len(self.lines)}
 
     def stop(self) -> None:
@@ -364,6 +381,7 @@ async function poll(id,since){
     if(d.ready){$('#urlstate').textContent='Live:';link.classList.remove('wait')}
     else if(d.probe_done){$('#urlstate').textContent='Live (could not verify):';link.classList.remove('wait')}
     else{$('#urlstate').textContent='Warming up\u2026';link.classList.add('wait');$('#build').textContent='Warming up\u2026'}}
+  if(d.status==='running'&&!d.url){const s=d.elapsed||0;$('#build').textContent='Building\u2026 ('+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+')'}
   if(d.ready||d.probe_done||d.status!=='running'){resetBtn();return}
   timer=setTimeout(()=>poll(id,since),1000);
 }

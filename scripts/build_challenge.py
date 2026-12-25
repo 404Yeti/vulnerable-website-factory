@@ -153,8 +153,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     cmd = args.agent_cmd.format(prompt_file=str(prompt_file), workdir=str(args.workdir), slug=slug)
-    print(f"\nbuild   : {cmd}")
-    rc = subprocess.run(cmd, shell=True).returncode
+    print(f"\nbuild   : {cmd}", flush=True)
+    # Stream the agent's output line-by-line (flushed) so the console/panel shows progress while
+    # the build runs, instead of nothing until the agent exits.
+    proc = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, bufsize=1)
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        print(line.rstrip("\n"), flush=True)
+    rc = proc.wait()
     if rc != 0:
         print(f"error: agent build command exited {rc}", file=sys.stderr)
         return 1

@@ -72,6 +72,8 @@ class JobSnapshotTest(unittest.TestCase):
         self.assertFalse(snap["ready"])
         self.assertFalse(snap["probe_done"])
         self.assertEqual(snap["lines"], [])
+        self.assertIn("elapsed", snap)
+        self.assertGreaterEqual(snap["elapsed"], 0)
 
 
 class TokenTest(unittest.TestCase):

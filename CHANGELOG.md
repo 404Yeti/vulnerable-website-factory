@@ -16,6 +16,10 @@
   `--status` shows what's connected, `--print` emits the `export` line.
 - `scripts/factory_web.py`: auto-loads `.factory/agent.env` and shows an **AI connected / not
   connected** banner (`/api/status`), so the console tells you to run the wizard when no agent is set.
+- Live build progress in the console: `build_challenge.py` output streams unbuffered (`python3 -u`),
+  the orchestrator streams the agent's own output line-by-line, and the panel shows an elapsed timer
+  plus a heartbeat line when a long build goes quiet — so the Activity window is never blank while a
+  build is actually running.
 - `scripts/factory_web.py`: optional token auth (`FACTORY_WEB_TOKEN`) so the console can be bound
   to a non-loopback host safely — every request needs the token (header, `?token=`, or HttpOnly
   cookie), compared in constant time; a non-loopback bind without a token prints a warning.
