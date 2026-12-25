@@ -129,7 +129,9 @@ def build_cmd(options: dict) -> list[str]:
     """Assemble the build_challenge.py command for a build request. Raises ValueError when a real
     (non-dry-run) build is asked for without FACTORY_AGENT_CMD configured."""
     workdir = options.get("workdir") or str(ROOT / "runs")
-    cmd = [sys.executable, str(SCRIPTS / "build_challenge.py"), "--workdir", workdir]
+    # -u so build_challenge's stage output streams to the panel live instead of block-buffering
+    # behind the pipe (which can leave the Activity log stuck on "Starting…" during a build).
+    cmd = [sys.executable, "-u", str(SCRIPTS / "build_challenge.py"), "--workdir", workdir]
     for flag, key in (("--industry", "industry"), ("--class", "vuln_class"), ("--difficulty", "difficulty")):
         val = options.get(key)
         if val:
