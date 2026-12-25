@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.0 — 2026-12-25
+
+### Added
+
+- Keystone Larkspur chain: two vulnerable enterprise-base slot variants that compose into a
+  forced two-node broken-access-control chain — `invite.accept=unbound_email` (N1: the invite
+  lookup drops the email binding, so an outside account joins a workspace as requester) and
+  `request.read=any_member` (N2: the single-record read drops the per-record visibility
+  predicate, so any member reads a confidential request by id). Neither node reaches the flag
+  alone. Seeded a single-use Halden contractor invite (token printed to the boot log) and a
+  dual-oracle suite (`api/test/chain.oracle.test.ts`) proving the secure build blocks both
+  nodes and each node alone is insufficient.
+- `examples/keystone-larkspur-chain/`: the worked lab package — README, vault-only lab card,
+  operator runbook, a validated chain ground-truth manifest (CWE-863 + CWE-639, decoy,
+  recorded two-reviewer design review) and the independent QA report (13 gates). Wired into
+  the package test suite and bundle checksums.
+
 ## 1.5.0 — 2026-12-25
 
 ### Added

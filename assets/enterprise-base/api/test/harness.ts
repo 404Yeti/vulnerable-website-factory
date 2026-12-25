@@ -20,6 +20,8 @@ export interface Harness {
   db: Pool;
   base: string;
   uploadDir: string;
+  inviteToken: string;
+  inviteEmail: string;
   close(): Promise<void>;
   /** Give a seeded user a known password and return their email. */
   userWithRole(orgSlug: string, role: string, extra?: string): Promise<string>;
@@ -32,7 +34,7 @@ export async function startHarness(env: { slots?: string } = {}): Promise<Harnes
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db);
   const uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'keystone-uploads-'));
-  await seed(db, { flag: FLAG, playerPassword: PASSWORD, uploadDir });
+  const summary = await seed(db, { flag: FLAG, playerPassword: PASSWORD, uploadDir });
 
   const config: Config = {
     databaseUrl,
@@ -58,6 +60,8 @@ export async function startHarness(env: { slots?: string } = {}): Promise<Harnes
     db,
     base: `http://127.0.0.1:${port}`,
     uploadDir,
+    inviteToken: summary.challengeInvite.token,
+    inviteEmail: summary.challengeInvite.email,
     async close() {
       await new Promise((resolve) => server.close(resolve));
       await db.end();

@@ -29,6 +29,7 @@ async function main(): Promise<void> {
     const digest = crypto.createHash('sha256').update(flag).digest('hex').slice(0, 12);
     console.log(`[seed] ${summary.orgs} workspaces, ${summary.users} users, ${summary.requests} requests; flag sha256 ${digest}…`);
     console.log(`[seed] player accounts: ${summary.players.join(', ')}`);
+    console.log(`[seed] pending contractor invite for ${summary.challengeInvite.email}; token: ${summary.challengeInvite.token}`);
     if (summary.generatedPassword) {
       console.log(`[seed] LAB_PLAYER_PASSWORD was not set; generated player password: ${summary.generatedPassword}`);
     }
