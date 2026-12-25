@@ -76,7 +76,8 @@ The chain oracle (`api/test/chain.oracle.test.ts`) asserts, against throwaway bu
 # N1 — outside account accepts the forwarded Halden invite (CSRF + cookie jar)
 #   POST /api/invites/accept {"token":"<token>"}  -> 200, session rotates to halden/requester
 # N2 — read the confidential request by id (above the requester's visible range)
-#   GET /api/requests/<flag-id>  -> 200, body.confidential = true, reference = flag
+#   GET /api/requests/<flag-id>  -> 200, body.request.confidential = true,
+#                                  description carries "Matter reference: FLAG{...}"
 ```
 
 A reference end-to-end script (login → accept → switch tenant → enumerate ids → read flag) is

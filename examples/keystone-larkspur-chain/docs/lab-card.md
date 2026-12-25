@@ -15,7 +15,7 @@
 | COMPANY | Keystone Procure — procurement request/approval SaaS (multi-tenant) |
 | SLOT_IDS | `invite.accept=unbound_email` (N1), `request.read=any_member` (N2) |
 | INTENDED_SOLUTION | Accept the forwarded Halden invitation from an out-of-workspace account (joins Halden as requester), then read the confidential Larkspur Legal request by id |
-| FLAG_LOCATION | `reference` field of the confidential request "Outside counsel retainer — Project Larkspur" (Halden Industrial, Legal dept), written from LAB_FLAG at seed |
+| FLAG_LOCATION | `description` of the confidential request "Outside counsel retainer — Project Larkspur" (Halden Industrial, Legal dept) — the "Matter reference: FLAG{...}" line, written from LAB_FLAG at seed |
 | DECOY | `GET /api/requests?q=...` (slot `request.search`) — stays visibility-filtered, so "Larkspur" returns 0 rows even after joining |
 | DISCLOSURE_REF | none (generic multi-tenant invitation + BOLA composition) |
 | APP_PORT | 3000 |
@@ -49,7 +49,8 @@ workspace scope.
 ## Victim bootstrap
 
 - Workspace: "Halden Industrial"; confidential request "Outside counsel retainer — Project
-  Larkspur" (Legal dept), `confidential = true`, `reference` holds the flag. It sits at the
+  Larkspur" (Legal dept), `confidential = true`; its `description` holds the flag on a
+  "Matter reference:" line. It sits at the
   global-max request id, above the id range any Halden requester can otherwise see.
 - A pending invitation for `logan.pierce@halden-industrial.com` (role `requester`, ENG dept)
   is seeded from a Halden admin; its single-use token is printed to the boot log and handed

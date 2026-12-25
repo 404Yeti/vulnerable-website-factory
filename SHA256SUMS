@@ -163,8 +163,8 @@ fd5195fcb6a0449d858690bbc41dfdb16d4797fa13fa12cf8d0b674a2d255451  ./examples/das
 562986434565d86931b91f4cbc615a36ac1240b2fdd6f6d6a011fad4a833976d  ./examples/keystone-larkspur-chain/README.md
 bc3fe28e2be97240a8188dc3ef0613a2ee5cfa1c69ee6a23412546afc034c0c7  ./examples/keystone-larkspur-chain/artifacts/ground-truth.json
 a70544173c94dd0885ec015d0d6818570a465d69c919884e55cc268e92ba99ce  ./examples/keystone-larkspur-chain/artifacts/qa-report.json
-7967d80bf40e0db97bfc0119fc8b3f15b88d94178b31580a29256152802db5dc  ./examples/keystone-larkspur-chain/docs/RUNBOOK.md
-c478ad23f17de8a8851a52960440a9393f26138eead361ae4580cb56aeb198dd  ./examples/keystone-larkspur-chain/docs/lab-card.md
+8a080b3789ab991cc0154bd29f03ba26e324211407cab0e5c2f264e8b950d055  ./examples/keystone-larkspur-chain/docs/RUNBOOK.md
+b769a405752b4b6a87e8ba696d5d167b8e32da61227aa67625fad5936495dd85  ./examples/keystone-larkspur-chain/docs/lab-card.md
 735935a1495872d4c4c5cf6a92c9a38465847fd9d458242da82d87cfb02e582c  ./examples/ledgerly-idor/.dockerignore
 368fb2792128fd2c2da60f0ae040f25eae50ddeb68280040f3ab81129aed7b89  ./examples/ledgerly-idor/.gitignore
 7750ac39050aa5746b2a4cbdc27bf80b00dcb35be6d56936933b661f3d8ee050  ./examples/ledgerly-idor/Dockerfile
