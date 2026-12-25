@@ -1,0 +1,27 @@
+<%- include('partials/head', { title: 'Ops desk' }) %>
+<div class="page__header">
+  <div><h1>Ops desk</h1><p class="text-muted">Active customer shipments</p></div>
+</div>
+<section class="card" aria-labelledby="ops-title">
+  <h2 id="ops-title" class="card__title">Shipments</h2>
+  <% if (shipments.length === 0) { %>
+    <div class="empty-state"><h3>No active shipments</h3><p>Nothing in transit right now.</p></div>
+  <% } else { %>
+    <ul class="ship-list">
+      <% shipments.forEach(function (s) { %>
+        <li class="ship-row">
+          <div class="ship-row__head">
+            <span class="mono"><%= s.tracking_no %></span>
+            <span class="badge"><%= s.status %></span>
+          </div>
+          <dl class="details">
+            <div><dt>Customer</dt><dd><%= s.customer %></dd></div>
+            <div><dt>Route</dt><dd><%= s.origin %> → <%= s.destination %></dd></div>
+            <div><dt>ETA</dt><dd><%= s.eta %></dd></div>
+          </dl>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+</section>
+<%- include('partials/foot') %>

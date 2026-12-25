@@ -1,0 +1,9 @@
+<%- include('partials/head', { title: 'Tracking results' }) %>
+<p><a href="/">← Track another shipment</a></p>
+<form class="track-form" action="/track" method="get" role="search">
+  <label class="sr-only" for="q">Tracking number</label>
+  <input class="input" id="q" name="q" value="<%= query %>" autocomplete="off" required>
+  <button class="btn btn--primary" type="submit">Track</button>
+</form>
+<%- include('results-panel') %>
+<%- include('partials/foot') %>

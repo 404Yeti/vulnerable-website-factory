@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Tideport — shipment tracking and visibility for freight forwarders.">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
+  <title><%= title %> · Tideport</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/vendor/htmx.min.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand__mark" aria-hidden="true">T</span>Tideport</a>
+    <nav class="topbar__nav" aria-label="Primary">
+      <% if (user) { %>
+        <a href="/staff">Ops desk</a>
+        <span class="topbar__who"><%= user.email %></span>
+        <form action="/staff/logout" method="post"><button class="btn btn--ghost" type="submit">Sign out</button></form>
+      <% } else { %>
+        <a href="/">Track</a>
+        <a class="btn btn--ghost" href="/staff/login">Staff sign in</a>
+      <% } %>
+    </nav>
+  </header>
+  <main class="page" id="main">

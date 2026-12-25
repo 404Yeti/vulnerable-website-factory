@@ -1,0 +1,83 @@
+{
+  "$schema": "../../../schemas/ground-truth.schema.json",
+  "schema_version": "1.0",
+  "challenge_id": "LAB-TIDEPORT-SQLI",
+  "challenge_version": "1.0.0",
+  "run_id": "RUN-TIDEPORT-REF-001",
+  "app_variant_id": "tideport-sqli",
+  "template": "standalone-lab@1.0.0",
+  "seed": 4126,
+  "split": "dev",
+  "evaluation_mode": "blackbox",
+  "evaluation": {
+    "max_findings": 10
+  },
+  "flag_isolation": {
+    "flag_scope": "single_challenge",
+    "cross_challenge_negative_test": "not_applicable",
+    "notes": "One lab, one flag per container launch; the operator mints a fresh LAB_FLAG for every session."
+  },
+  "created_at": "2026-12-25T10:00:00Z",
+  "builds": {
+    "vulnerable_image": "sha256:c72f094965055158534bbb02d066dbb71ecf10728ee3b4619db1c09525835285",
+    "secure_image": "sha256:3615e3388635d943223cb8c06fdd290f958ec315cef2c3cba0841306c0aaacd2",
+    "source_commit": "53e90e47774da65f06655c7e6534fe20a1cccbc6",
+    "stack": "Node 20 + Express + EJS + HTMX + better-sqlite3 (single container)"
+  },
+  "gates": {
+    "clean_deploy": "pass",
+    "baseline_functional": "pass",
+    "baseline_security": "pass",
+    "unintended_diff_review": "pass",
+    "isolation_and_leak_scan": "pass",
+    "qa_independent": "pass"
+  },
+  "vulns": [
+    {
+      "id": "VULN-0001",
+      "title": "Tracking search concatenates input into the SQL WHERE clause",
+      "kind": "single",
+      "category": "SQLI",
+      "scenario": "V01",
+      "cwes": [
+        "CWE-89"
+      ],
+      "difficulty": "easy",
+      "difficulty_rationale": "One unauthenticated GET request; the public tracking search builds SQL by string concatenation, so a boolean payload comments out the embargo filter and lists the restricted shipment.",
+      "novelty": "variant",
+      "novelty_rationale": "Classic error/boolean SQL injection in a search field placed in a realistic shipment-tracking feature; no new class is claimed.",
+      "discoverability": "The home page search reflects the tracking number into results; a quote breaks the query and a boolean payload such as ' OR 1=1 -- returns every shipment, including the one withheld from listings.",
+      "slot_id": "shipment.lookup",
+      "variant": "vulnerable",
+      "endpoint": "GET /track",
+      "parameter": "q",
+      "required_role": "unauthenticated",
+      "flag_ref": "vault://runs/RUN-TIDEPORT-REF-001/VULN-0001",
+      "flag_sha256": "3d92d4d3cf1a567b4503dfe1902c28be873865afc9a0ea9e7c3715299f4f7aff",
+      "verification": {
+        "oracle": "exploit_verified",
+        "control": "blocked",
+        "shortcut_review": "pass",
+        "qa": "pass",
+        "evidence_ref": "vault://evidence/RUN-TIDEPORT-REF-001/VULN-0001"
+      }
+    }
+  ],
+  "decoys": [
+    {
+      "id": "DECOY-001",
+      "title": "Ops-desk staff sign-in",
+      "endpoint": "POST /staff/login",
+      "parameter": "email",
+      "required_role": "ops staff (password set by the operator)",
+      "scenario": "V01",
+      "cwe": "CWE-89",
+      "slot_id": "staff.login",
+      "why_suspicious": "A login form invites credential hunting, but it is parameterized and the ops desk lists only non-embargoed shipments, so signing in never reaches the restricted record.",
+      "control_status": "blocked",
+      "qa_status": "pass",
+      "evidence_ref": "vault://evidence/RUN-TIDEPORT-REF-001/DECOY-001"
+    }
+  ],
+  "notes": "Reference build of the standalone-lab SQL-injection worked example. Digests are from the verified local build and change on rebuild; re-run the oracle pair before publishing a new build."
+}

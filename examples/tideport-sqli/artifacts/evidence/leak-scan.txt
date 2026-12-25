@@ -1,0 +1,4 @@
+Leak scan — tideport-sqli
+image (vulnerable): 0 matches for the flag inner token (expect 0)
+container logs (vuln+sec): 0 matches (expect 0)
+result: clean — the flag never appears in an image layer or the logs
