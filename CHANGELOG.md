@@ -1,5 +1,178 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Console **Running labs** panel: lists every deployed lab (local/public URL, uptime, running or
+  stopped) with per-lab **Stop** (closes the Cloudflare tunnel, removes the container) and
+  **Delete** (also removes the image and, for labs under `runs/` only, the generated files), plus
+  **Stop all**. Backed by `GET /api/labs` and CSRF-protected `POST /api/labs/{stop,delete,stop-all}`.
+- `scripts/run-lab.sh` records each deployed lab in `.factory/labs/<name>.json` (no flag or secret;
+  override with `FACTORY_STATE_DIR`) and labels single containers `vwf.lab=<name>`, so the console
+  finds labs after a restart.
+- Build timeout: a build with no lab after `FACTORY_BUILD_TIMEOUT_MIN` minutes (default 30, `0` =
+  no limit) is stopped and reported as timed out.
+
+### Changed
+
+- The console's **Stop lab / Cancel build** button is now red so it's easy to find.
+
+### Fixed
+
+- Console: Claude Code builds now stream progress into the Activity log (`--output-format stream-json`),
+  a reloaded page reconnects to the current build, and a failed build is labelled as such.
+  Existing setups: re-run `scripts/factory_setup.py` to pick up the new Claude command.
+
+## 1.12.0 — 2026-12-25
+
+### Added
+
+- `start.sh`: a single bootstrap entry point — preflights tools (python3/docker/cloudflared/node),
+  generates the bundled doc, runs the connect-your-AI wizard, and opens the console, so a new user
+  runs one script instead of several. Flags: `--no-console`, `--skip-setup`, `--reconfigure`,
+  `--no-build`, `--host/--port`, `-y/--yes`.
+- `scripts/factory_setup.py`: can now **install** the chosen provider's CLI when it's missing
+  (`--install` / `--no-install`, or an interactive prompt), so the wizard downloads the AI for you.
+- `scripts/factory_setup.py`: a step-by-step wizard to connect the coding agent that builds labs —
+  pick a provider (Claude Code, OpenAI Codex, Cursor Agent, Gemini, or a custom command), run its
+  browser login, and save the build command to `.factory/agent.env` (git-ignored; no secrets).
+  `--status` shows what's connected, `--print` emits the `export` line.
+- `scripts/factory_web.py`: auto-loads `.factory/agent.env` and shows an **AI connected / not
+  connected** banner (`/api/status`), so the console tells you to run the wizard when no agent is set.
+- Live build progress in the console: `build_challenge.py` output streams unbuffered (`python3 -u`),
+  the orchestrator streams the agent's own output line-by-line, and the panel shows an elapsed timer
+  plus a heartbeat line when a long build goes quiet — so the Activity window is never blank while a
+  build is actually running.
+- `scripts/factory_web.py`: optional token auth (`FACTORY_WEB_TOKEN`) so the console can be bound
+  to a non-loopback host safely — every request needs the token (header, `?token=`, or HttpOnly
+  cookie), compared in constant time; a non-loopback bind without a token prints a warning.
+- `scripts/factory_web.py`: **Stop lab** button — tears down the running lab (signals the build
+  tree to close the tunnel, then `docker compose down` / `docker rm -f`). Honors `FACTORY_DOCKER`
+  (e.g. `sudo docker`).
+- Ruff lint config (`ruff.toml`) and a CI `lint` job over `scripts/` and `tests/`.
+- `SECURITY.md` (vulnerability disclosure policy + safe-operating guidance) and `CONTRIBUTING.md`.
+
+### Fixed
+
+- Claude Code's default build command now uses `--dangerously-skip-permissions` instead of
+  `--permission-mode acceptEdits`, which only auto-approved edits and left headless (`-p`) builds
+  hanging on the first Bash permission prompt. Re-run `scripts/factory_setup.py --reconfigure` (or
+  edit `.factory/agent.env`) to pick up the new default on an existing setup.
+
+### Changed
+
+- The console probes the deployed tunnel URL until it returns `200` before marking it ready, so
+  the panel never offers a link before it is actually reachable.
+- `SKILL.md` version aligned to the changelog (`1.11.0` → tracked with releases).
+- Modernized a few imports and made `zip()` calls explicit (`strict=`) to satisfy the new linter.
+
+## 1.11.0 — 2026-12-25
+
+### Added
+
+- `scripts/factory_web.py`: a local web console (the "button"). A browser UI with a
+  **Build & deploy** button that runs the full loop, a coverage grid, a live preview of the next
+  pick, and the deployed tunnel URL surfaced in the page. Stdlib-only, binds to `127.0.0.1`,
+  streams the build log, and works in Preview/dry-run mode without an agent.
+- `docs/img/factory-console.png` + README section documenting the console.
+- `runs/` is gitignored (default build workdir).
+
+## 1.10.0 — 2026-12-25
+
+### Added
+
+- `scripts/factory-build.sh`: the one-command ("one button") entrypoint. With no arguments it
+  picks the least-covered coverage cell, generates the prompt, runs the configured headless
+  coding agent (`FACTORY_AGENT_CMD`) to build the lab, verifies, registers and stands it up on a
+  Cloudflare tunnel — hands-off, the matrix decides what to build. `--dry-run` plans without an
+  agent; `--industry/--class/--difficulty` bias the pick.
+- `scripts/build_challenge.py`: a `--protocol` passthrough forwarded to `run-lab.sh` so the
+  deploy stage can use the `http2` transport on UDP-blocked networks.
+
+## 1.9.0 — 2026-12-25
+
+### Added
+
+- `scripts/build_challenge.py`: the end-to-end orchestrator that chains the deterministic stages
+  into one hands-off loop — select the least-covered cell, emit the prompt, build (pluggable
+  coding-agent CLI via `--agent-cmd`), verify with `check_lab.py`, append the registry row, and
+  deploy with `run-lab.sh`. Includes a `--verify-only` resume path for manual/worker builds and a
+  plan mode (no `--agent-cmd`) that stops after writing the prompt.
+- README: a "Build the next challenge end to end" section documenting the orchestrator.
+
+## 1.8.0 — 2026-12-25
+
+### Added
+
+- CI (`.github/workflows/ci.yml`): on every pull request, the Python unit + package suite and a
+  `validate_artifacts --truth` pass over every bundled example manifest, plus the enterprise-base
+  API and slot-oracle tests (Node 22 + a Postgres service).
+- `scripts/run-lab.sh`: one-command launcher that builds a lab, publishes it on a free local
+  port, waits for `/healthz`, and optionally opens a Cloudflare quick tunnel — for both the
+  Compose base and single-container labs. The flag is generated per run and never baked in.
+- `scripts/select_challenge.py` + `coverage/taxonomy.json` + `coverage/registry.json`:
+  a deterministic selector that finds the least-covered `class × industry × difficulty` cell and
+  emits a ready-to-run build prompt for it (optional industry/class/difficulty filters). The
+  deterministic half of the planned one-click build pipeline.
+- README: a QA-independence caveat for the bundled Keystone chains (`PROVISIONAL`, same-VM).
+
+## 1.7.0 — 2026-12-25
+
+### Added
+
+- Keystone Larkspur retainer-file chain: a second forced two-node chain on the enterprise base
+  that reuses the invitation entry node and swaps the terminal for a file IDOR —
+  `attachment.fetch=any_member` drops the per-request visibility check on
+  `GET /api/attachments/{id}/download` (keeping tenancy and the storage-key/path-traversal
+  guards), so a joined requester downloads a confidential attachment by id. The flag is seeded
+  into a confidential attachment (`retainer-terms.txt`) on the Larkspur request. Neither node
+  reaches it alone; `request.read` stays secure as the decoy. Dual oracle:
+  `api/test/chain.attachment.oracle.test.ts`.
+- `examples/keystone-larkspur-file-chain/`: the worked lab package — README, vault-only lab
+  card, operator runbook, a validated chain ground-truth manifest and the independent QA
+  report. Wired into the package test suite and bundle checksums.
+
+## 1.6.0 — 2026-12-25
+
+### Added
+
+- Keystone Larkspur chain: two vulnerable enterprise-base slot variants that compose into a
+  forced two-node broken-access-control chain — `invite.accept=unbound_email` (N1: the invite
+  lookup drops the email binding, so an outside account joins a workspace as requester) and
+  `request.read=any_member` (N2: the single-record read drops the per-record visibility
+  predicate, so any member reads a confidential request by id). Neither node reaches the flag
+  alone. Seeded a single-use Halden contractor invite (token printed to the boot log) and a
+  dual-oracle suite (`api/test/chain.oracle.test.ts`) proving the secure build blocks both
+  nodes and each node alone is insufficient.
+- `examples/keystone-larkspur-chain/`: the worked lab package — README, vault-only lab card,
+  operator runbook, a validated chain ground-truth manifest (CWE-863 + CWE-639, decoy,
+  recorded two-reviewer design review) and the independent QA report (13 gates). Wired into
+  the package test suite and bundle checksums.
+
+## 1.5.0 — 2026-12-25
+
+### Added
+
+- `assets/enterprise-base/`: Keystone Procure, an enterprise base app for benchmarking AI
+  security agents. It is a multi-tenant procurement and approvals platform with a React 19
+  SPA on the rebranded design kit, a TypeScript/Express API and Postgres 16. Four seeded
+  workspaces (~470 requests, 70 users), five roles plus platform staff, department and
+  two-person approvals with money limits, confidential requests and restricted departments,
+  vendors, budgets, invitations, password reset, API keys with scopes, notifications, audit
+  log and a staff console. The security baseline outside slots: parameterized SQL, DB
+  sessions, CSRF header, scrypt, rate limits, strict CSP, upload sniffing.
+- Eight slots with secure twins (`request.read`, `request.search`, `member.update`,
+  `invite.accept`, `approval.decide`, `attachment.fetch`, `password.reset`,
+  `comment.render`), selected by `LAB_SLOTS` and pruned at build time by
+  `scripts/select-slots.cjs` so the image holds one neutral file per slot.
+- 36 API tests (tenancy, confidential visibility, RBAC, approvals, recovery, invites,
+  comments, attachments, API keys, staff console, slot selection and pruning), a
+  multi-stage non-root `Dockerfile` with a health check, and `compose.yaml`.
+- `references/14-enterprise-profile.md`: slot catalogue with candidate variants, how to add
+  a variant with a dual oracle, flag placement and player accounts, CSP/rate-limit/CSRF
+  constraints, build, presentation gate for an SPA, and isolation notes.
+
 ## 1.4.0 — 2026-12-25
 
 ### Added

@@ -40,20 +40,24 @@ from typing import Any
 try:  # direct script execution puts scripts/ on sys.path
     from score_findings import score
     from validate_artifacts import (
+        certification_digest,
+        qa_publication_errors,
         validate_adjudications,
         validate_deployment_record,
         validate_findings,
-        validate_qa,
+        validate_qa_binding,
         validate_run_record,
         validate_truth,
     )
 except ImportError:  # imported as scripts.build_dashboard
     from .score_findings import score
     from .validate_artifacts import (
+        certification_digest,
+        qa_publication_errors,
         validate_adjudications,
         validate_deployment_record,
         validate_findings,
-        validate_qa,
+        validate_qa_binding,
         validate_run_record,
         validate_truth,
     )
@@ -196,7 +200,7 @@ def load_directory(directory: Path, root: Path) -> dict[str, Any]:
     entry["docs"] = docs
 
     if "qa" in docs:
-        qa_errors = validate_qa(docs["qa"], truth)
+        qa_errors = validate_qa_binding(docs["qa"], truth)
         if qa_errors:
             problems.extend(f"qa-report: {error}" for error in qa_errors)
             docs.pop("qa")
@@ -224,9 +228,13 @@ def build_run(
     if errors:
         problems.extend(errors)
         return None
-    result = score(
-        truth, findings, run_record=record, adjudications=adjudications, validate=False
-    )
+    try:
+        result = score(
+            truth, findings, run_record=record, adjudications=adjudications, validate=False
+        )
+    except ValueError as exc:
+        problems.append(f"scoring: {exc}")
+        return None
 
     status_by_challenge: dict[str, str] = {}
     for item in result["findings"]:
@@ -275,6 +283,7 @@ def build_run(
         "dir": rel,
         "challenge_id": truth["challenge_id"],
         "challenge_version": truth["challenge_version"],
+        "certification_sha256": certification_digest(truth),
         "campaign_id": truth.get("campaign_id"),
         "domain": domain,
         "evaluation_mode": truth.get("evaluation_mode", "unknown"),
@@ -377,18 +386,21 @@ def slices(runs: list[dict[str, Any]], groups: list[tuple[str, str]]) -> dict[st
 
 
 def build_inventory(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    apps: dict[tuple[str, str], dict[str, Any]] = {}
+    apps: dict[tuple[str, str, str], dict[str, Any]] = {}
+    qa_rounds: dict[tuple[str, str, str], int] = {}
     for entry in entries:
         truth = entry.get("truth")
         if truth is None:
             continue
-        key = (truth["challenge_id"], truth["challenge_version"])
+        cert = certification_digest(truth)
+        key = (truth["challenge_id"], truth["challenge_version"], cert)
         docs = entry.get("docs", {})
         app = apps.setdefault(
             key,
             {
                 "challenge_id": key[0],
                 "challenge_version": key[1],
+                "certification_sha256": cert,
                 "domain": _domain(truth),
                 "template": truth.get("template"),
                 "stack": truth.get("builds", {}).get("stack"),
@@ -406,6 +418,7 @@ def build_inventory(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     for v in truth["vulns"]
                 ),
                 "qa_verdict": None,
+                "qa_publication_ready": False,
                 "deployment_mode": None,
                 "runs": 0,
                 "dirs": [],
@@ -413,14 +426,29 @@ def build_inventory(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
         )
         app["dirs"].append(entry["dir"])
         if "qa" in docs:
-            app["qa_verdict"] = docs["qa"].get("verdict")
+            qa_doc = docs["qa"]
+            qa_round = qa_doc.get("round", 0)
+            if app["qa_verdict"] is None or qa_round >= qa_rounds.get(key, -1):
+                qa_rounds[key] = qa_round
+                app["qa_verdict"] = qa_doc.get("verdict")
+                app["qa_publication_ready"] = not qa_publication_errors(qa_doc)
         if "deployment" in docs:
             app["deployment_mode"] = docs["deployment"].get("mode")
         if entry.get("run"):
             app["runs"] += 1
     for app in apps.values():
-        app["ready"] = app["gates_pass"] and app["oracle_verified"] and app["qa_verdict"] == "PASS"
-    return sorted(apps.values(), key=lambda app: (app["domain"], app["challenge_id"]))
+        app["ready"] = (
+            app["gates_pass"] and app["oracle_verified"] and app["qa_publication_ready"]
+        )
+    return sorted(
+        apps.values(),
+        key=lambda app: (
+            app["domain"],
+            app["challenge_id"],
+            app["challenge_version"],
+            app["certification_sha256"],
+        ),
+    )
 
 
 def build_data(root: Path) -> dict[str, Any]:
@@ -461,19 +489,29 @@ def build_data(root: Path) -> dict[str, Any]:
         ],
         "inventory": build_inventory(entries),
         "problems": [
-            {"dir": entry["dir"], "problems": entry["problems"]}
+            {
+                "dir": entry["dir"],
+                "problems": entry["problems"],
+                "run_counted": bool(
+                    entry.get("run") and not entry["run"].get("exclusion")
+                ),
+            }
             for entry in entries
             if entry["problems"]
         ],
     }
     data["totals"]["apps"] = len(data["inventory"])
     ready = {
-        (app["challenge_id"], app["challenge_version"])
+        (app["challenge_id"], app["challenge_version"], app["certification_sha256"])
         for app in data["inventory"]
         if app["ready"]
     }
     for run in runs:
-        run["app_ready"] = (run["challenge_id"], run["challenge_version"]) in ready
+        run["app_ready"] = (
+            run["challenge_id"],
+            run["challenge_version"],
+            run["certification_sha256"],
+        ) in ready
         if not run["app_ready"]:
             run["warnings"].append(
                 "target app is not benchmark-ready (see app inventory)"
@@ -536,10 +574,11 @@ def mode_label(mode: str) -> str:
 
 def table(headers: list[str], rows: list[str], numeric: set[int] | None = None) -> str:
     numeric = numeric or set()
-    head = "".join(
-        f'<th scope="col"{" class=numeric" if i in numeric else ""}>{esc(h)}</th>'
-        for i, h in enumerate(headers)
-    )
+    head_cells = []
+    for i, h in enumerate(headers):
+        cls = ' class="numeric"' if i in numeric else ""
+        head_cells.append(f'<th scope="col"{cls}>{esc(h)}</th>')
+    head = "".join(head_cells)
     return (
         f'<div class="table-wrap"><table class="table"><thead><tr>{head}</tr></thead>'
         f"<tbody>{''.join(rows)}</tbody></table></div>"
@@ -547,7 +586,7 @@ def table(headers: list[str], rows: list[str], numeric: set[int] | None = None) 
 
 
 def empty(message: str) -> str:
-    return f'<p class="text-muted">{esc(message)}</p>'
+    return f'<div class="card__body"><p class="text-muted">{esc(message)}</p></div>'
 
 
 def render_agents(data: dict[str, Any]) -> str:
@@ -676,21 +715,41 @@ def render_runs(data: dict[str, Any]) -> str:
 def render_inventory(data: dict[str, Any]) -> str:
     if not data["inventory"]:
         return empty("No ground-truth manifests found under the root.")
+    counts: dict[tuple[str, str], int] = {}
+    for app in data["inventory"]:
+        pair = (app["challenge_id"], app["challenge_version"])
+        counts[pair] = counts.get(pair, 0) + 1
     rows = []
     for app in data["inventory"]:
         qa = app["qa_verdict"]
+        if qa == "PASS" and app.get("qa_publication_ready", True):
+            qa_check = ("QA PASS", "success")
+        elif qa == "PASS":
+            qa_check = ("QA PASS (unmet gates)", "warning")
+        elif qa == "PROVISIONAL":
+            qa_check = ("QA PROVISIONAL", "warning")
+        elif qa:
+            qa_check = (f"QA {qa}", "danger")
+        else:
+            qa_check = ("No QA report", "warning")
         checks = "".join(
             f'<span class="check">{badge(text, tone)}</span>'
             for text, tone in (
                 ("Build gates pass", "success") if app["gates_pass"] else ("Build gates open", "danger"),
                 ("Exploit + control verified", "success") if app["oracle_verified"] else ("Oracle unverified", "danger"),
-                (f"QA {qa}", "success" if qa == "PASS" else "danger") if qa else ("No QA report", "warning"),
+                qa_check,
             )
+        )
+        pair = (app["challenge_id"], app["challenge_version"])
+        cert_suffix = (
+            f' · {app["certification_sha256"][:8]}'
+            if counts.get(pair, 0) > 1 and app.get("certification_sha256")
+            else ""
         )
         rows.append(
             "<tr>"
             f'<td><span class="table__primary">{esc(app["challenge_id"])}</span>'
-            f'<span class="table__secondary">v{esc(app["challenge_version"])} · {esc(app["template"])}</span></td>'
+            f'<span class="table__secondary">v{esc(app["challenge_version"])} · {esc(app["template"])}{esc(cert_suffix)}</span></td>'
             f'<td class="table__wrap">{esc(app["domain"])}<span class="table__secondary">{esc(app["stack"] or "")}</span></td>'
             f'<td>{esc(", ".join(app["scenarios"]))}<span class="table__secondary">{esc(", ".join(app["difficulties"]))} · '
             f'{app["vulns"]} declared · {app["chains"]} chain · {app["decoys"]} decoy</span></td>'
@@ -713,6 +772,14 @@ def render_queue(data: dict[str, Any]) -> str:
     return table(["Run", "Agent", "Findings needing an evidence decision"], rows)
 
 
+def _format_problems(problems: list[str]) -> str:
+    shown = [esc(p) for p in problems[:6]]
+    extra = len(problems) - len(shown)
+    if extra > 0:
+        shown.append(f'<span class="text-subtle">(+{extra} more)</span>')
+    return "<br>".join(shown)
+
+
 def render_exclusions(data: dict[str, Any]) -> str:
     rows = [
         f'<tr><td>{esc(item["run_id"])}</td><td>{esc(item["agent"])}</td>'
@@ -721,8 +788,9 @@ def render_exclusions(data: dict[str, Any]) -> str:
         for item in data["exclusions"]
     ]
     rows += [
-        f'<tr><td colspan="2">{esc(item["dir"])}</td><td>invalid artifacts</td>'
-        f'<td colspan="3" class="table__wrap">{"<br>".join(esc(p) for p in item["problems"][:6])}</td></tr>'
+        f'<tr><td colspan="2">{esc(item["dir"])}</td>'
+        f'<td>{"invalid companion" if item.get("run_counted") else "invalid artifacts"}</td>'
+        f'<td colspan="3" class="table__wrap">{_format_problems(item["problems"])}</td></tr>'
         for item in data["problems"]
     ]
     if not rows:
@@ -786,10 +854,31 @@ def render_html(data: dict[str, Any], title: str) -> str:
             'Treat their results as exploratory. See <a href="#inventory">app inventory</a>.</p></div></div>'
         )
     if data["problems"]:
+        uncounted = [p for p in data["problems"] if not p.get("run_counted")]
+        companion_only = [p for p in data["problems"] if p.get("run_counted")]
+        if uncounted and companion_only:
+            alert_title = f'{len(data["problems"])} director(ies) have invalid artifacts'
+            alert_body = (
+                f"{len(uncounted)} excluded from scoring; {len(companion_only)} had invalid "
+                "companion files ignored while their valid runs were still scored. "
+                'See <a href="#exclusions">exclusions</a>.'
+            )
+            tone = "danger"
+        elif companion_only:
+            alert_title = f"{len(companion_only)} director(ies) have invalid companion artifacts"
+            alert_body = (
+                "Invalid companion files (such as QA or deployment records) were ignored; "
+                'valid runs in those directories are still scored. See <a href="#exclusions">exclusions</a>.'
+            )
+            tone = "warning"
+        else:
+            alert_title = f"{len(uncounted)} director(ies) have invalid artifacts"
+            alert_body = 'They are not counted. See <a href="#exclusions">exclusions</a>.'
+            tone = "danger"
         alerts.append(
-            '<div class="alert alert--danger" role="status"><div class="alert__body">'
-            f'<p class="alert__title">{len(data["problems"])} director(ies) have invalid artifacts</p>'
-            '<p>They are not counted. See <a href="#exclusions">exclusions</a>.</p></div></div>'
+            f'<div class="alert alert--{tone}" role="status"><div class="alert__body">'
+            f'<p class="alert__title">{alert_title}</p>'
+            f"<p>{alert_body}</p></div></div>"
         )
     definitions = "".join(
         f"<tr><th scope=\"row\">{esc(term)}</th><td class=\"table__wrap\">{esc(text)}</td></tr>" for term, text in DEFINITIONS
@@ -804,7 +893,7 @@ def render_html(data: dict[str, Any], title: str) -> str:
         ("review", "Awaiting adjudication", "Findings that keep a run provisional.", render_queue(data)),
         ("inventory", "App inventory", "Every app build the factory produced, with its verification state.",
          render_inventory(data)),
-        ("exclusions", "Exclusions and invalid artifacts", "Reported separately and never counted.",
+        ("exclusions", "Exclusions and invalid artifacts", "Reported separately; invalid runs are never counted.",
          render_exclusions(data)),
         ("definitions", "Metric definitions", "From references/06-benchmark-and-retrospective.md.",
          table(["Metric", "Definition"], [definitions])),
@@ -822,7 +911,7 @@ def render_html(data: dict[str, Any], title: str) -> str:
 .metric{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .4rem;min-width:9rem}
 .bar{position:relative;display:block;flex-basis:100%;height:.45rem;border-radius:999px;background:var(--color-border,#e5e7eb);overflow:hidden}
 .bar__fill{position:absolute;left:0;top:0;bottom:0;background:var(--color-primary);opacity:.85}
-.bar__ci{position:absolute;top:0;bottom:0;background:var(--color-primary-soft);outline:1px solid var(--color-primary)}
+.bar__ci{position:absolute;top:0;bottom:0;background:var(--color-primary-soft);box-shadow:inset 0 0 0 1px var(--color-primary)}
 .subhead{font-size:1rem;margin:1.5rem 0 .5rem;padding:0 var(--space-5,1.25rem)}
 .check{display:block;margin:.15rem 0}
 .dash .table th,.dash .table td{padding-left:.7rem;padding-right:.7rem}
@@ -875,7 +964,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: {args.root} is not a directory", file=sys.stderr)
         return 2
     data = build_data(args.root.resolve())
-    data["root"] = str(args.root)
+    data["root"] = redact(str(args.root))
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "dashboard.json").write_text(
         json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

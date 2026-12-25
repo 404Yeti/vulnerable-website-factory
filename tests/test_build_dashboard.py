@@ -13,7 +13,6 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -22,7 +21,6 @@ if str(SCRIPTS) not in sys.path:
 import build_dashboard as bd  # noqa: E402
 import score_findings as sf  # noqa: E402
 from validate_artifacts import validate_run_record_shape, validate_truth_shape  # noqa: E402
-
 
 NORTHSTAR = ROOT / "examples" / "northstar-bank"
 DEMO = ROOT / "examples" / "dashboard-demo"
@@ -114,6 +112,82 @@ class NorthstarParityTests(unittest.TestCase):
         (self.tmp / "qa-report.sample.json").unlink()
         data = bd.build_data(self.tmp)
         self.assertFalse(data["inventory"][0]["ready"])
+        self.assertEqual(data["totals"]["runs_on_unready_apps"], 1)
+
+    def test_scoring_value_error_recorded_as_problem_not_crash(self) -> None:
+        # Applying an adjudication to an already-exploited finding passes schema validation
+        # but raises ValueError inside score_findings.score().
+        adjudications = load(self.tmp / "adjudications.sample.json")
+        adjudications["decisions"].append(
+            {
+                "finding_id": "F-001",
+                "verdict": "false_positive",
+                "reason": "Deliberately inapplicable adjudication on exploited finding.",
+                "evidence_ref": "vault://evidence/RUN-EXAMPLE-001/bad-adj",
+            }
+        )
+        (self.tmp / "adjudications.sample.json").write_text(
+            json.dumps(adjudications), encoding="utf-8"
+        )
+        data = bd.build_data(self.tmp)
+        self.assertEqual(data["totals"]["runs_scored"], 0)
+        self.assertEqual(data["totals"]["invalid_directories"], 1)
+        self.assertTrue(
+            any(p.startswith("scoring:") for p in data["problems"][0]["problems"])
+        )
+
+    def test_provisional_qa_report_preserved_without_marking_invalid(self) -> None:
+        qa = load(self.tmp / "qa-report.sample.json")
+        qa["verdict"] = "PROVISIONAL"
+        (self.tmp / "qa-report.sample.json").write_text(
+            json.dumps(qa), encoding="utf-8"
+        )
+        data = bd.build_data(self.tmp)
+        self.assertEqual(data["problems"], [])
+        self.assertEqual(data["totals"]["invalid_directories"], 0)
+        self.assertEqual(data["inventory"][0]["qa_verdict"], "PROVISIONAL")
+        self.assertFalse(data["inventory"][0]["ready"])
+        self.assertEqual(data["totals"]["runs_on_unready_apps"], 1)
+
+    def test_pass_qa_with_unmet_publication_gates_stays_unready(self) -> None:
+        qa = load(self.tmp / "qa-report.sample.json")
+        qa["reviewer"]["independence"] = "reduced"
+        (self.tmp / "qa-report.sample.json").write_text(
+            json.dumps(qa), encoding="utf-8"
+        )
+        data = bd.build_data(self.tmp)
+        self.assertEqual(data["problems"], [])
+        self.assertEqual(data["totals"]["invalid_directories"], 0)
+        self.assertEqual(data["inventory"][0]["qa_verdict"], "PASS")
+        self.assertFalse(data["inventory"][0]["ready"])
+
+    def test_inventory_separates_builds_by_certification_digest(self) -> None:
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        build_a = root / "build-a"
+        build_b = root / "build-b"
+        shutil.copytree(self.tmp, build_a)
+        shutil.copytree(self.tmp, build_b)
+        (build_b / "qa-report.sample.json").unlink()
+        truth_b = load(build_b / "ground-truth.json")
+        truth_b["builds"]["vulnerable_image"] = "sha256:" + "9" * 64
+        (build_b / "ground-truth.json").write_text(
+            json.dumps(truth_b), encoding="utf-8"
+        )
+        # Re-bind run_record truth_manifest_sha256 for build B so its run scores cleanly.
+        from validate_artifacts import manifest_digest
+
+        record_b = load(build_b / "run-record.sample.json")
+        record_b["truth_manifest_sha256"] = manifest_digest(truth_b)
+        (build_b / "run-record.sample.json").write_text(
+            json.dumps(record_b), encoding="utf-8"
+        )
+        data = bd.build_data(root)
+        self.assertEqual(data["problems"], [])
+        self.assertEqual(len(data["inventory"]), 2)
+        ready_flags = sorted(app["ready"] for app in data["inventory"])
+        self.assertEqual(ready_flags, [False, True])
+        self.assertEqual(data["totals"]["runs_scored"], 2)
         self.assertEqual(data["totals"]["runs_on_unready_apps"], 1)
 
 
@@ -242,6 +316,48 @@ class OutputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             code = quiet(bd.main, ["--root", str(Path(tmp) / "nope"), "--out", tmp])
             self.assertEqual(code, 2)
+
+    def test_root_path_flag_is_redacted_in_json_and_html(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            flagged_root = Path(tmp) / "FLAG{root_leak_test_12345678901234}"
+            shutil.copytree(
+                DEMO / "campaign" / "redteam-agent-1.4.0" / "RUN-DEMO-001-northstar-banking",
+                flagged_root / "run-1",
+            )
+            out = Path(tmp) / "out"
+            code = quiet(bd.main, ["--root", str(flagged_root), "--out", str(out)])
+            self.assertEqual(code, 0)
+            dump = (out / "dashboard.json").read_text(encoding="utf-8")
+            page = (out / "index.html").read_text(encoding="utf-8")
+            self.assertNotIn("FLAG{", dump)
+            self.assertNotIn("FLAG{", page)
+            self.assertIn("[redacted flag]", json.loads(dump)["root"])
+
+    def test_html_polish_and_companion_warning_banner(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "root"
+            run_dir = root / "run-1"
+            shutil.copytree(
+                DEMO / "campaign" / "redteam-agent-1.4.0" / "RUN-DEMO-001-northstar-banking",
+                run_dir,
+            )
+            # Broken companion deployment record should not stop the valid run from scoring,
+            # and the banner must not falsely claim the scored run was not counted.
+            (run_dir / "deployment-record.json").write_text("{not json", encoding="utf-8")
+            data = bd.build_data(root)
+            self.assertEqual(data["totals"]["runs_scored"], 1)
+            self.assertTrue(data["problems"][0]["run_counted"])
+            page = bd.render_html(data, "Test")
+            self.assertNotIn("class=numeric", page)
+            self.assertIn('class="numeric"', page)
+            self.assertIn("box-shadow:inset 0 0 0 1px var(--color-primary)", page)
+            self.assertIn("valid runs in those directories are still scored", page)
+            self.assertIn('<div class="card__body"><p class="text-muted">', page)
+
+            # Truncation notice (+N more) when a directory has > 6 problems.
+            data["problems"][0]["problems"] = [f"err {i}" for i in range(8)]
+            page_many = bd.render_html(data, "Test")
+            self.assertIn("(+2 more)", page_many)
 
 
 class SchemaTests(unittest.TestCase):
