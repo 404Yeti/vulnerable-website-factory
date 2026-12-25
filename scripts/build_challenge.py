@@ -196,6 +196,31 @@ def _has_dockerfile(lab_dir: Path) -> bool:
     return False
 
 
+def format_agent_line(line: str) -> list[str]:
+    """Turn one line of agent output into readable progress lines. Claude Code's stream-json
+    events are summarised; anything else passes through unchanged."""
+    try:
+        event = json.loads(line)
+        kind = event["type"]
+    except (ValueError, TypeError, KeyError):
+        return [line]
+    if kind == "result":
+        return [f"agent failed: {event.get('result') or event.get('subtype')}"
+                if event.get("is_error") else "agent finished"]
+    if kind != "assistant":
+        return []
+    out = []
+    for block in event.get("message", {}).get("content", []):
+        if block.get("type") == "text":
+            out += [t for t in block.get("text", "").splitlines() if t.strip()]
+        elif block.get("type") == "tool_use":
+            args = block.get("input", {})
+            detail = next((str(args[k]) for k in ("description", "file_path", "command", "pattern")
+                           if args.get(k)), "")
+            out.append(f"> {block.get('name')}: {' '.join(detail.split())[:120]}")
+    return out
+
+
 def verify(lab_dir: Path) -> tuple[bool, str]:
     if _has_compose(lab_dir):
         errors: list[str] = []
@@ -466,7 +491,8 @@ def main(argv: list[str] | None = None) -> int:
     assert proc.stdout is not None
     try:
         for line in proc.stdout:
-            print(line.rstrip("\n"), flush=True)
+            for shown in format_agent_line(line.rstrip("\n")):
+                print(shown, flush=True)
     finally:
         proc.stdout.close()
     rc = proc.wait()

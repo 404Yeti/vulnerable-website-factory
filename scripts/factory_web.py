@@ -482,6 +482,13 @@ def _prune_finished_jobs_locked() -> None:
         JOBS.pop(jid, None)
 
 
+def current_job_payload() -> dict:
+    """The newest job that was not stopped, so a reloaded page can pick its progress back up."""
+    with JOBS_LOCK:
+        live = [job_id for job_id, job in JOBS.items() if job.status != "stopped"]
+    return {"job_id": live[-1] if live else None}
+
+
 def _stop_all_jobs() -> None:
     with JOBS_LOCK:
         jobs = list(JOBS.values())
@@ -574,23 +581,25 @@ let timer=null,currentJob=null,pollGen=0;
 function resetBtn(){$('#build').disabled=false;$('#build').textContent='Build & deploy'}
 function setStopState(enabled,label){const s=$('#stop');s.disabled=!enabled;s.textContent=label||'Stop lab'}
 function setLinkState(url,ready){const link=$('#urllink');link.textContent=url;if(ready){link.setAttribute('href',url);link.removeAttribute('tabindex');link.removeAttribute('aria-disabled');link.classList.remove('wait')}else{link.removeAttribute('href');link.setAttribute('tabindex','-1');link.setAttribute('aria-disabled','true');link.classList.add('wait')}}
-async function stopLab(){if(!currentJob)return;const jobId=currentJob;const prevLabel=$('#stop').textContent;setStopState(false,'Stopping\u2026');try{await fetchJson('api/build/stop?job_id='+encodeURIComponent(jobId),{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){$('#log').textContent+='\nFailed to stop lab: '+e.message;setStopState(true,prevLabel);return}pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';$('#log').textContent+='\nlab stopped and torn down';currentJob=null;setStopState(false,'Stop lab');resetBtn();loadCov();preview()}
+async function stopLab(){if(!currentJob)return;const jobId=currentJob;const prevLabel=$('#stop').textContent;setStopState(false,'Stopping\u2026');try{await fetchJson('api/build/stop?job_id='+encodeURIComponent(jobId),{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){$('#log').textContent+='\\nFailed to stop lab: '+e.message;setStopState(true,prevLabel);return}pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';$('#log').textContent+='\\nlab stopped and torn down';currentJob=null;setStopState(false,'Stop lab');resetBtn();loadCov();preview()}
 async function poll(id,since,gen){
   if(gen!==pollGen)return;
   let d;try{d=await fetchJson('api/build/log?job_id='+encodeURIComponent(id)+'&since='+since)}catch(e){if(gen===pollGen)timer=setTimeout(()=>poll(id,since,gen),1500);return}
   if(gen!==pollGen)return;
-  if(d.lines&&d.lines.length){$('#log').textContent+=('\n'+d.lines.join('\n'));$('#log').scrollTop=$('#log').scrollHeight;since=d.total}
+  if(d.lines&&d.lines.length){$('#log').textContent+=('\\n'+d.lines.join('\\n'));$('#log').scrollTop=$('#log').scrollHeight;since=d.total}
   if(d.url){$('#urlbox').style.display='block';setStopState(true,'Stop lab');
     if(d.ready){$('#urlstate').textContent='Live:';setLinkState(d.url,true)}
     else if(d.probe_done){$('#urlstate').textContent='Live (could not verify):';setLinkState(d.url,true)}
     else{$('#urlstate').textContent='Warming up\u2026';setLinkState(d.url,false);$('#build').textContent='Warming up\u2026'}}
   if(d.status==='running'&&!d.url){const s=d.elapsed||0;$('#build').textContent='Building\u2026 ('+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+')'}
+  if(d.status==='error'){$('#log').textContent+='\\nBUILD FAILED (see the lines above)';$('#log').scrollTop=$('#log').scrollHeight}
   if(d.ready||d.probe_done||d.status!=='running'){resetBtn();if(d.status!=='running'&&!d.url){currentJob=null;setStopState(false,'Stop lab')}loadCov();preview();return}
   timer=setTimeout(()=>poll(id,since,gen),1000);
 }
-async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent='Starting\u2026';const body={...sel(),dry_run:$('#dry').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\n':'')+e.message;resetBtn()}}
+async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent='Starting\u2026';const body={...sel(),dry_run:$('#dry').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\\n':'')+e.message;resetBtn()}}
+async function resume(){try{const d=await fetchJson('api/build/current');if(!d.job_id||currentJob)return;currentJob=d.job_id;$('#build').disabled=true;$('#log').textContent='Reconnected to the current build';setStopState(true,'Cancel build');poll(d.job_id,0,++pollGen)}catch(e){}}
 $('#preview').onclick=preview;$('#build').onclick=build;$('#stop').onclick=stopLab;
-loadOpts().then(preview);loadCov();loadStatus();
+loadOpts().then(preview);loadCov();loadStatus();resume();
 </script></body></html>"""
 
 
@@ -707,6 +716,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(coverage_payload())
             elif u.path == "/api/plan":
                 self._json(plan_payload(q.get("industry"), q.get("class"), q.get("difficulty")))
+            elif u.path == "/api/build/current":
+                self._json(current_job_payload())
             elif u.path == "/api/build/log":
                 with JOBS_LOCK:
                     job = JOBS.get(q.get("job_id", ""))

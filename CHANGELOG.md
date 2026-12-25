@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Console: Claude Code builds now stream progress into the Activity log (`--output-format stream-json`),
+  a reloaded page reconnects to the current build, and a failed build is labelled as such.
+  Existing setups: re-run `scripts/factory_setup.py` to pick up the new Claude command.
+
 ## 1.12.0 — 2026-12-25
 
 ### Added
