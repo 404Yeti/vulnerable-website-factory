@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.5.0 — 2026-12-25
+
+### Added
+
+- `assets/enterprise-base/`: Keystone Procure, an enterprise base app for benchmarking AI
+  security agents. It is a multi-tenant procurement and approvals platform with a React 19
+  SPA on the rebranded design kit, a TypeScript/Express API and Postgres 16. Four seeded
+  workspaces (~470 requests, 70 users), five roles plus platform staff, department and
+  two-person approvals with money limits, confidential requests and restricted departments,
+  vendors, budgets, invitations, password reset, API keys with scopes, notifications, audit
+  log and a staff console. The security baseline outside slots: parameterized SQL, DB
+  sessions, CSRF header, scrypt, rate limits, strict CSP, upload sniffing.
+- Eight slots with secure twins (`request.read`, `request.search`, `member.update`,
+  `invite.accept`, `approval.decide`, `attachment.fetch`, `password.reset`,
+  `comment.render`), selected by `LAB_SLOTS` and pruned at build time by
+  `scripts/select-slots.cjs` so the image holds one neutral file per slot.
+- 36 API tests (tenancy, confidential visibility, RBAC, approvals, recovery, invites,
+  comments, attachments, API keys, staff console, slot selection and pruning), a
+  multi-stage non-root `Dockerfile` with a health check, and `compose.yaml`.
+- `references/14-enterprise-profile.md`: slot catalogue with candidate variants, how to add
+  a variant with a dual oracle, flag placement and player accounts, CSP/rate-limit/CSRF
+  constraints, build, presentation gate for an SPA, and isolation notes.
+
 ## 1.4.0 — 2026-12-25
 
 ### Added
