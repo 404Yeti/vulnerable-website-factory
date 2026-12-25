@@ -116,6 +116,7 @@ class PackageTests(unittest.TestCase):
             "scripts/select_challenge.py",
             "scripts/build_challenge.py",
             "scripts/factory-build.sh",
+            "scripts/factory_web.py",
             "coverage/taxonomy.json",
             "coverage/registry.json",
             ".github/workflows/ci.yml",

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.11.0 — 2026-12-25
+
+### Added
+
+- `scripts/factory_web.py`: a local web console (the "button"). A browser UI with a
+  **Build & deploy** button that runs the full loop, a coverage grid, a live preview of the next
+  pick, and the deployed tunnel URL surfaced in the page. Stdlib-only, binds to `127.0.0.1`,
+  streams the build log, and works in Preview/dry-run mode without an agent.
+- `docs/img/factory-console.png` + README section documenting the console.
+- `runs/` is gitignored (default build workdir).
+
 ## 1.10.0 — 2026-12-25
 
 ### Added

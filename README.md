@@ -164,6 +164,25 @@ When a lab is verified, append a row to `coverage/registry.json` so the next sel
 for it. This is the deterministic selector + prompt generator that a future one-click build
 pipeline drives; `scripts/run-lab.sh` is the deploy primitive on the other end.
 
+## The button: a local web console
+
+`scripts/factory_web.py` is a browser UI for the machine — the literal button. Open it, and a
+**Build & deploy** button runs the whole loop; the coverage grid shows what's covered and the
+"Next" line previews what the matrix will pick. The live tunnel URL appears in the page when the
+lab is up.
+
+```bash
+export FACTORY_AGENT_CMD='cursor-agent --headless --prompt-file {prompt_file} --cwd {workdir}'
+scripts/factory_web.py            # http://127.0.0.1:8099
+```
+
+It binds to `127.0.0.1` only and runs build/deploy shell commands, so keep it on a machine you
+control (a laptop, or a VPS behind your own auth) — do not expose it to the public internet
+as-is. Without `FACTORY_AGENT_CMD` it still does **Preview** and **dry run** (plan only). On a
+UDP-blocked host the build request can pass `protocol: "http2"`.
+
+![Factory console](docs/img/factory-console.png)
+
 ## One command: build and deploy the next lab
 
 `scripts/factory-build.sh` is the "one button". With no arguments it picks the least-covered

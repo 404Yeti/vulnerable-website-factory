@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Local control panel (the "button") for the factory.
+
+Open it in a browser, optionally pick an industry/class/difficulty, and click Build. The machine
+then does the deterministic loop for you: pick the least-covered coverage cell -> generate the
+prompt -> run your headless coding agent (FACTORY_AGENT_CMD) to build the lab -> verify with
+check_lab.py -> register -> stand it up on a Cloudflare tunnel. The live URL appears in the page.
+
+Run:
+  scripts/factory_web.py                 # serves on http://127.0.0.1:8099
+  scripts/factory_web.py --port 9000
+
+SAFETY: this runs build/deploy shell commands, so it binds to 127.0.0.1 only and is meant for a
+trusted local machine or a VPS you control behind your own auth. Do not expose it to the public
+internet as-is. Set FACTORY_AGENT_CMD to enable real builds; without it, only "Preview" (plan)
+and "dry run" work.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+import subprocess
+import sys
+import threading
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import select_challenge as sc  # noqa: E402
+
+TAXONOMY = ROOT / "coverage" / "taxonomy.json"
+REGISTRY = ROOT / "coverage" / "registry.json"
+
+_TUNNEL_RE = __import__("re").compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+
+def _taxonomy() -> dict:
+    return sc._load(TAXONOMY)
+
+
+def _registry() -> dict:
+    return sc._load(REGISTRY)
+
+
+def options_payload() -> dict:
+    """The choices offered in the dropdowns, straight from the taxonomy."""
+    tax = _taxonomy()
+    return {
+        "classes": [{"id": c["id"], "label": f'{c["id"]} {c["family"]}'} for c in tax["classes"]],
+        "industries": [{"id": i["id"], "label": i["label"]} for i in tax["industries"]],
+        "difficulties": [{"id": d["id"], "label": d["id"]} for d in tax["difficulties"]],
+    }
+
+
+def plan_payload(industry=None, vuln_class=None, difficulty=None) -> dict:
+    """What the machine would build next, plus the generated prompt (no side effects)."""
+    tax, reg = _taxonomy(), _registry()
+    sel = sc.select(tax, reg, industry=industry or None, vuln_class=vuln_class or None,
+                    difficulty=difficulty or None)
+    return {"selection": sel, "prompt": sc.build_prompt(sel, tax)}
+
+
+def coverage_payload() -> dict:
+    """Coverage counts for the matrix view."""
+    tax, reg = _taxonomy(), _registry()
+    labs = reg.get("labs", [])
+    per_class: dict[str, int] = {c["id"]: 0 for c in tax["classes"]}
+    per_industry: dict[str, int] = {i["id"]: 0 for i in tax["industries"]}
+    for lab in labs:
+        for cls in sc._classes_of(lab):
+            if cls in per_class:
+                per_class[cls] += 1
+        ind = lab.get("industry")
+        if ind in per_industry:
+            per_industry[ind] += 1
+    cells = len(tax["classes"]) * len(tax["industries"]) * len(tax["difficulties"])
+    return {
+        "labs": labs,
+        "per_class": per_class,
+        "per_industry": per_industry,
+        "total_labs": len(labs),
+        "total_cells": cells,
+    }
+
+
+def build_cmd(options: dict) -> list[str]:
+    """Assemble the build_challenge.py command for a build request. Raises ValueError when a real
+    (non-dry-run) build is asked for without FACTORY_AGENT_CMD configured."""
+    workdir = options.get("workdir") or str(ROOT / "runs")
+    cmd = [sys.executable, str(SCRIPTS / "build_challenge.py"), "--workdir", workdir]
+    for flag, key in (("--industry", "industry"), ("--class", "vuln_class"), ("--difficulty", "difficulty")):
+        val = options.get(key)
+        if val:
+            cmd += [flag, val]
+    if options.get("dry_run"):
+        return cmd  # plan mode: no agent, no side effects
+    agent = os.environ.get("FACTORY_AGENT_CMD")
+    if not agent:
+        raise ValueError("FACTORY_AGENT_CMD is not set; use Preview/dry run, or set it to your agent CLI")
+    cmd += ["--agent-cmd", agent]
+    if options.get("register", True):
+        cmd.append("--register")
+    if options.get("deploy", True):
+        cmd.append("--deploy")
+        if options.get("protocol") and options["protocol"] != "auto":
+            cmd += ["--protocol", options["protocol"]]
+    return cmd
+
+
+class Job:
+    def __init__(self, cmd: list[str]):
+        self.id = uuid.uuid4().hex[:12]
+        self.cmd = cmd
+        self.lines: list[str] = []
+        self.status = "running"  # running | done | error
+        self.url: str | None = None
+        self._lock = threading.Lock()
+
+    def start(self) -> None:
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self) -> None:
+        try:
+            proc = subprocess.Popen(self.cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    text=True, bufsize=1, cwd=str(ROOT))
+        except Exception as exc:  # pragma: no cover - defensive
+            with self._lock:
+                self.lines.append(f"failed to start: {exc}")
+                self.status = "error"
+            return
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            line = line.rstrip("\n")
+            with self._lock:
+                self.lines.append(line)
+                m = _TUNNEL_RE.search(line)
+                if m and not self.url:
+                    self.url = m.group(0)
+        code = proc.wait()
+        with self._lock:
+            # A deploy holds the tunnel in the foreground, so a live URL is success even though
+            # the process keeps running; otherwise use the exit code.
+            self.status = "done" if (self.url or code == 0) else "error"
+
+    def snapshot(self, since: int) -> dict:
+        with self._lock:
+            return {"status": self.status, "url": self.url,
+                    "lines": self.lines[since:], "total": len(self.lines)}
+
+
+JOBS: dict[str, Job] = {}
+
+PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vulnerable Website Factory</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f17;--card:#131a26;--line:#233145;--ink:#e6edf6;--muted:#8da2bd;--accent:#4f8cff;--good:#2fbf71;--warn:#f5a623}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:22px;margin:0 0 4px}.sub{color:var(--muted);margin:0 0 24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin:0 0 18px}
+label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 6px}
+select,button{font:inherit}
+select{width:100%;padding:9px 10px;background:#0e1521;color:var(--ink);border:1px solid var(--line);border-radius:8px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px}
+button{padding:11px 18px;border-radius:9px;border:1px solid transparent;cursor:pointer;font-weight:600}
+.primary{background:var(--accent);color:#fff}.ghost{background:transparent;border-color:var(--line);color:var(--ink)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.check{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.pick{font-size:14px;color:var(--ink)}.pick b{color:var(--accent)}
+pre{background:#0a0e16;border:1px solid var(--line);border-radius:8px;padding:12px;max-height:320px;overflow:auto;font-size:12.5px;white-space:pre-wrap;word-break:break-word}
+.url{display:none;margin-top:14px;padding:12px 14px;background:#10241a;border:1px solid #1f4d36;border-radius:9px}
+.url a{color:var(--good);font-weight:700;word-break:break-all}
+.muted{color:var(--muted)}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin-top:10px}
+.cell{background:#0e1521;border:1px solid var(--line);border-radius:7px;padding:8px;text-align:center;font-size:12px}
+.cell .n{font-size:17px;font-weight:700}.cell.zero .n{color:var(--warn)}.cell.some .n{color:var(--good)}
+</style></head><body><div class="wrap">
+<h1>Vulnerable Website Factory</h1>
+<p class="sub">Click build. The coverage matrix decides what to make &mdash; no prompt to write.</p>
+
+<div class="card">
+  <div class="row">
+    <div><label>Industry</label><select id="industry"><option value="">Auto (least covered)</option></select></div>
+    <div><label>Vuln class</label><select id="class"><option value="">Auto</option></select></div>
+    <div><label>Difficulty</label><select id="difficulty"><option value="">Auto</option></select></div>
+  </div>
+  <div class="controls">
+    <button class="primary" id="build">Build &amp; deploy</button>
+    <button class="ghost" id="preview">Preview pick</button>
+    <label class="check"><input type="checkbox" id="dry"> dry run (plan only, no agent)</label>
+  </div>
+  <p class="pick" id="pick"></p>
+  <div class="url" id="urlbox">Live: <a id="urllink" href="#" target="_blank" rel="noopener"></a></div>
+</div>
+
+<div class="card">
+  <label>Activity</label>
+  <pre id="log" class="mono">Ready.</pre>
+</div>
+
+<div class="card">
+  <label>Coverage</label>
+  <p class="muted" id="covsum"></p>
+  <div class="grid" id="cov"></div>
+</div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const opt=(el,items)=>items.forEach(i=>{const o=document.createElement('option');o.value=i.id;o.textContent=i.label;el.appendChild(o)});
+function sel(){return{industry:$('#industry').value,class:$('#class').value,difficulty:$('#difficulty').value}}
+async function loadOpts(){const r=await fetch('api/options');const d=await r.json();opt($('#industry'),d.industries);opt($('#class'),d.classes);opt($('#difficulty'),d.difficulties)}
+async function loadCov(){const r=await fetch('api/coverage');const d=await r.json();$('#covsum').textContent=`${d.total_labs} labs built across ${d.total_cells} matrix cells`;const g=$('#cov');g.innerHTML='';for(const c of Object.keys(d.per_class)){const n=d.per_class[c];const el=document.createElement('div');el.className='cell '+(n?'some':'zero');el.innerHTML=`<div class="n">${n}</div>${c}`;g.appendChild(el)}}
+async function preview(){const q=new URLSearchParams(sel());const r=await fetch('api/plan?'+q);const d=await r.json();if(d.error){$('#pick').textContent=d.error;return}const s=d.selection;$('#pick').innerHTML=`Next: <b>${s.class}</b> &middot; ${s.industry} &middot; ${s.difficulty}`}
+let timer=null;
+async function poll(id,since){const r=await fetch('api/build/log?job_id='+id+'&since='+since);const d=await r.json();if(d.lines&&d.lines.length){$('#log').textContent+=(('\\n')+d.lines.join('\\n'));$('#log').scrollTop=$('#log').scrollHeight;since=d.total}if(d.url){$('#urllink').textContent=d.url;$('#urllink').href=d.url;$('#urlbox').style.display='block'}if(d.status==='running'){timer=setTimeout(()=>poll(id,since),1000)}else{$('#build').disabled=false;$('#build').textContent='Build &amp; deploy'}}
+async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';$('#log').textContent='Starting\u2026';$('#urlbox').style.display='none';const body={...sel(),dry_run:$('#dry').checked};const r=await fetch('api/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(d.error){$('#log').textContent=d.error;$('#build').disabled=false;$('#build').textContent='Build &amp; deploy';return}poll(d.job_id,0)}
+$('#preview').onclick=preview;$('#build').onclick=build;
+loadOpts().then(preview);loadCov();
+</script></body></html>"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):  # quieter
+        pass
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        try:
+            if u.path in ("/", "/index.html"):
+                body = PAGE.encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif u.path == "/api/options":
+                self._json(options_payload())
+            elif u.path == "/api/coverage":
+                self._json(coverage_payload())
+            elif u.path == "/api/plan":
+                self._json(plan_payload(q.get("industry"), q.get("class"), q.get("difficulty")))
+            elif u.path == "/api/build/log":
+                job = JOBS.get(q.get("job_id", ""))
+                if not job:
+                    self._json({"error": "unknown job"}, 404)
+                else:
+                    self._json(job.snapshot(int(q.get("since", "0"))))
+            else:
+                self._json({"error": "not found"}, 404)
+        except ValueError as exc:
+            self._json({"error": str(exc)}, 400)
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        if u.path != "/api/build":
+            return self._json({"error": "not found"}, 404)
+        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            opts = json.loads(self.rfile.read(length) or b"{}")
+        except json.JSONDecodeError:
+            return self._json({"error": "bad json"}, 400)
+        opts["vuln_class"] = opts.pop("class", None)
+        try:
+            cmd = build_cmd(opts)
+        except ValueError as exc:
+            return self._json({"error": str(exc)}, 400)
+        job = Job(cmd)
+        JOBS[job.id] = job
+        job.start()
+        self._json({"job_id": job.id})
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8099)
+    args = ap.parse_args(argv)
+    srv = ThreadingHTTPServer((args.host, args.port), Handler)
+    agent = "set" if os.environ.get("FACTORY_AGENT_CMD") else "NOT set (Preview/dry run only)"
+    print(f"Factory console on http://{args.host}:{args.port}  (FACTORY_AGENT_CMD: {agent})")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
