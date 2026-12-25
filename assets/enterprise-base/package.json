@@ -9,11 +9,11 @@
   },
   "scripts": {
     "build:api": "tsc -p tsconfig.json && node -e \"require('fs').copyFileSync('api/src/db/schema.sql','dist/api/src/db/schema.sql')\"",
-    "build:web": "vite build",
+    "build:web": "vite build --config web/vite.config.ts",
     "build": "npm run build:api && npm run build:web",
     "start": "node dist/api/src/server.js",
     "dev:api": "npm run build:api && node dist/api/src/server.js",
-    "dev:web": "vite",
+    "dev:web": "vite --config web/vite.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "test": "npm run build:api && node --test --test-concurrency=1 \"dist/api/test/**/*.test.js\"",
     "seed": "node dist/api/src/seed/cli.js"
