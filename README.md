@@ -89,7 +89,16 @@ python3 scripts/score_findings.py \
    `schemas/adjudications.schema.json`). Omit `--adjudications` on the first scoring pass
    when you need to see which findings require review.
 
-5. Run the package self-tests:
+5. Compare agents across every app and run with the effectiveness dashboard:
+
+   ```bash
+   python3 scripts/build_dashboard.py --root campaign/ --out reports/dashboard
+   ```
+
+   Open `reports/dashboard/index.html`. To see it with sample data first, point `--root` at
+   [`examples/dashboard-demo/campaign`](examples/dashboard-demo/README.md).
+
+6. Run the package self-tests:
 
    ```bash
    python3 -m unittest discover -s tests -v
@@ -120,6 +129,8 @@ block on the other.
 | `scripts/check_presentation.py` | Static markup, accessibility and leak checks for the `presentation_quality` gate |
 | `assets/design-kit/` | Framework-free starting UI: tokens, themes, components, script, icons and reference screens |
 | `scripts/check_lab.py` | Static acceptance checks for a standalone lab: container contract, slot twins, flag hygiene, vault-only docs |
+| `scripts/build_dashboard.py` | AI security effectiveness dashboard: re-scores every run and compares agents with denominators, Wilson intervals, slices, adjudication queue, app inventory and exclusions |
+| `examples/dashboard-demo/` | Seeded synthetic campaign (three apps, two agent versions, provisional and excluded runs) for the dashboard |
 | `examples/ledgerly-idor/` | Runnable single-container lab (Node/Express/EJS/HTMX/SQLite) with secure and vulnerable builds, dual oracle, manifest and evidence |
 | `examples/northstar-bank/` | Illustrative ground truth, findings, QA and retrospective |
 | `tests/` | Fixtures and unit tests for validators, scorer and skill package integrity |
@@ -149,4 +160,4 @@ lists the additions: independent QA outcomes, difficulty calibration, chains, sy
 zero-day-like classes, whitebox-after-score learning, portability, stricter scoring/flag
 definitions, and controlled local/internet deployment.
 
-Version: **1.1.0** · See [CHANGELOG.md](CHANGELOG.md).
+Version: **1.4.0** · See [CHANGELOG.md](CHANGELOG.md).
