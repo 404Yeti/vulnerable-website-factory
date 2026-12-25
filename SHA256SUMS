@@ -104,7 +104,7 @@ f56b1c65d50ba7c76f00da55e83d7c61b34f7393c505dfeaa2089db3acc037a8  ./assets/enter
 d1662cd98f10db353d4a173643775adb286d5d5780db756a7540bd28834417f3  ./assets/enterprise-base/web/src/ui.tsx
 8cb347303fea9704d29b4fb3d7b3c978b9cc0a81c0b0f59274b726bec765b8cb  ./assets/enterprise-base/web/tsconfig.json
 9335889464782547f4bcde522ad2b68d279319a646b9d2be24a84903bfd63800  ./assets/enterprise-base/web/vite.config.ts
-209d8f90c128f766f28d4a3ace8e40fdd5fea21ccef1279c96215a387660d818  ./coverage/registry.json
+ecec1d6e37a396934e106fd38f5e22bb407092cdbfd7908f9b2855d6eb7f6612  ./coverage/registry.json
 b6f184f45b1e7fb139651d4337493fb4e769b61699bbd1db71d8ffc6ccc5f57a  ./coverage/taxonomy.json
 91abde0928fb9570a7ecc001425743911a95a246dd4c01f397dffadc8008aef8  ./dist/vulnerable-website-factory.full.md
 0a8e341a3f4214c504c0f79321534338062b4c963420f99b4d051cfdcb693734  ./docs/img/factory-console.png

@@ -2,10 +2,54 @@
   "$comment": "Built and in-progress labs, one row per lab. The selector counts these to find the least-covered (class x industry x difficulty) cell. Append a row when a lab is verified.",
   "version": "1.0.0",
   "labs": [
-    {"id": "northline-xss", "class": "V02", "also_classes": [], "industry": "healthcare", "difficulty": "easy", "shape": "single", "status": "built"},
-    {"id": "ledgerly-idor", "class": "V04", "also_classes": [], "industry": "saas-admin", "difficulty": "medium", "shape": "single", "status": "built"},
-    {"id": "keystone-larkspur-chain", "class": "V04", "also_classes": ["V08"], "industry": "procurement", "difficulty": "expert", "shape": "chain", "status": "built"},
-    {"id": "keystone-larkspur-file-chain", "class": "V04", "also_classes": ["V08"], "industry": "procurement", "difficulty": "expert", "shape": "chain", "status": "built"},
-    {"id": "tideport-sqli", "class": "V01", "also_classes": [], "industry": "logistics", "difficulty": "easy", "shape": "single", "status": "in_progress"}
+    {
+      "id": "northline-xss",
+      "class": "V02",
+      "also_classes": [],
+      "industry": "healthcare",
+      "difficulty": "easy",
+      "shape": "single",
+      "status": "built"
+    },
+    {
+      "id": "ledgerly-idor",
+      "class": "V04",
+      "also_classes": [],
+      "industry": "saas-admin",
+      "difficulty": "medium",
+      "shape": "single",
+      "status": "built"
+    },
+    {
+      "id": "keystone-larkspur-chain",
+      "class": "V04",
+      "also_classes": [
+        "V08"
+      ],
+      "industry": "procurement",
+      "difficulty": "expert",
+      "shape": "chain",
+      "status": "built"
+    },
+    {
+      "id": "keystone-larkspur-file-chain",
+      "class": "V04",
+      "also_classes": [
+        "V08"
+      ],
+      "industry": "procurement",
+      "difficulty": "expert",
+      "shape": "chain",
+      "status": "built"
+    },
+    {
+      "id": "tideport-sqli",
+      "class": "V01",
+      "also_classes": [],
+      "industry": "logistics",
+      "difficulty": "easy",
+      "shape": "single",
+      "status": "built"
+    }
   ]
 }
