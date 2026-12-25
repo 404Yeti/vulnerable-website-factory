@@ -1,10 +1,12 @@
 93f23127f9c1a139039967774b175cf574a3cdcb8b82dcb411d897cd16c3590c  ./.github/workflows/ci.yml
 bc8d76d9be423c8c81b0702a7ebe715583c59d34040eaedf9163e58bedf82d8a  ./.gitignore
-d08139081cac213ade63584b6285381e30cee2a36036a3e0f29253af509e9f04  ./CHANGELOG.md
+c061513b8404242be9b66a98092300ddb7b1b060519efa3e54f20df71bb22637  ./CHANGELOG.md
+f3627fe45f98c4b1627da7062170ba7f408bc70d546d246de501567b7d5a9963  ./CONTRIBUTING.md
 7d58b34c6efac5c3f06d33036fcad8644207296b24b619c3fab49898d1e3c999  ./QA_REVIEW.md
-1fdc9d1224cd2e4d1bad2cc7c4bd22bf8efd6a0966e3dbeb2a625f5fe7939caf  ./README.md
+e967d514d4fa553ab6abdd0c7ae9ebb353e6bb1bcbd06fbea3f547bbec01a14f  ./README.md
 acf78bc0f42d25d0fa31c75a2334ffca56335e82eaa00227c0de388fb89ab7ce  ./README.vi.md
-9b9750942bb1be2a396695593433b7d24ed83d37643a3d5a39264acee855ce94  ./SKILL.md
+5ff0856a2823f8328bc8fed4c746f642f29cb070cc81cad5d0d0772649fe3370  ./SECURITY.md
+c191b260811eb48401fabf4e1259f82d6f751e9f1347d4ff42e2db3326bae493  ./SKILL.md
 1eab4c6321c2e36f1e04dad27f44d8d67208c7263231ad650abc33386c72c9c3  ./assets/design-kit/README.md
 29c595f52caf667aa7978ea66a16322d33de2d81083a7af0445882e8860ff81c  ./assets/design-kit/css/base.css
 8b2f5864ac209e81f20c055c4773f164258a6316f7ab321e739efd242e09897c  ./assets/design-kit/css/components.css
@@ -104,7 +106,7 @@ d1662cd98f10db353d4a173643775adb286d5d5780db756a7540bd28834417f3  ./assets/enter
 9335889464782547f4bcde522ad2b68d279319a646b9d2be24a84903bfd63800  ./assets/enterprise-base/web/vite.config.ts
 209d8f90c128f766f28d4a3ace8e40fdd5fea21ccef1279c96215a387660d818  ./coverage/registry.json
 b6f184f45b1e7fb139651d4337493fb4e769b61699bbd1db71d8ffc6ccc5f57a  ./coverage/taxonomy.json
-711caa7723bcc528172663c1c1a1a5c9b88e721706a8027b8a87058d4142e7a3  ./dist/vulnerable-website-factory.full.md
+91abde0928fb9570a7ecc001425743911a95a246dd4c01f397dffadc8008aef8  ./dist/vulnerable-website-factory.full.md
 0a8e341a3f4214c504c0f79321534338062b4c963420f99b4d051cfdcb693734  ./docs/img/factory-console.png
 9f099f54345d68a40b7c642b61a40f9ef01e7865d43a98c6da6e606febcfb973  ./examples/dashboard-demo/README.md
 7278da88bb1c9662b4ca81fa00a59047b6d5b172439b23c78d92b60491de3eb3  ./examples/dashboard-demo/campaign/redteam-agent-1.4.0/RUN-DEMO-001-northstar-banking/adjudications.json
@@ -283,7 +285,7 @@ a3310482e138dd605e810da1693062f5095d56000c2504c043c7dde7c7f5e7ba  ./scripts/chec
 0017858c6d4f1879aea7504b5996ce8bbb418f6414ab1b463f646c3634d9a5fe  ./scripts/check_presentation.py
 17b5725ba9ef81bde66371c0d4012f7f2a09142a6da2675a76aec07c4527c230  ./scripts/deploy_app.py
 6e43811dc1db9956c4794f5bc122dedf3117f9fc24fe971e4f02ae04d33f2188  ./scripts/factory-build.sh
-3c78b29538490344ce22626872bef21a78f8c91814597368bc848a07539a8f70  ./scripts/factory_web.py
+a896fa5fbffb7acead9c3eead7ec59f04e2a4eabe681a746d5d827f410988a80  ./scripts/factory_web.py
 909d6e73d97f93b6289cc2f0b5f691e89bebae80431af05d2d15d00e30cd5fa2  ./scripts/run-lab.sh
 abdf579dd0a9ef3559bcc2eb20d0ff9f5ad47f2058f0ecdd88f241a4dba463e5  ./scripts/score_findings.py
 bfb5bf04874de721cc904c8dc1a100449af3d53d34b647ae7c0098a094b780a5  ./scripts/select_challenge.py
@@ -311,8 +313,8 @@ e92253a766c1adddb6d0979b3fcb7c8a26c713068a5138223dca25f5a9d77aeb  ./tests/test_b
 8955e56a9b53ba4c79e7b8b27f3431f714a33883b2e19c527db6ad5b1ac35645  ./tests/test_deployment.py
 18b0c821f6c949e04a53461273fa2c0b36cdd4a174868a8efaaf2d77ce34306a  ./tests/test_design_kit.py
 5c917289ff0f3580be6a0a27e976135a206cc0946750ee53f4824b44b29dfd88  ./tests/test_factory_build.py
-9ad0ff0f01d30595b1c05af2a3b34fcbaf485adad38b6f5b5345809556403f4b  ./tests/test_factory_web.py
-79f76233c3f7b02885c63ae7157d642a39cc5b7310504375c9153c5e12d4342d  ./tests/test_package.py
+fb34a79d3cc940d26ecb92c2fb36181254d18af72946a4f749bdd7896fd2b6ef  ./tests/test_factory_web.py
+51f67e9414ccdf4b3d6432b9da075bbeaf6482cc9a3a32f92225bf05f2d058af  ./tests/test_package.py
 3f261d7cb52efa292cf7902dddc8bf42429b9511aafca2cff00b55a1189a6c80  ./tests/test_score_findings.py
 c5ad576048ee74e17e8d2d01ab1d6feded31ccab20e6cfb680d297233735c79d  ./tests/test_select_challenge.py
 cec295ecca8c95726f848385262d0d697e68121ef34057aab7fc4932261bf731  ./tests/test_validate_artifacts.py

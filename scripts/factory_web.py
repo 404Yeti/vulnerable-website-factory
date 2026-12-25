@@ -10,15 +10,17 @@ Run:
   scripts/factory_web.py                 # serves on http://127.0.0.1:8099
   scripts/factory_web.py --port 9000
 
-SAFETY: this runs build/deploy shell commands, so it binds to 127.0.0.1 only and is meant for a
-trusted local machine or a VPS you control behind your own auth. Do not expose it to the public
-internet as-is. Set FACTORY_AGENT_CMD to enable real builds; without it, only "Preview" (plan)
-and "dry run" work.
+SAFETY: this runs build/deploy shell commands, so it binds to 127.0.0.1 by default. To reach it
+from elsewhere (e.g. a VPS), set FACTORY_WEB_TOKEN to a strong secret and bind with --host; every
+request then needs that token (?token=... on first load, then an HttpOnly cookie). Still keep it
+behind TLS/your own network controls; do not expose an unauthenticated instance to the internet.
+Set FACTORY_AGENT_CMD to enable real builds; without it, only "Preview" (plan) and "dry run" work.
 """
 
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import os
 import subprocess
@@ -50,6 +52,22 @@ def _taxonomy() -> dict:
 
 def _registry() -> dict:
     return sc._load(REGISTRY)
+
+
+def check_token(expected, *, header=None, query=None, cookie_header=None) -> bool:
+    """Gate requests when FACTORY_WEB_TOKEN is set. No token configured == open (localhost default).
+    A configured token must arrive as the X-Factory-Token header, a ?token= query param, or the
+    ftoken cookie, and is compared in constant time."""
+    if not expected:
+        return True
+    given = header or query
+    if not given and cookie_header:
+        for part in cookie_header.split(";"):
+            p = part.strip()
+            if p.startswith("ftoken="):
+                given = p[len("ftoken="):]
+                break
+    return bool(given) and hmac.compare_digest(given, expected)
 
 
 def options_payload() -> dict:
@@ -281,15 +299,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _authorized(self, q) -> bool:
+        return check_token(os.environ.get("FACTORY_WEB_TOKEN"),
+                           header=self.headers.get("X-Factory-Token"),
+                           query=q.get("token"),
+                           cookie_header=self.headers.get("Cookie"))
+
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if not self._authorized(q):
+            return self._json({"error": "unauthorized: append ?token=YOUR_TOKEN (FACTORY_WEB_TOKEN)"}, 401)
         try:
             if u.path in ("/", "/index.html"):
                 body = PAGE.encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
+                if os.environ.get("FACTORY_WEB_TOKEN") and q.get("token"):
+                    self.send_header("Set-Cookie", f"ftoken={q['token']}; Path=/; HttpOnly; SameSite=Strict")
                 self.end_headers()
                 self.wfile.write(body)
             elif u.path == "/api/options":
@@ -311,6 +339,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if not self._authorized(q):
+            return self._json({"error": "unauthorized"}, 401)
         if u.path != "/api/build":
             return self._json({"error": "not found"}, 404)
         length = int(self.headers.get("Content-Length", "0"))
@@ -336,7 +367,11 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     agent = "set" if os.environ.get("FACTORY_AGENT_CMD") else "NOT set (Preview/dry run only)"
-    print(f"Factory console on http://{args.host}:{args.port}  (FACTORY_AGENT_CMD: {agent})")
+    token = "REQUIRED (FACTORY_WEB_TOKEN set)" if os.environ.get("FACTORY_WEB_TOKEN") else "open (localhost)"
+    if args.host != "127.0.0.1" and not os.environ.get("FACTORY_WEB_TOKEN"):
+        print("WARNING: binding a non-loopback host with no FACTORY_WEB_TOKEN — anyone who can reach "
+              f"{args.host}:{args.port} can run builds. Set FACTORY_WEB_TOKEN.", file=sys.stderr)
+    print(f"Factory console on http://{args.host}:{args.port}  (agent: {agent}; auth: {token})")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

@@ -47,6 +47,22 @@ class JobSnapshotTest(unittest.TestCase):
         self.assertEqual(snap["lines"], [])
 
 
+class TokenTest(unittest.TestCase):
+    def test_no_token_configured_is_open(self) -> None:
+        self.assertTrue(fw.check_token(None))
+        self.assertTrue(fw.check_token(""))
+
+    def test_token_required_and_matched(self) -> None:
+        self.assertFalse(fw.check_token("s3cret"))
+        self.assertFalse(fw.check_token("s3cret", header="wrong"))
+        self.assertTrue(fw.check_token("s3cret", header="s3cret"))
+        self.assertTrue(fw.check_token("s3cret", query="s3cret"))
+        self.assertTrue(fw.check_token("s3cret", cookie_header="a=1; ftoken=s3cret; b=2"))
+
+    def test_token_from_cookie_mismatch(self) -> None:
+        self.assertFalse(fw.check_token("s3cret", cookie_header="ftoken=nope"))
+
+
 class BuildCmdTest(unittest.TestCase):
     def setUp(self) -> None:
         self._saved = os.environ.pop("FACTORY_AGENT_CMD", None)

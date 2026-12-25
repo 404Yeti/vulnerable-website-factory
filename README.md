@@ -176,9 +176,16 @@ export FACTORY_AGENT_CMD='cursor-agent --headless --prompt-file {prompt_file} --
 scripts/factory_web.py            # http://127.0.0.1:8099
 ```
 
-It binds to `127.0.0.1` only and runs build/deploy shell commands, so keep it on a machine you
-control (a laptop, or a VPS behind your own auth) — do not expose it to the public internet
-as-is. Without `FACTORY_AGENT_CMD` it still does **Preview** and **dry run** (plan only). On a
+It binds to `127.0.0.1` and runs build/deploy shell commands. To reach it from elsewhere (a VPS),
+set a token and bind a host — every request then needs that token (`?token=` on first load, then
+an HttpOnly cookie):
+
+```bash
+export FACTORY_WEB_TOKEN="$(openssl rand -hex 24)"
+scripts/factory_web.py --host 0.0.0.0        # still keep it behind TLS / your own network controls
+```
+
+Without `FACTORY_AGENT_CMD` it still does **Preview** and **dry run** (plan only). On a
 UDP-blocked host the build request can pass `protocol: "http2"`.
 
 ![Factory console](docs/img/factory-console.png)

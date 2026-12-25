@@ -47,6 +47,8 @@ class PackageTests(unittest.TestCase):
             "README.md",
             "README.vi.md",
             "CHANGELOG.md",
+            "SECURITY.md",
+            "CONTRIBUTING.md",
             "schemas/ground-truth.schema.json",
             "schemas/findings.schema.json",
             "schemas/qa-report.schema.json",

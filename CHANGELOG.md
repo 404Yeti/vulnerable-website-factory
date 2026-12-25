@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.12.0 — 2026-12-25
+
+### Added
+
+- `scripts/factory_web.py`: optional token auth (`FACTORY_WEB_TOKEN`) so the console can be bound
+  to a non-loopback host safely — every request needs the token (header, `?token=`, or HttpOnly
+  cookie), compared in constant time; a non-loopback bind without a token prints a warning.
+- `SECURITY.md` (vulnerability disclosure policy + safe-operating guidance) and `CONTRIBUTING.md`.
+
+### Changed
+
+- The console probes the deployed tunnel URL until it returns `200` before marking it ready, so
+  the panel never offers a link before it is actually reachable.
+- `SKILL.md` version aligned to the changelog (`1.11.0` → tracked with releases).
+
 ## 1.11.0 — 2026-12-25
 
 ### Added
