@@ -96,7 +96,15 @@ class PackageTests(unittest.TestCase):
             "assets/enterprise-base/api/src/slots/types.ts",
             "assets/enterprise-base/api/src/seed/challenge.ts",
             "assets/enterprise-base/api/test/security.test.ts",
+            "assets/enterprise-base/api/test/chain.oracle.test.ts",
+            "assets/enterprise-base/api/src/slots/invite-accept.unbound_email.ts",
+            "assets/enterprise-base/api/src/slots/request-read.any_member.ts",
             "assets/enterprise-base/web/src/main.tsx",
+            "examples/keystone-larkspur-chain/README.md",
+            "examples/keystone-larkspur-chain/docs/lab-card.md",
+            "examples/keystone-larkspur-chain/docs/RUNBOOK.md",
+            "examples/keystone-larkspur-chain/artifacts/ground-truth.json",
+            "examples/keystone-larkspur-chain/artifacts/qa-report.json",
             "dist/vulnerable-website-factory.full.md",
         ]
         for relative in files:
