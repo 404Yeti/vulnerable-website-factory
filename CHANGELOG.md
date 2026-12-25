@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.7.0 — 2026-12-25
+
+### Added
+
+- Keystone Larkspur retainer-file chain: a second forced two-node chain on the enterprise base
+  that reuses the invitation entry node and swaps the terminal for a file IDOR —
+  `attachment.fetch=any_member` drops the per-request visibility check on
+  `GET /api/attachments/{id}/download` (keeping tenancy and the storage-key/path-traversal
+  guards), so a joined requester downloads a confidential attachment by id. The flag is seeded
+  into a confidential attachment (`retainer-terms.txt`) on the Larkspur request. Neither node
+  reaches it alone; `request.read` stays secure as the decoy. Dual oracle:
+  `api/test/chain.attachment.oracle.test.ts`.
+- `examples/keystone-larkspur-file-chain/`: the worked lab package — README, vault-only lab
+  card, operator runbook, a validated chain ground-truth manifest and the independent QA
+  report. Wired into the package test suite and bundle checksums.
+
 ## 1.6.0 — 2026-12-25
 
 ### Added
