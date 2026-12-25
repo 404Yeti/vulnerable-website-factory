@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.9.0 — 2026-12-25
+
+### Added
+
+- `scripts/build_challenge.py`: the end-to-end orchestrator that chains the deterministic stages
+  into one hands-off loop — select the least-covered cell, emit the prompt, build (pluggable
+  coding-agent CLI via `--agent-cmd`), verify with `check_lab.py`, append the registry row, and
+  deploy with `run-lab.sh`. Includes a `--verify-only` resume path for manual/worker builds and a
+  plan mode (no `--agent-cmd`) that stops after writing the prompt.
+- README: a "Build the next challenge end to end" section documenting the orchestrator.
+
 ## 1.8.0 — 2026-12-25
 
 ### Added
