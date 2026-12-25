@@ -1,6 +1,6 @@
 04faebe65a5c0a66a0ff8f44a71162fd94067a87a380a3d02bb618b06aefddca  ./.github/workflows/ci.yml
 6cb5f80fede3d3614b20e25de3de197ef7b81aef98c9717668858362286cf21c  ./.gitignore
-4b2decdb267ce42d459aedc9d68f93e82ddb66b0d54d37ee027e85f5dc1bdff1  ./CHANGELOG.md
+3cca3bc28bf3979903771ed74bf39f2f622143849da4a4fd436d54e0718583b7  ./CHANGELOG.md
 f3627fe45f98c4b1627da7062170ba7f408bc70d546d246de501567b7d5a9963  ./CONTRIBUTING.md
 7d58b34c6efac5c3f06d33036fcad8644207296b24b619c3fab49898d1e3c999  ./QA_REVIEW.md
 0015eba00ee2fe13c98a15e059b47f1d3c2b1dde950a218db92eebf61b91fa27  ./README.md
@@ -285,8 +285,8 @@ f65de6a7861b2c2d7121167ee8fb1bd13166afc9be24d140604db9aea2f33344  ./scripts/READ
 a3310482e138dd605e810da1693062f5095d56000c2504c043c7dde7c7f5e7ba  ./scripts/check_lab.py
 0017858c6d4f1879aea7504b5996ce8bbb418f6414ab1b463f646c3634d9a5fe  ./scripts/check_presentation.py
 17b5725ba9ef81bde66371c0d4012f7f2a09142a6da2675a76aec07c4527c230  ./scripts/deploy_app.py
-6e43811dc1db9956c4794f5bc122dedf3117f9fc24fe971e4f02ae04d33f2188  ./scripts/factory-build.sh
-22371c98ce89c897b40ecb9933ad6acb4aad2853bc0b85e4347f203c9c5d0d10  ./scripts/factory_setup.py
+179631b28f4aad140612c20602aec66b194e8a985d5d9392162fccbb424f47ce  ./scripts/factory-build.sh
+ab51417446cd78483155c878db0e369fd77be5ce84492070a0fb79d4ac08d3af  ./scripts/factory_setup.py
 3cc4ce25264526ef92361b7f574847651b63282e8ae2677d59227c5a848ee03e  ./scripts/factory_web.py
 909d6e73d97f93b6289cc2f0b5f691e89bebae80431af05d2d15d00e30cd5fa2  ./scripts/run-lab.sh
 abdf579dd0a9ef3559bcc2eb20d0ff9f5ad47f2058f0ecdd88f241a4dba463e5  ./scripts/score_findings.py

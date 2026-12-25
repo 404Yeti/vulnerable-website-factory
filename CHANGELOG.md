@@ -25,6 +25,13 @@
 - Ruff lint config (`ruff.toml`) and a CI `lint` job over `scripts/` and `tests/`.
 - `SECURITY.md` (vulnerability disclosure policy + safe-operating guidance) and `CONTRIBUTING.md`.
 
+### Fixed
+
+- Claude Code's default build command now uses `--dangerously-skip-permissions` instead of
+  `--permission-mode acceptEdits`, which only auto-approved edits and left headless (`-p`) builds
+  hanging on the first Bash permission prompt. Re-run `scripts/factory_setup.py --reconfigure` (or
+  edit `.factory/agent.env`) to pick up the new default on an existing setup.
+
 ### Changed
 
 - The console probes the deployed tunnel URL until it returns `200` before marking it ready, so

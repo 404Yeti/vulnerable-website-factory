@@ -15,7 +15,7 @@
 # Required: FACTORY_AGENT_CMD -- a command template your headless coding agent runs to build a
 #   lab from a prompt file. {prompt_file}, {workdir} and {slug} are substituted. Examples:
 #     export FACTORY_AGENT_CMD='cursor-agent --headless --prompt-file {prompt_file} --cwd {workdir}'
-#     export FACTORY_AGENT_CMD='claude -p "$(cat {prompt_file})" --cwd {workdir}'
+#     export FACTORY_AGENT_CMD='claude --dangerously-skip-permissions -p "$(cat {prompt_file})"'
 #   (The agent must leave the finished lab in {workdir}/{slug} or {workdir}.)
 #
 # Options (all optional):
