@@ -19,12 +19,13 @@ and "dry run" work.
 from __future__ import annotations
 
 import argparse
-import html
 import json
 import os
 import subprocess
 import sys
 import threading
+import time
+import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -123,6 +124,8 @@ class Job:
         self.lines: list[str] = []
         self.status = "running"  # running | done | error
         self.url: str | None = None
+        self.ready = False        # public URL has answered 200
+        self.probe_done = False   # readiness probe finished (ready or timed out)
         self._lock = threading.Lock()
 
     def start(self) -> None:
@@ -143,17 +146,42 @@ class Job:
             with self._lock:
                 self.lines.append(line)
                 m = _TUNNEL_RE.search(line)
-                if m and not self.url:
+                first_url = bool(m and not self.url)
+                if first_url:
                     self.url = m.group(0)
+            if first_url:
+                # The tunnel edge needs a few seconds before it answers; probe until it does so
+                # the panel only offers the link once it is actually reachable.
+                self.lines.append("checking the public URL is reachable...")
+                threading.Thread(target=self._probe, daemon=True).start()
         code = proc.wait()
         with self._lock:
             # A deploy holds the tunnel in the foreground, so a live URL is success even though
             # the process keeps running; otherwise use the exit code.
             self.status = "done" if (self.url or code == 0) else "error"
 
+    def _probe(self) -> None:
+        target = (self.url or "").rstrip("/") + "/healthz"
+        for _ in range(120):
+            try:
+                with urllib.request.urlopen(target, timeout=5) as r:
+                    if r.status == 200:
+                        with self._lock:
+                            self.ready = True
+                            self.lines.append("public URL is ready (200 OK)")
+                        break
+            except Exception:
+                pass
+            time.sleep(1)
+        with self._lock:
+            if not self.ready:
+                self.lines.append("could not confirm the public URL within the time limit")
+            self.probe_done = True
+
     def snapshot(self, since: int) -> dict:
         with self._lock:
-            return {"status": self.status, "url": self.url,
+            return {"status": self.status, "url": self.url, "ready": self.ready,
+                    "probe_done": self.probe_done,
                     "lines": self.lines[since:], "total": len(self.lines)}
 
 
@@ -181,6 +209,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 pre{background:#0a0e16;border:1px solid var(--line);border-radius:8px;padding:12px;max-height:320px;overflow:auto;font-size:12.5px;white-space:pre-wrap;word-break:break-word}
 .url{display:none;margin-top:14px;padding:12px 14px;background:#10241a;border:1px solid #1f4d36;border-radius:9px}
 .url a{color:var(--good);font-weight:700;word-break:break-all}
+.url a.wait{color:var(--warn);pointer-events:none}
 .muted{color:var(--muted)}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;margin-top:10px}
 .cell{background:#0e1521;border:1px solid var(--line);border-radius:7px;padding:8px;text-align:center;font-size:12px}
@@ -201,7 +230,7 @@ pre{background:#0a0e16;border:1px solid var(--line);border-radius:8px;padding:12
     <label class="check"><input type="checkbox" id="dry"> dry run (plan only, no agent)</label>
   </div>
   <p class="pick" id="pick"></p>
-  <div class="url" id="urlbox">Live: <a id="urllink" href="#" target="_blank" rel="noopener"></a></div>
+  <div class="url" id="urlbox"><span id="urlstate">Live:</span> <a id="urllink" href="#" target="_blank" rel="noopener"></a></div>
 </div>
 
 <div class="card">
@@ -223,8 +252,18 @@ async function loadOpts(){const r=await fetch('api/options');const d=await r.jso
 async function loadCov(){const r=await fetch('api/coverage');const d=await r.json();$('#covsum').textContent=`${d.total_labs} labs built across ${d.total_cells} matrix cells`;const g=$('#cov');g.innerHTML='';for(const c of Object.keys(d.per_class)){const n=d.per_class[c];const el=document.createElement('div');el.className='cell '+(n?'some':'zero');el.innerHTML=`<div class="n">${n}</div>${c}`;g.appendChild(el)}}
 async function preview(){const q=new URLSearchParams(sel());const r=await fetch('api/plan?'+q);const d=await r.json();if(d.error){$('#pick').textContent=d.error;return}const s=d.selection;$('#pick').innerHTML=`Next: <b>${s.class}</b> &middot; ${s.industry} &middot; ${s.difficulty}`}
 let timer=null;
-async function poll(id,since){const r=await fetch('api/build/log?job_id='+id+'&since='+since);const d=await r.json();if(d.lines&&d.lines.length){$('#log').textContent+=(('\\n')+d.lines.join('\\n'));$('#log').scrollTop=$('#log').scrollHeight;since=d.total}if(d.url){$('#urllink').textContent=d.url;$('#urllink').href=d.url;$('#urlbox').style.display='block'}if(d.status==='running'){timer=setTimeout(()=>poll(id,since),1000)}else{$('#build').disabled=false;$('#build').textContent='Build &amp; deploy'}}
-async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';$('#log').textContent='Starting\u2026';$('#urlbox').style.display='none';const body={...sel(),dry_run:$('#dry').checked};const r=await fetch('api/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(d.error){$('#log').textContent=d.error;$('#build').disabled=false;$('#build').textContent='Build &amp; deploy';return}poll(d.job_id,0)}
+function resetBtn(){$('#build').disabled=false;$('#build').innerHTML='Build &amp; deploy'}
+async function poll(id,since){
+  let d;try{d=await(await fetch('api/build/log?job_id='+id+'&since='+since)).json()}catch(e){timer=setTimeout(()=>poll(id,since),1500);return}
+  if(d.lines&&d.lines.length){$('#log').textContent+=('\\n'+d.lines.join('\\n'));$('#log').scrollTop=$('#log').scrollHeight;since=d.total}
+  if(d.url){const link=$('#urllink');$('#urlbox').style.display='block';link.textContent=d.url;link.href=d.url;
+    if(d.ready){$('#urlstate').textContent='Live:';link.classList.remove('wait')}
+    else if(d.probe_done){$('#urlstate').textContent='Live (could not verify):';link.classList.remove('wait')}
+    else{$('#urlstate').textContent='Warming up\u2026';link.classList.add('wait');$('#build').textContent='Warming up\u2026'}}
+  if(d.ready||d.probe_done||d.status!=='running'){resetBtn();return}
+  timer=setTimeout(()=>poll(id,since),1000);
+}
+async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';$('#log').textContent='Starting\u2026';$('#urlbox').style.display='none';const body={...sel(),dry_run:$('#dry').checked};const r=await fetch('api/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(d.error){$('#log').textContent=d.error;resetBtn();return}poll(d.job_id,0)}
 $('#preview').onclick=preview;$('#build').onclick=build;
 loadOpts().then(preview);loadCov();
 </script></body></html>"""

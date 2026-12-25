@@ -36,6 +36,17 @@ class PayloadTest(unittest.TestCase):
         self.assertEqual(set(c["per_class"]), {f"V0{i}" if i < 10 else "V10" for i in range(1, 11)})
 
 
+class JobSnapshotTest(unittest.TestCase):
+    def test_fresh_job_snapshot_fields(self) -> None:
+        job = fw.Job(["true"])  # not started: no subprocess, no network
+        snap = job.snapshot(0)
+        self.assertEqual(snap["status"], "running")
+        self.assertIsNone(snap["url"])
+        self.assertFalse(snap["ready"])
+        self.assertFalse(snap["probe_done"])
+        self.assertEqual(snap["lines"], [])
+
+
 class BuildCmdTest(unittest.TestCase):
     def setUp(self) -> None:
         self._saved = os.environ.pop("FACTORY_AGENT_CMD", None)
