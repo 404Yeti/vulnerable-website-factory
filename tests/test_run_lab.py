@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shutil
 import stat
@@ -21,6 +22,13 @@ def _make_exec(path: Path, body: str) -> None:
 
 
 class RunLabTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._state_tmp = tempfile.TemporaryDirectory()
+        self.state_dir = Path(self._state_tmp.name) / "labs"
+
+    def tearDown(self) -> None:
+        self._state_tmp.cleanup()
+
     def _setup_mock_bin(
         self,
         tmp: Path,
@@ -64,6 +72,7 @@ class RunLabTest(unittest.TestCase):
 
     def _run(self, args: list[str], *, path_override: str | None = None) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ)
+        env["FACTORY_STATE_DIR"] = str(self.state_dir)
         if path_override is not None:
             env["PATH"] = path_override
         return subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True, env=env)
@@ -115,7 +124,17 @@ class RunLabTest(unittest.TestCase):
             # LAB_FLAG passed via environment, NEVER as -e LAB_FLAG=FLAG{...} in argv
             self.assertNotIn(flag, log)
             self.assertIn("-e LAB_FLAG my_upper-lab", log)
+            self.assertIn("--label vwf.lab=my_upper-lab", log)
             self.assertIn("ENV_FLAG_SET:yes", log)
+
+            state = json.loads((self.state_dir / "my_upper-lab.json").read_text(encoding="utf-8"))
+            self.assertEqual(state["name"], "my_upper-lab")
+            self.assertEqual(state["mode"], "single")
+            self.assertEqual(state["lab_dir"], str(lab.resolve()))
+            self.assertEqual(state["local_url"], "http://127.0.0.1:45123")
+            self.assertIsNone(state["public_url"])
+            self.assertIsNone(state["tunnel_pid"])
+            self.assertNotIn(flag, json.dumps(state))
 
     def test_portable_sha256_python_fallback_without_sha256sum_or_shasum(self) -> None:
         with tempfile.TemporaryDirectory() as d:
@@ -152,6 +171,8 @@ class RunLabTest(unittest.TestCase):
             log = docker_log.read_text(encoding="utf-8")
             self.assertIn("compose -p stackone up --build -d", log)
             self.assertIn(f'(cd "{lab}" && docker compose -p "stackone" down -v)', res.stdout)
+            state = json.loads((self.state_dir / "stackone.json").read_text(encoding="utf-8"))
+            self.assertEqual(state["mode"], "compose")
 
     def test_missing_cloudflared_cleans_up_container(self) -> None:
         with tempfile.TemporaryDirectory() as d:
@@ -172,6 +193,7 @@ class RunLabTest(unittest.TestCase):
                 any("rm -f -- cleanup-test" in line for line in log_lines[-2:]),
                 f"expected cleanup rm -f in {log_lines}",
             )
+            self.assertFalse((self.state_dir / "cleanup-test.json").exists())
 
 
 if __name__ == "__main__":

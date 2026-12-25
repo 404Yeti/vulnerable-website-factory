@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Added
+
+- Console **Running labs** panel: lists every deployed lab (local/public URL, uptime, running or
+  stopped) with per-lab **Stop** (closes the Cloudflare tunnel, removes the container) and
+  **Delete** (also removes the image and, for labs under `runs/` only, the generated files), plus
+  **Stop all**. Backed by `GET /api/labs` and CSRF-protected `POST /api/labs/{stop,delete,stop-all}`.
+- `scripts/run-lab.sh` records each deployed lab in `.factory/labs/<name>.json` (no flag or secret;
+  override with `FACTORY_STATE_DIR`) and labels single containers `vwf.lab=<name>`, so the console
+  finds labs after a restart.
+- Build timeout: a build with no lab after `FACTORY_BUILD_TIMEOUT_MIN` minutes (default 30, `0` =
+  no limit) is stopped and reported as timed out.
+
+### Changed
+
+- The console's **Stop lab / Cancel build** button is now red so it's easy to find.
+
 ### Fixed
 
 - Console: Claude Code builds now stream progress into the Activity log (`--output-format stream-json`),

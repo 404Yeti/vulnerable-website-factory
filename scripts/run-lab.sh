@@ -116,15 +116,49 @@ for f in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
   [ -f "$LAB_DIR/$f" ] && { COMPOSE_FILE="$f"; break; }
 done
 
+LOCAL_URL="http://127.0.0.1:${HOST_PORT}"
+ABS_LAB_DIR="$(cd "$LAB_DIR" && pwd -P)"
+MODE="$([ -n "$COMPOSE_FILE" ] && echo compose || echo single)"
+
+# Record the lab in .factory/labs/<name>.json so the factory console can list, stop and delete
+# it (and close its tunnel) later. Best effort: a lab runs fine without it.
+STATE_DIR="${FACTORY_STATE_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.factory/labs}"
+STATE_CLEARED=0
+write_state() {  # write_state <public_url> <tunnel_pid>
+  [ "$STATE_CLEARED" -eq 0 ] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  python3 - "$STATE_DIR" "$NAME" "$ABS_LAB_DIR" "$MODE" "$LOCAL_URL" "${1:-}" "${2:-}" <<'PY' >/dev/null 2>&1 || true
+import json, os, sys, time
+state_dir, name, lab_dir, mode, local_url, public_url, tunnel_pid = sys.argv[1:8]
+os.makedirs(state_dir, mode=0o700, exist_ok=True)
+path = os.path.join(state_dir, name + ".json")
+started = int(time.time())
+try:
+    with open(path, encoding="utf-8") as fh:
+        prev = json.load(fh)
+    if prev.get("local_url") == local_url and isinstance(prev.get("started_at"), int):
+        started = prev["started_at"]
+except (OSError, ValueError):
+    pass
+data = {"name": name, "lab_dir": lab_dir, "mode": mode, "local_url": local_url,
+        "public_url": public_url or None, "tunnel_pid": int(tunnel_pid) if tunnel_pid else None,
+        "started_at": started}
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump(data, fh, indent=2)
+os.replace(tmp, path)
+PY
+}
+
 cleanup_containers() {
   if [ -n "$COMPOSE_FILE" ]; then
     ( cd "$LAB_DIR" && docker compose -p "$NAME" down -v >/dev/null 2>&1 ) || true
   else
     docker rm -f -- "$NAME" >/dev/null 2>&1 || true
   fi
+  STATE_CLEARED=1
+  rm -f "$STATE_DIR/$NAME.json" 2>/dev/null || true
 }
-
-LOCAL_URL="http://127.0.0.1:${HOST_PORT}"
 
 echo "== run-lab =="
 echo "  lab dir   : $LAB_DIR"
@@ -144,7 +178,7 @@ else
   [ -f "$LAB_DIR/Dockerfile" ] || die "no compose file and no Dockerfile in $LAB_DIR"
   if [ "$DO_BUILD" -eq 1 ]; then ( cd "$LAB_DIR" && docker build -t "$NAME" . ); fi
   docker rm -f -- "$NAME" >/dev/null 2>&1 || true
-  LAB_FLAG="$FLAG" docker run -d --name "$NAME" -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" -e LAB_FLAG "$NAME" >/dev/null
+  LAB_FLAG="$FLAG" docker run -d --name "$NAME" --label "vwf.lab=$NAME" -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" -e LAB_FLAG "$NAME" >/dev/null
 fi
 
 printf 'waiting for %s/healthz ' "$LOCAL_URL"
@@ -159,6 +193,7 @@ if [ "$healthy" -ne 1 ]; then
   die "app did not become healthy on ${LOCAL_URL} (check: docker ps / logs)"
 fi
 echo "app is up: ${LOCAL_URL}"
+write_state "" ""
 
 if [ "$WANT_TUNNEL" -eq 0 ]; then
   echo "  local  : ${LOCAL_URL}"
@@ -184,7 +219,7 @@ CF_ARGS=(tunnel --url "$LOCAL_URL")
 [ "$PROTOCOL" != "auto" ] && CF_ARGS+=(--protocol "$PROTOCOL")
 cloudflared "${CF_ARGS[@]}" >"$TLOG" 2>&1 &
 TPID=$!
-trap 'kill "$TPID" 2>/dev/null || true; rm -f "$TLOG"' INT TERM EXIT
+trap 'kill "$TPID" 2>/dev/null || true; rm -f "$TLOG"; write_state "" ""' INT TERM EXIT
 
 PUBLIC_URL=""
 for _ in $(seq 1 30); do
@@ -202,6 +237,7 @@ if [ -z "$PUBLIC_URL" ]; then
   cleanup_containers
   die "could not determine tunnel URL:\n${err_log}"
 fi
+write_state "$PUBLIC_URL" "$TPID"
 
 echo
 echo "================================================================"

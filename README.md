@@ -217,6 +217,18 @@ Without `FACTORY_AGENT_CMD` it still does **Preview** and **dry run** (plan only
 UDP-blocked host the build request can pass `protocol: "http2"`. When a lab is live, **Stop lab**
 closes the tunnel and tears down its container(s) (set `FACTORY_DOCKER="sudo docker"` where needed).
 
+The **Running labs** panel lists every lab `run-lab.sh` has deployed (recorded in
+`.factory/labs/`, git-ignored), with its local and public URL, and survives a console restart:
+
+- **Stop** closes the lab's Cloudflare tunnel, so it stops serving traffic through Cloudflare, and
+  removes its container(s). The image and files stay, so it can be redeployed.
+- **Delete** also removes the image and, for generated labs under `runs/` only, the lab's files.
+  Labs under `examples/` and `assets/` are never deleted from disk. Coverage history is kept.
+- **Stop all** stops every running lab and any build in progress.
+
+A build that hasn't produced a lab after `FACTORY_BUILD_TIMEOUT_MIN` minutes (default 30; `0`
+disables the limit) is stopped automatically, so a stuck agent can't run forever.
+
 ![Factory console](docs/img/factory-console.png)
 
 ## One command: build and deploy the next lab
