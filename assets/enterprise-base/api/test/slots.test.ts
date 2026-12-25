@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import render from '../src/slots/comment-render.secure';
@@ -32,6 +34,25 @@ describe('LAB_SLOTS selection', () => {
     const dir = path.join(__dirname, '..', 'src', 'slots');
     for (const stem of Object.values(SLOT_FILES)) {
       assert.ok(fs.existsSync(path.join(dir, `${stem}.secure.js`)), stem);
+    }
+  });
+
+  it('prunes a build to one neutral file per slot', () => {
+    const src = path.join(__dirname, '..', 'src', 'slots');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slots-'));
+    try {
+      for (const file of fs.readdirSync(src)) fs.copyFileSync(path.join(src, file), path.join(dir, file));
+      fs.writeFileSync(path.join(dir, 'request-read.alt.js'), '// alt\nexports.default = () => null;\n');
+      const script = path.join(__dirname, '..', '..', '..', 'scripts', 'select-slots.cjs');
+      execFileSync(process.execPath, [script, 'request.read=alt', dir], { stdio: 'pipe' });
+      const left = fs.readdirSync(dir);
+      for (const stem of Object.values(SLOT_FILES)) {
+        assert.deepEqual(left.filter((f) => f.startsWith(`${stem}.`)), [`${stem}.js`], stem);
+      }
+      assert.match(fs.readFileSync(path.join(dir, 'request-read.js'), 'utf8'), /^\/\/ alt/);
+      assert.throws(() => execFileSync(process.execPath, [script, 'request.read=missing', dir], { stdio: 'pipe' }));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });

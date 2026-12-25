@@ -5,7 +5,7 @@ import { Pool, PoolClient, QueryResultRow } from 'pg';
 export type Queryable = Pool | PoolClient;
 
 export function createPool(databaseUrl: string): Pool {
-  return new Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 30_000 });
+  return new Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000 });
 }
 
 export async function one<T extends QueryResultRow>(
