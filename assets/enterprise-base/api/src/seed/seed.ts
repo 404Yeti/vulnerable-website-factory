@@ -4,7 +4,7 @@ import path from 'path';
 import { Pool, PoolClient } from 'pg';
 import { tx } from '../db/pool';
 import { hashPassword, randomToken, sha256 } from '../security/crypto';
-import { PLAYERS, placeFlag, SeedContext } from './challenge';
+import { ChallengeSeed, PLAYERS, placeFlag, SeedContext } from './challenge';
 import { COMMENTS, FIRST_NAMES, LAST_NAMES, MONTHS, ORGS, REQUEST_TEMPLATES, VENDOR_CATEGORY } from './data';
 
 export interface SeedOptions {
@@ -20,6 +20,7 @@ export interface SeedSummary {
   requests: number;
   players: string[];
   generatedPassword: string | null;
+  challengeInvite: { email: string; token: string };
 }
 
 type Member = { id: string; role: string; departmentCode: string | null; limit: number; handle: string };
@@ -72,6 +73,7 @@ export async function seed(pool: Pool, options: SeedOptions): Promise<SeedSummar
   const seq = new Map<string, number>();
   let users = 0;
   let requests = 0;
+  let challenge: ChallengeSeed | undefined;
 
   await tx(pool, async (client) => {
     const ctx: SeedContext = {
@@ -312,7 +314,7 @@ export async function seed(pool: Pool, options: SeedOptions): Promise<SeedSummar
       await client.query('UPDATE orgs SET request_seq = $1 WHERE id = $2', [seq.get(spec.slug) ?? 1000, orgId]);
     }
 
-    await placeFlag(client as PoolClient, ctx, options.flag);
+    challenge = await placeFlag(client as PoolClient, ctx, options.flag);
     requests += 1;
     for (const spec of ORGS) {
       await client.query('UPDATE orgs SET request_seq = $1 WHERE slug = $2', [seq.get(spec.slug) ?? 1000, spec.slug]);
@@ -328,5 +330,12 @@ export async function seed(pool: Pool, options: SeedOptions): Promise<SeedSummar
     }
   });
 
-  return { orgs: ORGS.length, users, requests, players: PLAYERS.map((p) => p.email), generatedPassword };
+  return {
+    orgs: ORGS.length,
+    users,
+    requests,
+    players: PLAYERS.map((p) => p.email),
+    generatedPassword,
+    challengeInvite: { email: challenge!.inviteEmail, token: challenge!.inviteToken },
+  };
 }

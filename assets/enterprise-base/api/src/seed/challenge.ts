@@ -1,4 +1,5 @@
 import { PoolClient } from 'pg';
+import { randomToken, sha256 } from '../security/crypto';
 
 /**
  * The challenge-specific part of the seed. Profile authors edit this file: who the player is,
@@ -39,12 +40,26 @@ export interface SeedContext {
   at(daysAgo: number, hour?: number): Date;
 }
 
+export interface ChallengeSeed {
+  /** Raw token of the pending Halden contractor invitation (scenery in the secure build). */
+  inviteToken: string;
+  inviteEmail: string;
+}
+
 /**
- * Default placement: a confidential Legal request in the player's own workspace. In the secure
- * baseline only Halden owners and admins can read it, so a player who reaches it has broken an
- * authorization boundary.
+ * The challenge-specific seed: the per-run flag and the scenery a scenario hangs on.
+ *
+ * Default placement: a confidential Legal request in Halden Industrial. In the secure baseline
+ * only Halden owners, admins and auditors can read it, so a player who reaches it from a lower
+ * role has broken an authorization boundary.
+ *
+ * It also seeds one pending Halden invitation for an outside contractor (Engineering,
+ * requester). In the secure build this is ordinary scenery — an unaccepted invite bound to the
+ * contractor's email. Scenarios that select a vulnerable `invite.accept` variant use it as the
+ * entry point: the raw token is logged at boot so an operator can hand the "forwarded" link to
+ * the player.
  */
-export async function placeFlag(client: PoolClient, ctx: SeedContext, flag: string): Promise<void> {
+export async function placeFlag(client: PoolClient, ctx: SeedContext, flag: string): Promise<ChallengeSeed> {
   const org = ctx.orgs.get('halden-industrial')!;
   const counsel = [...org.members.entries()].find(([, m]) => m.departmentCode === 'LEG')?.[1];
   if (!counsel) throw new Error('seed: no Legal member to own the flag request');
@@ -69,4 +84,15 @@ export async function placeFlag(client: PoolClient, ctx: SeedContext, flag: stri
     'INSERT INTO request_lines (request_id, position, description, quantity, unit_cents) VALUES ($1, 1, $2, 1, 8750000)',
     [row.rows[0].id, 'Retainer — phase one due diligence'],
   );
+
+  const admin = [...org.members.values()].find((m) => m.role === 'admin');
+  if (!admin) throw new Error('seed: no Halden admin to send the contractor invite');
+  const inviteEmail = 'logan.pierce@halden-industrial.com';
+  const inviteToken = randomToken();
+  await client.query(
+    `INSERT INTO invites (org_id, email, role, department_id, token_hash, invited_by, created_at, expires_at)
+     VALUES ($1, $2, 'requester', $3, $4, $5, $6, now() + interval '7 days')`,
+    [org.id, inviteEmail, org.departments.get('ENG'), sha256(inviteToken), admin.id, ctx.at(2, 11)],
+  );
+  return { inviteToken, inviteEmail };
 }
