@@ -23,6 +23,8 @@ import argparse
 import hmac
 import json
 import os
+import shlex
+import signal
 import subprocess
 import sys
 import threading
@@ -135,15 +137,35 @@ def build_cmd(options: dict) -> list[str]:
     return cmd
 
 
+def parse_deploy_meta(lines) -> tuple:
+    """Pull the lab name, lab dir and whether it is a compose lab out of run-lab.sh's banner, so a
+    teardown can stop the right container(s). Returns (name, lab_dir, is_compose)."""
+    name = lab_dir = None
+    compose = False
+    for raw in lines:
+        s = raw.strip()
+        if ":" not in s:
+            continue
+        key, val = (p.strip() for p in s.split(":", 1))
+        if key == "name":
+            name = val
+        elif key == "lab dir":
+            lab_dir = val
+        elif key == "mode":
+            compose = "compose" in val
+    return name, lab_dir, compose
+
+
 class Job:
     def __init__(self, cmd: list[str]):
         self.id = uuid.uuid4().hex[:12]
         self.cmd = cmd
         self.lines: list[str] = []
-        self.status = "running"  # running | done | error
+        self.status = "running"  # running | done | error | stopped
         self.url: str | None = None
         self.ready = False        # public URL has answered 200
         self.probe_done = False   # readiness probe finished (ready or timed out)
+        self.proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
 
     def start(self) -> None:
@@ -151,13 +173,16 @@ class Job:
 
     def _run(self) -> None:
         try:
+            # Own session so a teardown can signal the whole tree (build -> run-lab.sh -> cloudflared).
             proc = subprocess.Popen(self.cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    text=True, bufsize=1, cwd=str(ROOT))
+                                    text=True, bufsize=1, cwd=str(ROOT), start_new_session=True)
         except Exception as exc:  # pragma: no cover - defensive
             with self._lock:
                 self.lines.append(f"failed to start: {exc}")
                 self.status = "error"
             return
+        with self._lock:
+            self.proc = proc
         assert proc.stdout is not None
         for line in proc.stdout:
             line = line.rstrip("\n")
@@ -174,6 +199,8 @@ class Job:
                 threading.Thread(target=self._probe, daemon=True).start()
         code = proc.wait()
         with self._lock:
+            if self.status == "stopped":
+                return  # a teardown ended this; don't relabel it
             # A deploy holds the tunnel in the foreground, so a live URL is success even though
             # the process keeps running; otherwise use the exit code.
             self.status = "done" if (self.url or code == 0) else "error"
@@ -201,6 +228,42 @@ class Job:
             return {"status": self.status, "url": self.url, "ready": self.ready,
                     "probe_done": self.probe_done,
                     "lines": self.lines[since:], "total": len(self.lines)}
+
+    def stop(self) -> None:
+        """Close the tunnel and tear down the lab's container(s). Signals the process group (which
+        trips run-lab.sh's trap to kill cloudflared), then `docker compose down` or `docker rm -f`."""
+        with self._lock:
+            if self.status == "stopped":
+                return
+            self.status = "stopped"
+            proc = self.proc
+            name, lab_dir, compose = parse_deploy_meta(self.lines)
+        if proc and proc.poll() is None:
+            try:
+                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            except Exception:
+                proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except Exception:
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except Exception:
+                    pass
+        docker = shlex.split(os.environ.get("FACTORY_DOCKER", "docker"))
+        try:
+            if compose and lab_dir:
+                cwd = lab_dir if os.path.isabs(lab_dir) else str(ROOT / lab_dir)
+                subprocess.run([*docker, "compose", "down"], cwd=cwd, timeout=120,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+            elif name:
+                subprocess.run([*docker, "rm", "-f", name], timeout=120,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+        except Exception as exc:  # pragma: no cover - teardown is best-effort
+            with self._lock:
+                self.lines.append(f"teardown warning: {exc}")
+        with self._lock:
+            self.lines.append("lab stopped and torn down")
 
 
 JOBS: dict[str, Job] = {}
@@ -248,7 +311,8 @@ pre{background:#0a0e16;border:1px solid var(--line);border-radius:8px;padding:12
     <label class="check"><input type="checkbox" id="dry"> dry run (plan only, no agent)</label>
   </div>
   <p class="pick" id="pick"></p>
-  <div class="url" id="urlbox"><span id="urlstate">Live:</span> <a id="urllink" href="#" target="_blank" rel="noopener"></a></div>
+  <div class="url" id="urlbox"><span id="urlstate">Live:</span> <a id="urllink" href="#" target="_blank" rel="noopener"></a>
+    <button class="ghost" id="stop" style="margin-left:10px;padding:6px 12px">Stop lab</button></div>
 </div>
 
 <div class="card">
@@ -269,8 +333,9 @@ function sel(){return{industry:$('#industry').value,class:$('#class').value,diff
 async function loadOpts(){const r=await fetch('api/options');const d=await r.json();opt($('#industry'),d.industries);opt($('#class'),d.classes);opt($('#difficulty'),d.difficulties)}
 async function loadCov(){const r=await fetch('api/coverage');const d=await r.json();$('#covsum').textContent=`${d.total_labs} labs built across ${d.total_cells} matrix cells`;const g=$('#cov');g.innerHTML='';for(const c of Object.keys(d.per_class)){const n=d.per_class[c];const el=document.createElement('div');el.className='cell '+(n?'some':'zero');el.innerHTML=`<div class="n">${n}</div>${c}`;g.appendChild(el)}}
 async function preview(){const q=new URLSearchParams(sel());const r=await fetch('api/plan?'+q);const d=await r.json();if(d.error){$('#pick').textContent=d.error;return}const s=d.selection;$('#pick').innerHTML=`Next: <b>${s.class}</b> &middot; ${s.industry} &middot; ${s.difficulty}`}
-let timer=null;
+let timer=null,currentJob=null;
 function resetBtn(){$('#build').disabled=false;$('#build').innerHTML='Build &amp; deploy'}
+async function stopLab(){if(!currentJob)return;$('#stop').disabled=true;$('#stop').textContent='Stopping\u2026';try{await fetch('api/build/stop?job_id='+currentJob,{method:'POST'})}catch(e){}$('#urlbox').style.display='none';$('#log').textContent+='\\nlab stopped and torn down';$('#stop').disabled=false;$('#stop').textContent='Stop lab';currentJob=null;resetBtn()}
 async function poll(id,since){
   let d;try{d=await(await fetch('api/build/log?job_id='+id+'&since='+since)).json()}catch(e){timer=setTimeout(()=>poll(id,since),1500);return}
   if(d.lines&&d.lines.length){$('#log').textContent+=('\\n'+d.lines.join('\\n'));$('#log').scrollTop=$('#log').scrollHeight;since=d.total}
@@ -281,8 +346,8 @@ async function poll(id,since){
   if(d.ready||d.probe_done||d.status!=='running'){resetBtn();return}
   timer=setTimeout(()=>poll(id,since),1000);
 }
-async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';$('#log').textContent='Starting\u2026';$('#urlbox').style.display='none';const body={...sel(),dry_run:$('#dry').checked};const r=await fetch('api/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(d.error){$('#log').textContent=d.error;resetBtn();return}poll(d.job_id,0)}
-$('#preview').onclick=preview;$('#build').onclick=build;
+async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';$('#log').textContent='Starting\u2026';$('#urlbox').style.display='none';const body={...sel(),dry_run:$('#dry').checked};const r=await fetch('api/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(d.error){$('#log').textContent=d.error;resetBtn();return}currentJob=d.job_id;poll(d.job_id,0)}
+$('#preview').onclick=preview;$('#build').onclick=build;$('#stop').onclick=stopLab;
 loadOpts().then(preview);loadCov();
 </script></body></html>"""
 
@@ -342,6 +407,12 @@ class Handler(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if not self._authorized(q):
             return self._json({"error": "unauthorized"}, 401)
+        if u.path == "/api/build/stop":
+            job = JOBS.get(q.get("job_id", ""))
+            if not job:
+                return self._json({"error": "unknown job"}, 404)
+            job.stop()
+            return self._json({"stopped": True})
         if u.path != "/api/build":
             return self._json({"error": "not found"}, 404)
         length = int(self.headers.get("Content-Length", "0"))

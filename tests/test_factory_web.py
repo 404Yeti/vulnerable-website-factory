@@ -63,6 +63,44 @@ class TokenTest(unittest.TestCase):
         self.assertFalse(fw.check_token("s3cret", cookie_header="ftoken=nope"))
 
 
+class TeardownTest(unittest.TestCase):
+    def test_parse_deploy_meta_single(self) -> None:
+        lines = ["== run-lab ==", "  lab dir   : runs/tideport-sqli",
+                 "  mode      : single container", "  name      : tideport-sqli"]
+        name, lab_dir, compose = fw.parse_deploy_meta(lines)
+        self.assertEqual(name, "tideport-sqli")
+        self.assertEqual(lab_dir, "runs/tideport-sqli")
+        self.assertFalse(compose)
+
+    def test_parse_deploy_meta_compose(self) -> None:
+        lines = ["  lab dir   : assets/enterprise-base",
+                 "  mode      : compose (compose.yaml)", "  name      : enterprise-base"]
+        name, lab_dir, compose = fw.parse_deploy_meta(lines)
+        self.assertEqual(name, "enterprise-base")
+        self.assertTrue(compose)
+
+    def test_stop_tears_down_and_marks_stopped(self) -> None:
+        job = fw.Job(["true"])
+        job.lines = ["  mode      : single container", "  name      : demo-lab"]
+        old = os.environ.get("FACTORY_DOCKER")
+        os.environ["FACTORY_DOCKER"] = "true"  # stand in for docker; exits 0
+        try:
+            job.stop()
+        finally:
+            if old is None:
+                os.environ.pop("FACTORY_DOCKER", None)
+            else:
+                os.environ["FACTORY_DOCKER"] = old
+        self.assertEqual(job.status, "stopped")
+        self.assertIn("lab stopped and torn down", job.lines)
+
+    def test_stop_is_idempotent(self) -> None:
+        job = fw.Job(["true"])
+        job.status = "stopped"
+        job.stop()  # must not raise
+        self.assertEqual(job.status, "stopped")
+
+
 class BuildCmdTest(unittest.TestCase):
     def setUp(self) -> None:
         self._saved = os.environ.pop("FACTORY_AGENT_CMD", None)

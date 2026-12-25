@@ -26,9 +26,10 @@ import argparse
 import json
 import re
 import sys
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 try:  # direct script execution puts scripts/ on sys.path
     from _common import (

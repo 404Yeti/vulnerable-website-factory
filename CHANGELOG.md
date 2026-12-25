@@ -7,6 +7,10 @@
 - `scripts/factory_web.py`: optional token auth (`FACTORY_WEB_TOKEN`) so the console can be bound
   to a non-loopback host safely — every request needs the token (header, `?token=`, or HttpOnly
   cookie), compared in constant time; a non-loopback bind without a token prints a warning.
+- `scripts/factory_web.py`: **Stop lab** button — tears down the running lab (signals the build
+  tree to close the tunnel, then `docker compose down` / `docker rm -f`). Honors `FACTORY_DOCKER`
+  (e.g. `sudo docker`).
+- Ruff lint config (`ruff.toml`) and a CI `lint` job over `scripts/` and `tests/`.
 - `SECURITY.md` (vulnerability disclosure policy + safe-operating guidance) and `CONTRIBUTING.md`.
 
 ### Changed
@@ -14,6 +18,7 @@
 - The console probes the deployed tunnel URL until it returns `200` before marking it ready, so
   the panel never offers a link before it is actually reachable.
 - `SKILL.md` version aligned to the changelog (`1.11.0` → tracked with releases).
+- Modernized a few imports and made `zip()` calls explicit (`strict=`) to satisfy the new linter.
 
 ## 1.11.0 — 2026-12-25
 

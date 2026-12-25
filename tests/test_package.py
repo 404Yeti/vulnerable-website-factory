@@ -9,7 +9,6 @@ import sys
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -49,6 +48,7 @@ class PackageTests(unittest.TestCase):
             "CHANGELOG.md",
             "SECURITY.md",
             "CONTRIBUTING.md",
+            "ruff.toml",
             "schemas/ground-truth.schema.json",
             "schemas/findings.schema.json",
             "schemas/qa-report.schema.json",

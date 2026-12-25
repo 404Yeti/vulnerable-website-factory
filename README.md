@@ -186,7 +186,8 @@ scripts/factory_web.py --host 0.0.0.0        # still keep it behind TLS / your o
 ```
 
 Without `FACTORY_AGENT_CMD` it still does **Preview** and **dry run** (plan only). On a
-UDP-blocked host the build request can pass `protocol: "http2"`.
+UDP-blocked host the build request can pass `protocol: "http2"`. When a lab is live, **Stop lab**
+closes the tunnel and tears down its container(s) (set `FACTORY_DOCKER="sudo docker"` where needed).
 
 ![Factory console](docs/img/factory-console.png)
 

@@ -8,7 +8,6 @@ import sys
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -16,7 +15,6 @@ if str(SCRIPTS) not in sys.path:
 
 import deploy_app  # noqa: E402
 import validate_artifacts as va  # noqa: E402
-
 
 EXAMPLES = ROOT / "examples" / "northstar-bank"
 

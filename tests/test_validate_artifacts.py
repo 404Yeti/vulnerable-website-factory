@@ -10,14 +10,12 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import validate_artifacts as va  # noqa: E402
-
 
 EXAMPLES = ROOT / "examples" / "northstar-bank"
 

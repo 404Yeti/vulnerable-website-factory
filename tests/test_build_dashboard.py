@@ -13,7 +13,6 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -22,7 +21,6 @@ if str(SCRIPTS) not in sys.path:
 import build_dashboard as bd  # noqa: E402
 import score_findings as sf  # noqa: E402
 from validate_artifacts import validate_run_record_shape, validate_truth_shape  # noqa: E402
-
 
 NORTHSTAR = ROOT / "examples" / "northstar-bank"
 DEMO = ROOT / "examples" / "dashboard-demo"
