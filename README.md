@@ -164,11 +164,24 @@ When a lab is verified, append a row to `coverage/registry.json` so the next sel
 for it. This is the deterministic selector + prompt generator that a future one-click build
 pipeline drives; `scripts/run-lab.sh` is the deploy primitive on the other end.
 
+## Quick start (one script)
+
+Don't want to touch the individual scripts? Run the bootstrap — it checks the tools it needs,
+generates what's missing, walks you through connecting your AI, and opens the console:
+
+```bash
+./start.sh
+```
+
+That's the whole thing: tool preflight → connect-your-AI wizard (pick it, install it, sign in) →
+the web console in your browser. `./start.sh --help` lists options (`--no-console`, `--skip-setup`,
+`--reconfigure`, `--host/--port`). The rest of this section explains the pieces it runs.
+
 ## Connect your AI (one-time setup)
 
 The build stage is pluggable: the factory shells out to whatever headless coding-agent CLI you use.
-A step-by-step wizard wires it up the way `claude` or `codex` onboard you — pick your AI, sign in
-through a browser link, done:
+A step-by-step wizard wires it up the way `claude` or `codex` onboard you — pick your AI, install it
+if needed, sign in through a browser link, done:
 
 ```bash
 scripts/factory_setup.py          # pick Claude Code / Codex / Cursor / Gemini / your own, then sign in

@@ -38,6 +38,11 @@ class ProviderTableTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             fs.compose_env("nope", "x")
 
+    def test_install_provider_custom_is_noop(self) -> None:
+        # 'custom' has no install command; install_provider must not run anything and just
+        # report the (absent) binary state.
+        self.assertFalse(fs.install_provider("custom"))
+
 
 class EnvFileTest(unittest.TestCase):
     def test_write_then_read_roundtrip(self) -> None:

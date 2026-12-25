@@ -193,6 +193,20 @@ def _choose_provider() -> str:
         print("  Please enter a number from the list.")
 
 
+def install_provider(provider_id: str) -> bool:
+    """Run the provider's documented install command. Returns True if the CLI is on PATH after."""
+    p = provider(provider_id)
+    cmd = p.get("install")
+    if not cmd:
+        return is_installed(provider_id)
+    print(f"\nInstalling {p['label']}:\n  {cmd}\n")
+    try:
+        subprocess.run(cmd, shell=True, cwd=str(ROOT), check=False)
+    except Exception as exc:  # pragma: no cover - best-effort
+        print(f"  install command failed: {exc}")
+    return is_installed(provider_id)
+
+
 def _run_login(provider_id: str) -> None:
     p = provider(provider_id)
     login = p["login"]
@@ -244,6 +258,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--provider", choices=ORDER, help="skip the menu and pick this provider")
     ap.add_argument("--command", help="override the saved FACTORY_AGENT_CMD template")
     ap.add_argument("--no-login", action="store_true", help="wire the provider without logging in")
+    ap.add_argument("--install", action="store_true", help="install the provider's CLI if missing")
+    ap.add_argument("--no-install", action="store_true", help="never install the CLI (just point at it)")
     ap.add_argument("--status", action="store_true", help="show what's connected, then exit")
     ap.add_argument("--print", dest="print_only", action="store_true",
                     help="print the export line for the saved command and exit")
@@ -268,7 +284,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n{p['label']} isn't on your PATH yet. Install it with:\n  {p['install']}")
         if p["docs"]:
             print(f"Docs: {p['docs']}")
-        if interactive and _ask("\nContinue anyway? (y/N)", "n").lower() not in ("y", "yes"):
+        do_install = p["install"] and not args.no_install and (
+            args.install or (interactive and _ask("\nInstall it now? (Y/n)", "y").lower() in ("y", "yes"))
+        )
+        if do_install and install_provider(pid):
+            print(f"  Installed. {p['bin']} is ready.")
+        elif interactive and _ask("\nContinue anyway? (y/N)", "n").lower() not in ("y", "yes"):
             print("Stopped. Re-run this once the CLI is installed.")
             return 1
 

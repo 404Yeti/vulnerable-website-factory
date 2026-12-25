@@ -4,6 +4,12 @@
 
 ### Added
 
+- `start.sh`: a single bootstrap entry point — preflights tools (python3/docker/cloudflared/node),
+  generates the bundled doc, runs the connect-your-AI wizard, and opens the console, so a new user
+  runs one script instead of several. Flags: `--no-console`, `--skip-setup`, `--reconfigure`,
+  `--no-build`, `--host/--port`, `-y/--yes`.
+- `scripts/factory_setup.py`: can now **install** the chosen provider's CLI when it's missing
+  (`--install` / `--no-install`, or an interactive prompt), so the wizard downloads the AI for you.
 - `scripts/factory_setup.py`: a step-by-step wizard to connect the coding agent that builds labs —
   pick a provider (Claude Code, OpenAI Codex, Cursor Agent, Gemini, or a custom command), run its
   browser login, and save the build command to `.factory/agent.env` (git-ignored; no secrets).
