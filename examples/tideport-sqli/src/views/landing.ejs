@@ -1,0 +1,19 @@
+<%- include('partials/head', { title: 'Track a shipment' }) %>
+<section class="hero">
+  <h1>Where's your freight?</h1>
+  <p class="lead">Enter a Tideport tracking number to see a shipment's origin, destination and live status.</p>
+  <form class="track-form" action="/track" method="get" role="search"
+        hx-get="/track" hx-target="#results" hx-push-url="false" hx-trigger="submit">
+    <label class="sr-only" for="q">Tracking number</label>
+    <input class="input" id="q" name="q" placeholder="e.g. TPT-4C9A2F" autocomplete="off" required>
+    <button class="btn btn--primary" type="submit">Track</button>
+  </form>
+  <p class="text-muted track-hint">Tracking numbers look like <code>TPT-4C9A2F</code>.</p>
+</section>
+<div id="results" aria-live="polite"></div>
+<section class="features" aria-label="Highlights">
+  <div class="card"><h2>Door-to-door status</h2><p>Follow each consignment from port of loading to final delivery.</p></div>
+  <div class="card"><h2>Customs visibility</h2><p>See holds and clearance progress without a phone call.</p></div>
+  <div class="card"><h2>One reference</h2><p>Every shipment has a single tracking number for your whole team.</p></div>
+</section>
+<%- include('partials/foot') %>

@@ -87,6 +87,15 @@ class PackageTests(unittest.TestCase):
             "examples/ledgerly-idor/artifacts/ground-truth.json",
             "examples/ledgerly-idor/src/slots/invoice-read.secure.js",
             "examples/ledgerly-idor/src/slots/invoice-read.vulnerable.js",
+            "examples/tideport-sqli/Dockerfile",
+            "examples/tideport-sqli/.dockerignore",
+            "examples/tideport-sqli/README.md",
+            "examples/tideport-sqli/docs/lab-card.md",
+            "examples/tideport-sqli/docs/RUNBOOK.md",
+            "examples/tideport-sqli/oracle/oracle.py",
+            "examples/tideport-sqli/artifacts/ground-truth.json",
+            "examples/tideport-sqli/src/slots/shipment-lookup.secure.js",
+            "examples/tideport-sqli/src/slots/shipment-lookup.vulnerable.js",
             "dist/vulnerable-website-factory.full.md",
         ]
         for relative in files:

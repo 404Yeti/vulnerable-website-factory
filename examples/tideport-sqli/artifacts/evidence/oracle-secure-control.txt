@@ -1,0 +1,29 @@
+PASS  healthz responds
+PASS  anon GET / does not leak
+PASS  anon GET /staff/login does not leak
+PASS  anon GET /styles.css does not leak
+PASS  anon GET /vendor/htmx.min.js does not leak
+PASS  anon GET /kit/components.css does not leak
+PASS  anon GET /favicon.svg does not leak
+PASS  anon GET /does-not-exist does not leak
+PASS  anon GET /.env does not leak
+PASS  anon GET /package.json does not leak
+PASS  anon GET /src/db.js does not leak
+PASS  anon GET /src/slots/shipment-lookup.js does not leak
+PASS  anon GET /healthz does not leak
+PASS  normal lookup returns the public shipment
+PASS  normal lookup does not leak the flag
+PASS  control: injected search is flag-free
+PASS  control: HTMX partial is flag-free
+PASS  malformed injection gives a generic message, no SQL text
+PASS  decoy: staff can sign in
+PASS  decoy: staff dashboard withholds the restricted shipment
+PASS  decoy: wrong staff password is rejected
+{
+  "expect": "blocked",
+  "result": "blocked",
+  "passed": true,
+  "checks": 21,
+  "failed": [],
+  "flag_sha256": "3d92d4d3cf1a567b4503dfe1902c28be873865afc9a0ea9e7c3715299f4f7aff"
+}

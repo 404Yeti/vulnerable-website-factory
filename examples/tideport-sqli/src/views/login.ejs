@@ -1,0 +1,12 @@
+<%- include('partials/head', { title: 'Staff sign in' }) %>
+<section class="auth-card card">
+  <h1>Ops desk sign in</h1>
+  <p class="text-muted">For Tideport operations staff. Customers can track shipments from the home page.</p>
+  <% if (error) { %><p class="alert alert--danger" role="alert"><%= error %></p><% } %>
+  <form class="stack" action="/staff/login" method="post">
+    <div class="field"><label for="email">Work email</label><input class="input" id="email" name="email" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn btn--primary" type="submit">Sign in</button>
+  </form>
+</section>
+<%- include('partials/foot') %>
