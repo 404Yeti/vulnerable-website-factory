@@ -314,7 +314,7 @@ export async function seed(pool: Pool, options: SeedOptions): Promise<SeedSummar
       await client.query('UPDATE orgs SET request_seq = $1 WHERE id = $2', [seq.get(spec.slug) ?? 1000, orgId]);
     }
 
-    challenge = await placeFlag(client as PoolClient, ctx, options.flag);
+    challenge = await placeFlag(client as PoolClient, ctx, options.flag, options.uploadDir);
     requests += 1;
     for (const spec of ORGS) {
       await client.query('UPDATE orgs SET request_seq = $1 WHERE slug = $2', [seq.get(spec.slug) ?? 1000, spec.slug]);
