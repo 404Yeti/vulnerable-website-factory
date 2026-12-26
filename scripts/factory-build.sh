@@ -43,7 +43,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PY="${PYTHON:-python3}"
 die() { printf 'error: %b\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 WORKDIR="$HERE/../runs"
 PROTOCOL="auto"
@@ -91,7 +91,6 @@ fi
 ARGS+=(--protocol "$PROTOCOL")
 [ "$DO_REGISTER" -eq 1 ] && ARGS+=(--register)
 [ "$DO_DEPLOY" -eq 1 ] && ARGS+=(--deploy)
-[ "$NO_CHASSIS" -eq 1 ] && ARGS+=(--no-chassis)
 [ "$ALLOW_PUBLIC_LOCAL_ONLY" -eq 1 ] && ARGS+=(--allow-public-local-only)
 
 exec "$PY" "$HERE/build_challenge.py" "${ARGS[@]}"

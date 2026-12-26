@@ -6,19 +6,18 @@
 
 - The console Activity log prefixes every line with the local time it arrived, so a build's
   duration is visible without watching the clock.
-- Upload labs (V09) are deployed on the public Cloudflare tunnel like the other classes.
-  SSRF (V05) and command injection (V07) stay local-only.
-- **Chassis fast path** for console and `factory-build.sh` builds. Non-expert cells generate a
-  runnable lab first, the AI gets a short prompt (`references/15-chassis-lab.md`) covering only
-  the vulnerability, the exploit and the product design, and the gate is `check_lab.py` plus
-  `verify_lab.py`. A failed gate is sent back to the AI for up to two fix rounds
-  (`--fix-rounds`). Uncheck **fast (chassis)** or pass `--no-chassis` to build from scratch.
-- Chassis image now includes `multer`, so upload labs (V09) can accept multipart forms.
+- **Chassis fast path** for console, `scripts/build_challenge.py` and `factory-build.sh` builds.
+  Non-expert cells generate a runnable lab first, the AI gets a short prompt
+  (`references/15-chassis-lab.md`) covering only the vulnerability, the exploit and the product
+  design, and the gate is `check_lab.py` plus `verify_lab.py`. A failed gate is sent back to the
+  AI for up to two fix rounds (`--fix-rounds` on `scripts/build_challenge.py`). Uncheck
+  **fast (chassis)** or pass `--no-chassis` to build from scratch.
 - **Lab chassis** for fast single-container labs. `assets/chassis` is a pre-built Node runtime
-  (Express, EJS, HTMX, SQLite, sign-up/sign-in, bounded sessions, CSP and security headers, error
-  pages, design-kit themes, build-time slot selection) shipped as one base image,
-  `vwf-chassis:<version>`. `scripts/chassis.py ensure` builds it once and rebuilds only when its
-  content hash changes; `start.sh` and `run-lab.sh` call it automatically.
+  (Express, EJS, HTMX, SQLite, `multer` for multipart uploads, sign-up/sign-in, bounded sessions,
+  CSP and security headers, error pages, design-kit themes, build-time slot selection, FD-3 boot
+  flag handoff) shipped as one base image, `vwf-chassis:<version>`. `scripts/chassis.py ensure`
+  builds it once and rebuilds only when its content hash changes; `start.sh` and `run-lab.sh` call
+  it automatically.
 - `scripts/new_lab.py --class --industry --difficulty --out`: generates a themed, seeded, runnable
   lab on the chassis for any taxonomy cell, with everything except the vulnerability. The
   vulnerable slot variant, the oracle's `exploit()` and the lab card's `<FILL_...>` fields are left
@@ -34,8 +33,9 @@
 - `scripts/run-lab.sh` records each deployed lab in `.factory/labs/<name>.json` (no flag or secret;
   override with `FACTORY_STATE_DIR`) and labels single containers `vwf.lab=<name>`, so the console
   finds labs after a restart.
-- Build timeout: a build with no lab after `FACTORY_BUILD_TIMEOUT_MIN` minutes (default 30, `0` =
-  no limit) is stopped and reported as timed out.
+- Web console build timeout: in `scripts/factory_web.py`, a build with no lab after
+  `FACTORY_BUILD_TIMEOUT_MIN` minutes (default 30, `0` = no limit) is stopped and reported as timed
+  out.
 
 ### Changed
 

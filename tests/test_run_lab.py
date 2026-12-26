@@ -6,9 +6,11 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -252,6 +254,109 @@ class RunLabTest(unittest.TestCase):
                 f"expected cleanup rm -f in {log_lines}",
             )
             self.assertFalse((self.state_dir / "cleanup-test.json").exists())
+
+    def test_failed_final_retry_cleans_up_container(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            bin_dir, docker_log = self._setup_mock_bin(tmp, include_sha256sum=False, curl_ok=True)
+            _make_exec(
+                bin_dir / "docker",
+                "#!/usr/bin/env bash\n"
+                f'printf "ARGS:%s | ENV_FLAG_SET:%s\\n" "$*" "${{LAB_FLAG:+yes}}" >> "{docker_log}"\n'
+                'if [ "$1" = run ]; then\n'
+                '  echo "docker: Error response from daemon: ports are not available" >&2\n'
+                "  exit 1\n"
+                "fi\n"
+                "exit 0\n",
+            )
+            lab = tmp / "lab"
+            lab.mkdir()
+            (lab / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+            res = self._run(
+                [str(lab), "--name", "retry-fail", "--flag", "FLAG{abcdefghijklmnopqrstuvwxyz123456}"],
+                path_override=str(bin_dir),
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("docker run failed", res.stderr)
+            lines = docker_log.read_text(encoding="utf-8").splitlines()
+            runs = [ln for ln in lines if "ARGS:run " in ln]
+            self.assertEqual(len(runs), 5)
+            self.assertIn("rm -f -- retry-fail", lines[-1])
+            self.assertFalse((self.state_dir / "retry-fail.json").exists())
+
+    def test_tunnel_passes_proxy_env_and_update_only_prevents_resurrection(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            bin_dir, docker_log = self._setup_mock_bin(tmp, include_sha256sum=False, curl_ok=True)
+            _make_exec(
+                bin_dir / "cloudflared",
+                "#!/usr/bin/env bash\n"
+                'echo "https://demo-tunnel.trycloudflare.com"\n'
+                'trap "kill \\$! 2>/dev/null; exit 0" TERM INT\n'
+                "sleep 30 & wait\n",
+            )
+            lab = tmp / "lab"
+            lab.mkdir()
+            (lab / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+
+            env = dict(os.environ)
+            env["FACTORY_STATE_DIR"] = str(self.state_dir)
+            env["PATH"] = str(bin_dir)
+            proc = subprocess.Popen(
+                ["bash", str(SCRIPT), str(lab), "--name", "tun-lab", "--port", "45128",
+                 "--flag", "FLAG{abcdefghijklmnopqrstuvwxyz123456}", "--tunnel"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+            )
+            state_path = self.state_dir / "tun-lab.json"
+            try:
+                deadline = time.time() + 15
+                state = None
+                while time.time() < deadline:
+                    if state_path.exists():
+                        try:
+                            cur = json.loads(state_path.read_text(encoding="utf-8"))
+                            if cur.get("public_url") == "https://demo-tunnel.trycloudflare.com":
+                                state = cur
+                                break
+                        except ValueError:
+                            pass
+                    if proc.poll() is not None:
+                        break
+                    time.sleep(0.1)
+                self.assertIsNotNone(state, f"tunnel state never populated; rc={proc.poll()}")
+                log = docker_log.read_text(encoding="utf-8")
+                self.assertIn("-e TRUST_PROXY=1 -e COOKIE_SECURE=1", log)
+
+                # Simulate delete_lab() unlinking the state file before cloudflared/run-lab exits.
+                state_path.unlink()
+                proc.send_signal(signal.SIGTERM)
+                proc.wait(timeout=10)
+                self.assertFalse(state_path.exists(), "cleanup_tunnel resurrected deleted state file")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                if proc.stdout:
+                    proc.stdout.close()
+                if proc.stderr:
+                    proc.stderr.close()
+
+    def test_compose_sanitizes_dots_in_project_name(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            bin_dir, docker_log = self._setup_mock_bin(tmp, include_sha256sum=False, curl_ok=True)
+            lab = tmp / "dot-lab"
+            lab.mkdir()
+            (lab / "compose.yaml").write_text("services:\n  app:\n    image: alpine\n", encoding="utf-8")
+
+            res = self._run(
+                [str(lab), "--name", "My.Dot.Lab", "--port", "45129"],
+                path_override=str(bin_dir),
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            log = docker_log.read_text(encoding="utf-8")
+            self.assertIn("compose -p my-dot-lab up --build -d", log)
+            self.assertTrue((self.state_dir / "my-dot-lab.json").exists())
 
 
 if __name__ == "__main__":

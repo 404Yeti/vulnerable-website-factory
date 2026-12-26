@@ -14,10 +14,15 @@ RUN node /chassis/bin/select-variant.js src/slots "$LAB_VARIANT"
 
 FROM ${CHASSIS_IMAGE}
 WORKDIR /lab
-COPY --from=build --chown=node:node /lab/src ./src
-COPY --chown=node:node public ./public
+COPY --from=build /lab/src ./src
+COPY public ./public
+RUN rm -rf /chassis/bin \
+ && mkdir -p /tmp/lab-uploads \
+ && chown node:node /tmp/lab-uploads \
+ && chmod -R a+rX,go-w /lab/src /lab/public
+ENV LAB_UPLOAD_DIR=/tmp/lab-uploads
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
   CMD node -e "require('http').get('http://127.0.0.1:'+process.env.APP_PORT+'/healthz',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
-CMD ["node", "/chassis/lib/server.js", "/lab/src/app.js"]
+CMD ["/chassis/lib/boot.sh", "node", "/chassis/lib/server.js", "/lab/src/app.js"]

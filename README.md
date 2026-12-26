@@ -283,22 +283,24 @@ Use `--protocol http2` on networks that block UDP/7844.
 ## Build the next challenge end to end
 
 `scripts/build_challenge.py` is the orchestrator that chains the deterministic stages into one
-hands-off loop: **select** the least-covered cell → write the **prompt** → **build** (pluggable
-coding-agent CLI) → **verify** with `check_lab.py` → **register** the lab → **deploy** with
+hands-off loop: **select** the least-covered cell → **generate** a runnable chassis lab for
+non-expert cells (pass `--no-chassis` to build from scratch) → write the **prompt** → **build**
+(pluggable coding-agent CLI) → **verify** with `check_lab.py` (plus `verify_lab.py` for chassis
+labs, with up to `--fix-rounds` retries, default 2) → **register** the lab → **deploy** with
 `run-lab.sh`. The only non-deterministic stage is the build itself, supplied through
-`--agent-cmd` so any headless agent can fill it (`{prompt_file}`, `{workdir}`, `{slug}` are
-substituted).
+`--agent-cmd` so any headless agent can fill it (`{prompt_file}`, `{workdir}`, `{slug}`,
+`{lab_dir}` are substituted).
 
 ```bash
-# plan only: pick the cell and write the prompt, do nothing else
-scripts/build_challenge.py --workdir runs
+# plan only: pick the cell and write the prompt without generating a lab or running an agent
+scripts/build_challenge.py --workdir runs --dry-run
 
 # full loop with a coding-agent CLI, then register and tunnel it up
 scripts/build_challenge.py --workdir runs --industry education \
   --agent-cmd 'my-agent --file {prompt_file} --cwd {workdir}' --register --deploy
 
 # resume after a manual or worker build: verify, register, deploy an existing lab
-scripts/build_challenge.py --verify-only runs/education-v05 \
+scripts/build_challenge.py --verify-only runs/education-v05-easy \
   --class V05 --industry education --difficulty easy --register --deploy
 ```
 
@@ -309,7 +311,7 @@ scripts/build_challenge.py --verify-only runs/education-v05 \
 | `SKILL.md` | Main entry point: invariants, modes, gates and the end-to-end loop |
 | `start.sh` | One-script bootstrap: tool preflight, bundle build, connect-your-AI wizard and web console |
 | `SECURITY.md`, `CONTRIBUTING.md` | Disclosure policy, safe-operating boundaries and contributor rules |
-| `references/01`–`14` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode, deployment, app design craft, standalone single-container labs, enterprise multi-tenant profile |
+| `references/01`–`15` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode, deployment, app design craft, standalone single-container labs, enterprise multi-tenant profile, chassis labs (fast path) |
 | `coverage/` | Coverage taxonomy (`taxonomy.json`) and built-lab registry (`registry.json`) for deterministic challenge selection |
 | `templates/` | Briefs, blueprint, vulnerability/chain cards, lab card and runbook, QA/retro/campaign reports, state, run-request/run-record JSON |
 | `prompts/` | Independent QA reviewer, scenario reviewer and pilot-solver role cards |

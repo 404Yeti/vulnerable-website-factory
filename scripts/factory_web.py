@@ -35,6 +35,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -224,6 +225,10 @@ def build_cmd(options: dict) -> list[str]:
     if protocol is not None and protocol != "":
         if not isinstance(protocol, str) or protocol not in VALID_PROTOCOLS:
             raise ValueError(f"invalid protocol: {protocol!r} (must be one of {', '.join(VALID_PROTOCOLS)})")
+    for bkey in ("chassis", "dry_run", "register", "deploy"):
+        bval = options.get(bkey)
+        if bval is not None and not isinstance(bval, bool):
+            raise ValueError(f"{bkey} must be a boolean")
     if options.get("chassis") is False:
         cmd.append("--no-chassis")
     if options.get("dry_run"):
@@ -493,7 +498,7 @@ class Job:
         self._stop_event.set()
         if proc:
             self._terminate_proc(proc)
-        docker = shlex.split(os.environ.get("FACTORY_DOCKER", "docker"))
+        docker = _docker()
         try:
             if compose and lab_dir:
                 raw_path = Path(lab_dir) if os.path.isabs(lab_dir) else (ROOT / lab_dir)
@@ -516,11 +521,13 @@ class Job:
             with self._lock:
                 self._append(f"teardown warning: {exc}")
         with self._lock:
-            self._append("lab stopped and torn down")
+            self.url = None
+            self._append("lab stopped and torn down" if name is not None else "build cancelled")
 
 
 JOBS: dict[str, Job] = {}
 JOBS_LOCK = threading.Lock()
+LABS_STATE_LOCK = threading.Lock()
 
 
 def _prune_finished_jobs_locked() -> None:
@@ -531,10 +538,18 @@ def _prune_finished_jobs_locked() -> None:
 
 
 def current_job_payload() -> dict:
-    """The newest job that was not stopped, so a reloaded page can pick its progress back up."""
+    """The newest actively running job, so a reloaded page can pick its progress back up."""
     with JOBS_LOCK:
-        live = [job_id for job_id, job in JOBS.items() if job.status != "stopped"]
+        jobs = list(JOBS.items())
+    live = [job_id for job_id, job in jobs if job.is_running()]
     return {"job_id": live[-1] if live else None}
+
+
+def _mark_done_job_stopped(job: Job) -> None:
+    with job._lock:
+        if job.status == "done":
+            job.status = "stopped"
+            job.url = None
 
 
 def _stop_all_jobs() -> None:
@@ -543,6 +558,8 @@ def _stop_all_jobs() -> None:
     for job in jobs:
         if job.is_running():
             job.stop()
+        else:
+            _mark_done_job_stopped(job)
 
 
 # --- Running labs -------------------------------------------------------------------------------
@@ -564,7 +581,7 @@ def labs_dir() -> Path:
 
 
 def _docker() -> list[str]:
-    return shlex.split(os.environ.get("FACTORY_DOCKER", "docker"))
+    return shlex.split(os.environ.get("FACTORY_DOCKER") or "docker") or ["docker"]
 
 
 def _running_containers() -> tuple[bool, set[str], set[str], set[str]]:
@@ -590,21 +607,72 @@ def _running_containers() -> tuple[bool, set[str], set[str], set[str]]:
     return True, names, projects, labelled
 
 
-def _pid_is(pid, needle: str) -> bool:
-    """True when pid is a live process of ours whose command line contains needle (guards against
-    signalling a recycled PID)."""
-    if not isinstance(pid, int) or pid <= 1:
+def _pid_is(pid, needle: str, local_url: str | None = None) -> bool:
+    """True when pid is a live non-zombie process whose executable basename equals needle (and,
+    when local_url is given, whose argv includes local_url)."""
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 1:
         return False
     try:
         os.kill(pid, 0)
     except OSError:
         return False
     try:
-        out = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True,
-                             text=True, timeout=5).stdout
+        res = subprocess.run(
+            ["ps", "-ww", "-p", str(pid), "-o", "stat=", "-o", "args="],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
     except (OSError, subprocess.SubprocessError):
         return False
-    return needle in out
+    if res.returncode != 0:
+        return False
+    lines = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+    if not lines:
+        return False
+    parts = lines[0].split(None, 1)
+    if len(parts) < 2:
+        return False
+    stat_str, args = parts[0], parts[1].strip()
+    if not stat_str or "Z" in stat_str or not args:
+        return False
+    try:
+        tokens = shlex.split(args)
+    except ValueError:
+        tokens = args.split()
+    argv0 = tokens[0] if tokens else ""
+    if not argv0 or Path(argv0).name != needle:
+        return False
+    if local_url and not any(t == local_url or t.endswith(f"={local_url}") for t in tokens):
+        return False
+    return True
+
+
+def _stop_tunnel(pid, local_url: str | None) -> bool:
+    """Send SIGTERM to cloudflared, wait up to ~2s, escalate to SIGKILL if still alive.
+    Returns True if the tunnel process is gone (or was not running)."""
+    if not _pid_is(pid, "cloudflared", local_url):
+        return True
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return not _pid_is(pid, "cloudflared", local_url)
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        if not _pid_is(pid, "cloudflared", local_url):
+            return True
+        time.sleep(0.1)
+    if _pid_is(pid, "cloudflared", local_url):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+        kill_deadline = time.monotonic() + 0.5
+        while time.monotonic() < kill_deadline:
+            if not _pid_is(pid, "cloudflared", local_url):
+                return True
+            time.sleep(0.05)
+    return not _pid_is(pid, "cloudflared", local_url)
 
 
 def _read_state(name: str) -> dict | None:
@@ -620,20 +688,45 @@ def _read_state(name: str) -> dict | None:
     return data
 
 
-def _write_state(name: str, data: dict) -> None:
+def _write_state_unlocked(name: str, data: dict) -> None:
     path = labs_dir() / f"{name}.json"
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    os.replace(tmp, path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{name}.", suffix=".tmp")
+    closed = False
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            closed = True
+            json.dump(data, fh, indent=2)
+        os.replace(tmp_name, path)
+    except Exception:
+        if not closed:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _resolve_lab_dir(lab_dir) -> Path | None:
+    if not isinstance(lab_dir, str) or not lab_dir:
+        return None
+    try:
+        p = Path(lab_dir)
+        if not p.is_absolute():
+            p = ROOT / p
+        return p.resolve()
+    except (OSError, RuntimeError):
+        return None
 
 
 def _runs_dir_for(lab_dir) -> Path | None:
     """The lab dir resolved, only when it is a generated lab strictly inside runs/ (safe to delete)."""
-    if not isinstance(lab_dir, str) or not lab_dir:
-        return None
-    try:
-        resolved = Path(lab_dir).resolve()
-    except (OSError, RuntimeError):
+    resolved = _resolve_lab_dir(lab_dir)
+    if resolved is None:
         return None
     runs = (ROOT / "runs").resolve()
     if resolved == runs or not resolved.is_relative_to(runs) or not resolved.is_dir():
@@ -642,11 +735,8 @@ def _runs_dir_for(lab_dir) -> Path | None:
 
 
 def _inside_root(lab_dir) -> Path | None:
-    if not isinstance(lab_dir, str) or not lab_dir:
-        return None
-    try:
-        resolved = Path(lab_dir).resolve()
-    except (OSError, RuntimeError):
+    resolved = _resolve_lab_dir(lab_dir)
+    if resolved is None:
         return None
     return resolved if resolved.is_relative_to(ROOT.resolve()) and resolved.is_dir() else None
 
@@ -672,23 +762,28 @@ def list_labs() -> dict:
         name = st["name"]
         mode = "compose" if st.get("mode") == "compose" else "single"
         running = (name in projects) if mode == "compose" else (name in names)
-        tunnel = running and _pid_is(st.get("tunnel_pid"), "cloudflared")
         local_url = st.get("local_url") if isinstance(st.get("local_url"), str) else ""
         public_url = st.get("public_url") if isinstance(st.get("public_url"), str) else ""
+        tunnel = _pid_is(st.get("tunnel_pid"), "cloudflared", local_url or None)
+        active = running or tunnel
+        raw_started = st.get("started_at")
+        started_at = raw_started if isinstance(raw_started, int) and not isinstance(raw_started, bool) else None
         labs.append({
             "name": name,
             "mode": mode,
             "lab_dir": _display_dir(st.get("lab_dir")),
-            "status": "running" if running else "stopped",
+            "status": "running" if active else "stopped",
+            "tunnel": tunnel,
             "local_url": local_url if running and _STATE_LOCAL_URL_RE.fullmatch(local_url) else None,
             "public_url": public_url if tunnel and _STATE_PUBLIC_URL_RE.fullmatch(public_url) else None,
-            "started_at": st.get("started_at") if isinstance(st.get("started_at"), int) else None,
+            "started_at": started_at,
             "deletes_files": _runs_dir_for(st.get("lab_dir")) is not None,
         })
         seen.add(name)
     for name in sorted(labelled - seen):
         labs.append({"name": name, "mode": "single", "lab_dir": None, "status": "running",
-                     "local_url": None, "public_url": None, "started_at": None, "deletes_files": False})
+                     "tunnel": False, "local_url": None, "public_url": None,
+                     "started_at": None, "deletes_files": False})
     return {"docker": docker_ok, "labs": labs}
 
 
@@ -698,6 +793,18 @@ def _quiet(cmd: list[str], cwd: Path | None = None) -> None:
                        stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     except (OSError, subprocess.SubprocessError):
         pass
+
+
+def _compose_down(docker: list[str], name: str, lab_dir, *, remove_images: bool = False) -> None:
+    cmd = [*docker, "compose", "-p", name, "down", "-v"]
+    if remove_images:
+        cmd += ["--rmi", "local"]
+    cwd = _inside_root(lab_dir)
+    if cwd is not None:
+        _quiet(cmd, cwd=cwd)
+        return
+    with tempfile.TemporaryDirectory(prefix="vwf-compose-") as empty_dir:
+        _quiet(cmd, cwd=Path(empty_dir))
 
 
 def _resolve_lab(name) -> tuple[str, dict | None]:
@@ -711,35 +818,44 @@ def _resolve_lab(name) -> tuple[str, dict | None]:
     return name, st
 
 
+def _stop_owning_jobs(name: str) -> None:
+    with JOBS_LOCK:
+        jobs = list(JOBS.values())
+    for job in jobs:
+        with job._lock:
+            status = job.status
+            owner = parse_deploy_meta(job.lines)[0]
+        if owner != name:
+            continue
+        if status == "running":
+            job.stop()
+        elif status == "done":
+            _mark_done_job_stopped(job)
+
+
 def stop_lab(name) -> dict:
     """Close the lab's Cloudflare tunnel and remove its container(s). The image and files stay, so
     the lab shows as stopped and can still be deleted."""
     name, st = _resolve_lab(name)
-    with JOBS_LOCK:
-        jobs = [j for j in JOBS.values() if j.is_running()]
-    for job in jobs:
-        with job._lock:
-            owner = parse_deploy_meta(job.lines)[0]
-        if owner == name:
-            job.stop()
+    _stop_owning_jobs(name)
     docker = _docker()
+    tunnel_dead = True
     if st is not None:
-        pid = st.get("tunnel_pid")
-        if _pid_is(pid, "cloudflared"):
-            try:
-                os.kill(pid, signal.SIGTERM)
-            except OSError:
-                pass
+        local_url = st.get("local_url") if isinstance(st.get("local_url"), str) else ""
+        tunnel_dead = _stop_tunnel(st.get("tunnel_pid"), local_url or None)
     if st is not None and st.get("mode") == "compose":
-        _quiet([*docker, "compose", "-p", name, "down", "-v"], cwd=_inside_root(st.get("lab_dir")))
+        _compose_down(docker, name, st.get("lab_dir"), remove_images=False)
     else:
         _quiet([*docker, "rm", "-f", "--", name])
-    if st is not None:
-        st.update(public_url=None, tunnel_pid=None)
-        try:
-            _write_state(name, st)
-        except OSError:
-            pass
+    if st is not None and tunnel_dead:
+        with LABS_STATE_LOCK:
+            cur = _read_state(name)
+            if cur is not None:
+                cur.update(public_url=None, tunnel_pid=None)
+                try:
+                    _write_state_unlocked(name, cur)
+                except OSError:
+                    pass
     return {"stopped": True, "name": name}
 
 
@@ -747,21 +863,26 @@ def delete_lab(name, remove_files: bool = True) -> dict:
     """Stop the lab, remove its image(s) and record, and (for generated labs in runs/ only) its
     files. Labs under examples/ or assets/ are never deleted from disk."""
     name, st = _resolve_lab(name)
-    stop_lab(name)
+    _stop_owning_jobs(name)
     docker = _docker()
+    if st is not None:
+        local_url = st.get("local_url") if isinstance(st.get("local_url"), str) else ""
+        _stop_tunnel(st.get("tunnel_pid"), local_url or None)
     if st is not None and st.get("mode") == "compose":
-        _quiet([*docker, "compose", "-p", name, "down", "-v", "--rmi", "local"], cwd=_inside_root(st.get("lab_dir")))
+        _compose_down(docker, name, st.get("lab_dir"), remove_images=True)
     else:
+        _quiet([*docker, "rm", "-f", "--", name])
         _quiet([*docker, "rmi", "-f", "--", name])
     files_removed = False
     target = _runs_dir_for(st.get("lab_dir")) if (st is not None and remove_files) else None
     if target is not None:
         shutil.rmtree(target, ignore_errors=True)
         files_removed = not target.exists()
-    try:
-        (labs_dir() / f"{name}.json").unlink()
-    except OSError:
-        pass
+    with LABS_STATE_LOCK:
+        try:
+            (labs_dir() / f"{name}.json").unlink()
+        except OSError:
+            pass
     return {"deleted": True, "name": name, "files_removed": files_removed}
 
 
@@ -769,7 +890,7 @@ def stop_all_labs() -> dict:
     _stop_all_jobs()
     stopped = []
     for lab in list_labs()["labs"]:
-        if lab["status"] == "running":
+        if lab["status"] == "running" or lab.get("tunnel"):
             try:
                 stop_lab(lab["name"])
                 stopped.append(lab["name"])
@@ -879,22 +1000,25 @@ function clock(t){const d=t?new Date(t*1000):new Date();return d.toLocaleTimeStr
 function stamped(lines,stamps){return lines.map((ln,i)=>clock(stamps&&stamps[i])+'  '+ln).join('\\n')}
 function logLine(msg){const log=$('#log');log.textContent+='\\n'+clock()+'  '+msg;log.scrollTop=log.scrollHeight}
 function linkTo(url,prefix){const a=el('a',null,prefix+url);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
-async function labAction(path,body,btn,busy){const prev=btn.textContent;btn.disabled=true;btn.textContent=busy;try{await fetchJson(path,{method:'POST',headers:postHeaders(),body:JSON.stringify(body)})}catch(e){$('#labsnote').textContent=e.message;btn.disabled=false;btn.textContent=prev;return}labsKey='';loadLabs();loadCov()}
-let labsKey='';
-function renderLabs(d){const key=JSON.stringify(d)+Math.floor(Date.now()/60000);if(key===labsKey)return;labsKey=key;const box=$('#labs'),note=$('#labsnote');box.replaceChildren();const labs=d.labs||[];const live=labs.filter(l=>l.status==='running');$('#stopall').disabled=!live.length;
+let labsKey='',labsTimer=null,labsInFlight=false,labsPending=false;
+const busyLabs=new Map();
+function markBusy(key,delta){const n=(busyLabs.get(key)||0)+delta;if(n>0)busyLabs.set(key,n);else busyLabs.delete(key)}
+async function labAction(path,body,btn,busy){const name=body&&body.name;const row=btn.closest('.lab');const btns=row?[...row.querySelectorAll('button')]:[btn];const prev=btns.map(b=>({b,d:b.disabled,t:b.textContent}));if(name)markBusy(name,1);btns.forEach(b=>b.disabled=true);btn.textContent=busy;try{await fetchJson(path,{method:'POST',headers:postHeaders(),body:JSON.stringify(body)})}catch(e){if(name)markBusy(name,-1);$('#labsnote').textContent=e.message;prev.forEach(({b,d,t})=>{b.disabled=d;b.textContent=t});labsKey='';return}if(name)markBusy(name,-1);labsKey='';loadLabs();loadCov()}
+function renderLabs(d){if(busyLabs.size)return;const key=JSON.stringify(d)+Math.floor(Date.now()/60000);if(key===labsKey)return;labsKey=key;const box=$('#labs'),note=$('#labsnote');box.replaceChildren();const labs=d.labs||[];const live=labs.filter(l=>l.status==='running'||l.tunnel);$('#stopall').disabled=!live.length;
   if(!d.docker)note.textContent='Docker is not reachable, so running labs cannot be checked.';
   else if(!labs.length)note.textContent='No labs deployed yet. A lab shows up here once it is running.';
   else note.textContent=live.length+' running, '+(labs.length-live.length)+' stopped. Stop closes the Cloudflare tunnel and removes the container; Delete also removes the image and generated files.';
   if(!live.length&&currentJob&&!$('#build').disabled){currentJob=null;setStopState(false,'Stop lab');$('#urlbox').style.display='none'}
-  for(const l of labs){const row=el('div','lab'),info=el('div'),top=el('div');top.append(el('span','nm',l.name),el('span','pill'+(l.status==='running'?' run':''),l.status));if(l.public_url)top.append(el('span','pill pub','public via Cloudflare'));info.append(top);
-    const meta=[l.mode==='compose'?'compose':'single container'];if(l.lab_dir)meta.push(l.lab_dir);if(l.status==='running'&&l.started_at)meta.push('up '+ago(l.started_at));info.append(el('div','meta',meta.join(' \u00b7 ')));
+  for(const l of labs){const isLive=l.status==='running'||l.tunnel;const row=el('div','lab'),info=el('div'),top=el('div');top.append(el('span','nm',l.name),el('span','pill'+(isLive?' run':''),l.status));if(l.public_url)top.append(el('span','pill pub','public via Cloudflare'));info.append(top);
+    const meta=[l.mode==='compose'?'compose':'single container'];if(l.lab_dir)meta.push(l.lab_dir);if(isLive&&l.started_at)meta.push('up '+ago(l.started_at));info.append(el('div','meta',meta.join(' \u00b7 ')));
     const links=el('div','links');if(l.local_url)links.append(linkTo(l.local_url,'local: '));if(l.public_url)links.append(linkTo(l.public_url,'public: '));if(links.childNodes.length)info.append(links);
-    const acts=el('div','acts'),stop=el('button','danger sm','Stop'),del=el('button','ghost sm','Delete');stop.type=del.type='button';stop.disabled=l.status!=='running';
+    const acts=el('div','acts'),stop=el('button','danger sm','Stop'),del=el('button','ghost sm','Delete');stop.type=del.type='button';stop.disabled=!isLive;
     stop.onclick=()=>labAction('api/labs/stop',{name:l.name},stop,'Stopping\u2026');
     del.onclick=()=>{if(!confirm('Delete '+l.name+'? This stops it and removes its container and image'+(l.deletes_files?' and the generated files in '+l.lab_dir:'')+'.'))return;labAction('api/labs/delete',{name:l.name},del,'Deleting\u2026')};
     acts.append(stop,del);row.append(info,acts);box.append(row)}}
-async function loadLabs(){try{renderLabs(await fetchJson('api/labs'))}catch(e){$('#labsnote').textContent='Failed to load labs: '+e.message}}
-async function stopAll(){if(!confirm('Stop every running lab and close all Cloudflare tunnels?'))return;const b=$('#stopall');b.disabled=true;b.textContent='Stopping\u2026';try{await fetchJson('api/labs/stop-all',{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){$('#labsnote').textContent=e.message}b.textContent='Stop all';if(currentJob){pollGen++;clearTimeout(timer);timer=null;currentJob=null;setStopState(false,'Stop lab');resetBtn();$('#urlbox').style.display='none';logLine('all labs stopped')}loadLabs()}
+async function loadLabs(){if(labsInFlight){labsPending=true;return}labsInFlight=true;try{renderLabs(await fetchJson('api/labs'))}catch(e){labsKey='';$('#labsnote').textContent='Failed to load labs: '+e.message}finally{labsInFlight=false;if(labsPending){labsPending=false;loadLabs()}}}
+function scheduleLabs(){clearTimeout(labsTimer);labsTimer=setTimeout(async()=>{await loadLabs();scheduleLabs()},5000)}
+async function stopAll(){if(!confirm('Stop every running lab and close all Cloudflare tunnels?'))return;const b=$('#stopall');markBusy('__all__',1);b.disabled=true;b.textContent='Stopping\u2026';try{await fetchJson('api/labs/stop-all',{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){markBusy('__all__',-1);$('#labsnote').textContent=e.message;b.disabled=false;b.textContent='Stop all';labsKey='';return}markBusy('__all__',-1);b.textContent='Stop all';labsKey='';if(currentJob){pollGen++;clearTimeout(timer);timer=null;currentJob=null;setStopState(false,'Stop lab');resetBtn();$('#urlbox').style.display='none';logLine('all labs stopped')}loadLabs()}
 let timer=null,currentJob=null,pollGen=0;
 function resetBtn(){$('#build').disabled=false;$('#build').textContent='Build & deploy'}
 function setStopState(enabled,label){const s=$('#stop');s.disabled=!enabled;s.textContent=label||'Stop lab'}
@@ -918,7 +1042,7 @@ async function build(){$('#build').disabled=true;$('#build').textContent='Buildi
 async function resume(){try{const d=await fetchJson('api/build/current');if(!d.job_id||currentJob)return;currentJob=d.job_id;$('#build').disabled=true;$('#log').textContent=clock()+'  Reconnected to the current build';setStopState(true,'Cancel build');poll(d.job_id,0,++pollGen)}catch(e){}}
 $('#preview').onclick=preview;$('#build').onclick=build;$('#stop').onclick=stopLab;
 $('#labsrefresh').onclick=loadLabs;$('#stopall').onclick=stopAll;
-loadOpts().then(preview);loadCov();loadStatus();resume();loadLabs();setInterval(loadLabs,5000);
+loadOpts().then(preview);loadCov();loadStatus();resume();loadLabs().then(scheduleLabs);
 </script></body></html>"""
 
 
@@ -1111,7 +1235,10 @@ class Handler(BaseHTTPRequestHandler):
                 if u.path == "/api/labs/stop":
                     return self._json(stop_lab(opts.get("name")))
                 if u.path == "/api/labs/delete":
-                    return self._json(delete_lab(opts.get("name"), remove_files=opts.get("remove_files", True) is not False))
+                    rf = opts.get("remove_files")
+                    if rf is not None and not isinstance(rf, bool):
+                        return self._json({"error": "remove_files must be a boolean"}, 400)
+                    return self._json(delete_lab(opts.get("name"), remove_files=True if rf is None else rf))
                 return self._json(stop_all_labs())
             except LabError as exc:
                 return self._json({"error": str(exc)}, exc.code)

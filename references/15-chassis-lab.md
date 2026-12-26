@@ -44,8 +44,22 @@ legitimate player must never see that record.
   `partials/head` and `partials/foot`.
 - Dependencies available via `require`: express, ejs, better-sqlite3, express-session, htmx.org and
   multer (multipart uploads). The image has no network access at build time, so add nothing else.
-- The CSP is `default-src 'self'`: no inline scripts or styles, and no external hosts. Put
-  styles in `public/styles.css` and use HTMX attributes for interactivity.
+- The CSP header is
+  `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`:
+  no inline scripts or styles, and no external hosts. Put styles in `public/styles.css` and use
+  HTMX attributes for interactivity.
+- Runtime hardening & flag isolation:
+  - `/chassis/lib/boot.sh` transfers `LAB_FLAG` to Node over file descriptor 3 and unsets it from
+    the process environment before `exec`ing Node, so `/proc/self/environ` never exposes the flag
+    even on file-read or command-injection labs.
+  - `/lab/src` and `/lab/public` are owned by `root` and read-only to the `node` user at runtime,
+    so the app cannot modify its own code or public static files.
+  - Writable upload storage lives outside `/lab/src` and `/lab/public` at `/tmp/lab-uploads`
+    (exposed to the app as `LAB_UPLOAD_DIR`). Store uploaded files there and serve them only as
+    downloads (`Content-Disposition: attachment`), never execute them.
+  - `V05` (SSRF), `V07` (command injection), and `V09` (unrestricted file upload) are `local_only`:
+    keep them strictly local, target only internal mocks, never reach a real external host, and do
+    not open a public tunnel without explicit override.
 
 ## Slots: where the weakness lives
 
@@ -54,8 +68,10 @@ legitimate player must never see that record.
   `<slot>.js`, and the app reaches it as `slots.<camelCase>` (`record-read` → `slots.recordRead`).
 - Only the vulnerable variant may be unsafe. Everything else stays safe: parameterised
   queries, org scoping on every read and write, input validation, output encoding.
-- No comment, name or string in shipped files may hint at the weakness. Words like
-  "vulnerable", "flag", "exploit" or "bypass" are out.
+- No comment, name, or string in shipped files may hint at the weakness (`scripts/check_lab.py`
+  flags tell-tale comments and package metadata containing words like "vulnerable", "exploit",
+  "IDOR", "BOLA", "CTF", "victim", "backdoor", "intended solution", "the bug", or "insecure on
+  purpose", as well as any flag literal anywhere).
 
 ## Design quality
 

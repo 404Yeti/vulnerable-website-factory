@@ -6,6 +6,8 @@ VWF_DOCKER_TESTS=1 (the CI "chassis" job sets it).
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import os
 import shutil
@@ -13,7 +15,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.parse
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -53,8 +58,9 @@ class ChassisContextTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             chassis.stage_context(Path(tmp))
             files = {p.relative_to(tmp).as_posix() for p in Path(tmp).rglob("*") if p.is_file()}
-        for rel in ("Dockerfile", "package.json", "package-lock.json", "lib/server.js", "lib/auth.js",
-                    "bin/select-variant.js", "views/login.ejs", "kit/app.css", "kit/tokens.css", "kit/favicon.svg"):
+        for rel in ("Dockerfile", "package.json", "package-lock.json", "lib/boot.sh", "lib/server.js",
+                    "lib/auth.js", "bin/select-variant.js", "views/login.ejs", "kit/app.css",
+                    "kit/tokens.css", "kit/favicon.svg"):
             self.assertIn(rel, files)
         for theme in ("finance", "commerce", "health", "saas", "civic"):
             self.assertIn(f"kit/themes/{theme}.css", files)
@@ -78,15 +84,43 @@ class ChassisContextTests(unittest.TestCase):
             fake = Path(tmp) / "docker"
             fake.write_text("#!/bin/sh\necho abc123\n", encoding="utf-8")
             fake.chmod(0o755)
-            old = os.environ.get("FACTORY_DOCKER")
-            os.environ["FACTORY_DOCKER"] = str(fake)
-            try:
+            with mock.patch.dict(os.environ, {"FACTORY_DOCKER": str(fake)}):
                 self.assertEqual(chassis.installed_hash(), "abc123")
-            finally:
-                if old is None:
-                    os.environ.pop("FACTORY_DOCKER", None)
-                else:
-                    os.environ["FACTORY_DOCKER"] = old
+
+    def test_empty_factory_docker_falls_back_to_docker(self) -> None:
+        with mock.patch.dict(os.environ, {"FACTORY_DOCKER": ""}):
+            self.assertEqual(chassis._docker(), ["docker"])
+        with mock.patch.dict(os.environ, {"FACTORY_DOCKER": "   "}):
+            self.assertEqual(chassis._docker(), ["docker"])
+        with mock.patch.dict(os.environ, {"FACTORY_DOCKER": "sudo docker"}):
+            self.assertEqual(chassis._docker(), ["sudo", "docker"])
+
+    def test_build_handles_missing_docker_cleanly(self) -> None:
+        err = io.StringIO()
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"FACTORY_DOCKER": "/nonexistent/vwf-missing-docker"}), \
+                redirect_stdout(out), redirect_stderr(err):
+            rc = chassis.build()
+        self.assertEqual(rc, 1)
+        self.assertIn("docker build failed", err.getvalue())
+
+    def test_status_distinguishes_unreachable_docker_from_not_built(self) -> None:
+        buf = io.StringIO()
+        with mock.patch.dict(os.environ, {"FACTORY_DOCKER": "/nonexistent/vwf-missing-docker"}), \
+                redirect_stdout(buf):
+            rc = chassis.status()
+        self.assertEqual(rc, 1)
+        self.assertIn("docker unreachable", buf.getvalue())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "docker"
+            fake.write_text("#!/bin/sh\necho 'Error: No such image: vwf-chassis:1' >&2\nexit 1\n", encoding="utf-8")
+            fake.chmod(0o755)
+            buf2 = io.StringIO()
+            with mock.patch.dict(os.environ, {"FACTORY_DOCKER": str(fake)}), redirect_stdout(buf2):
+                rc2 = chassis.status()
+            self.assertEqual(rc2, 1)
+            self.assertIn("not built", buf2.getvalue())
 
 
 class NewLabTests(unittest.TestCase):
@@ -131,10 +165,24 @@ class NewLabTests(unittest.TestCase):
         self.assertTrue(verify_lab.uses_chassis(lab))
         self.assertTrue(os.access(lab / "oracle" / "oracle.py", os.X_OK))
 
-    def test_product_override_and_refusals(self) -> None:
+    def test_product_override_escaping_and_refusals(self) -> None:
         lab = self.tmp / "ecommerce-v02-easy"
-        new_lab.generate(lab, "V02", "ecommerce", "easy", product="Basketry")
-        self.assertIn("product: 'Basketry'", (lab / "src" / "app.js").read_text())
+        new_lab.generate(lab, "V02", "ecommerce", "easy", product="O'Brien Bank")
+        app_js = (lab / "src" / "app.js").read_text(encoding="utf-8")
+        readme = (lab / "README.md").read_text(encoding="utf-8")
+        card = (lab / "docs" / "lab-card.md").read_text(encoding="utf-8")
+        self.assertIn("product: 'O\\'Brien Bank'", app_js)
+        self.assertIn("O\\'Brien Bank Internal", app_js)
+        self.assertIn("O'Brien Bank", readme)
+        self.assertNotIn("O\\'Brien Bank", readme)
+        self.assertIn("O'Brien Bank", card)
+        self.assertNotIn("O\\'Brien Bank", card)
+
+        # Cookie falls back to slug when product has no ASCII alphanumerics.
+        sym_lab = self.tmp / "sym-v02-easy"
+        new_lab.generate(sym_lab, "V02", "ecommerce", "easy", product="---")
+        self.assertIn("cookieName: 'symv02easy.sid'", (sym_lab / "src" / "app.js").read_text(encoding="utf-8"))
+
         with self.assertRaises(FileExistsError):
             new_lab.generate(lab, "V02", "ecommerce", "easy")
         new_lab.generate(lab, "V02", "ecommerce", "easy", force=True)
@@ -142,15 +190,58 @@ class NewLabTests(unittest.TestCase):
             new_lab.generate(self.tmp / "Bad_Name", "V02", "ecommerce", "easy")
         with self.assertRaises(ValueError):
             new_lab.generate(self.tmp / "x-v99", "V99", "ecommerce", "easy")
+        with self.assertRaises(ValueError):
+            new_lab.generate(self.tmp / "x-v04-expert", "V04", "insurance", "expert")
+        for bad_product in ("", "   ", "Line1\nLine2", "Foo\rBar", "Foo\x00Bar", "Foo|Bar", "Foo*/Bar"):
+            with self.assertRaises(ValueError, msg=repr(bad_product)):
+                new_lab.generate(self.tmp / "bad-prod", "V02", "ecommerce", "easy", product=bad_product)
 
-    def test_agent_prompt_names_the_remaining_work(self) -> None:
-        lab = self.tmp / "healthcare-v09-hard"
-        new_lab.generate(lab, "V09", "healthcare", "hard")
-        prompt = new_lab.agent_prompt(lab)
-        for needle in ("attachment-upload.vulnerable.js", "slots.attachmentUpload", "exploit()",
-                       "<FILL_...>", "check_lab.py", "verify_lab.py", "15-chassis-lab.md", str(lab.resolve())):
-            self.assertIn(needle, prompt)
-        self.assertNotIn("{{", prompt)
+    def test_out_is_file_and_force_cleans_stale_slots(self) -> None:
+        existing_file = self.tmp / "already-file"
+        existing_file.write_text("not a dir", encoding="utf-8")
+        with self.assertRaises(FileExistsError):
+            new_lab.generate(existing_file, "V04", "insurance", "easy", force=True)
+
+        lab = self.tmp / "regen-lab"
+        new_lab.generate(lab, "V04", "insurance", "easy")
+        (lab / "src" / "slots" / "record-read.vulnerable.js").write_text("module.exports = () => null;\n", encoding="utf-8")
+        new_lab.generate(lab, "V01", "insurance", "easy", force=True)
+        slots = sorted(p.name for p in (lab / "src" / "slots").iterdir())
+        self.assertEqual(slots, ["record-search.secure.js"])
+        stub = (lab / "src" / "slots" / "record-search.secure.js").read_text(encoding="utf-8")
+        self.assertNotIn("sibling variant", stub)
+
+    def test_v10_decoy_is_placeholder_while_other_classes_get_status_decoy(self) -> None:
+        lab_v10 = self.tmp / "banking-v10-medium"
+        new_lab.generate(lab_v10, "V10", "banking", "medium")
+        self.assertIn("<FILL_DECOY_ENDPOINT_AND_EXPECTED_RESPONSE>", (lab_v10 / "docs" / "lab-card.md").read_text())
+
+        lab_v04 = self.tmp / "banking-v04-medium"
+        new_lab.generate(lab_v04, "V04", "banking", "medium")
+        card = (lab_v04 / "docs" / "lab-card.md").read_text()
+        self.assertNotIn("<FILL_DECOY_ENDPOINT_AND_EXPECTED_RESPONSE>", card)
+        self.assertIn("POST /statements/{id}/status", card)
+
+    def test_agent_prompt_includes_local_only_upload_and_v06_rules(self) -> None:
+        for cls_id in ("V05", "V07", "V09"):
+            lab = self.tmp / f"healthcare-{cls_id.lower()}-hard"
+            new_lab.generate(lab, cls_id, "healthcare", "hard")
+            prompt = new_lab.agent_prompt(lab)
+            self.assertIn("can escape a weak sandbox: keep it strictly local", prompt, cls_id)
+            if cls_id == "V09":
+                self.assertIn("Content-Disposition: attachment", prompt)
+                for needle in ("attachment-upload.vulnerable.js", "slots.attachmentUpload", "exploit()",
+                               "<FILL_...>", "check_lab.py", "verify_lab.py", "15-chassis-lab.md",
+                               str(lab.resolve())):
+                    self.assertIn(needle, prompt)
+            self.assertNotIn("{{", prompt)
+
+        lab_v06 = self.tmp / "logistics-v06-medium"
+        new_lab.generate(lab_v06, "V06", "logistics", "medium")
+        prompt_v06 = new_lab.agent_prompt(lab_v06)
+        self.assertIn("outside /lab/public", prompt_v06)
+        self.assertIn("/proc", prompt_v06)
+        self.assertNotIn("can escape a weak sandbox", prompt_v06)
 
     def test_cli_reports_what_is_left(self) -> None:
         out = subprocess.run([sys.executable, str(ROOT / "scripts" / "new_lab.py"), "--class", "V06",
@@ -166,17 +257,58 @@ class NewLabTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class SelectVariantTests(unittest.TestCase):
+    SCRIPT = ROOT / "assets" / "chassis" / "bin" / "select-variant.js"
+
     def test_keeps_one_variant_under_the_slot_name(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             slots = Path(tmp)
             for name in ("record-read.secure.js", "record-read.vulnerable.js", "export.secure.js"):
                 (slots / name).write_text(f"module.exports = '{name}';\n", encoding="utf-8")
-            script = ROOT / "assets" / "chassis" / "bin" / "select-variant.js"
-            res = subprocess.run(["node", str(script), str(slots), "vulnerable"], capture_output=True, text=True)
+            res = subprocess.run(["node", str(self.SCRIPT), str(slots), "vulnerable"], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(sorted(p.name for p in slots.iterdir()), ["export.js", "record-read.js"])
             self.assertIn("record-read.vulnerable.js", (slots / "record-read.js").read_text())
             self.assertIn("export.secure.js", (slots / "export.js").read_text())
+
+    def test_accepts_underscore_slot_names(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            slots = Path(tmp)
+            for name in ("record_read.secure.js", "record_read.vulnerable.js"):
+                (slots / name).write_text(f"module.exports = '{name}';\n", encoding="utf-8")
+            res = subprocess.run(["node", str(self.SCRIPT), str(slots), "vulnerable"], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(sorted(p.name for p in slots.iterdir()), ["record_read.js"])
+            self.assertIn("record_read.vulnerable.js", (slots / "record_read.js").read_text())
+
+    def test_fail_closed_on_missing_empty_and_unrecognized_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "no-such-dir"
+            res_missing = subprocess.run(["node", str(self.SCRIPT), str(missing), "vulnerable"],
+                                         capture_output=True, text=True)
+            self.assertNotEqual(res_missing.returncode, 0)
+
+            empty = Path(tmp) / "empty"
+            empty.mkdir()
+            res_empty = subprocess.run(["node", str(self.SCRIPT), str(empty), "vulnerable"],
+                                       capture_output=True, text=True)
+            self.assertNotEqual(res_empty.returncode, 0)
+
+            bad_ext = Path(tmp) / "bad-ext"
+            bad_ext.mkdir()
+            (bad_ext / "record-read.secure.js").write_text("module.exports = 1;\n", encoding="utf-8")
+            (bad_ext / "record-read.vulnerable.cjs").write_text("module.exports = 2;\n", encoding="utf-8")
+            res_ext = subprocess.run(["node", str(self.SCRIPT), str(bad_ext), "vulnerable"],
+                                     capture_output=True, text=True)
+            self.assertNotEqual(res_ext.returncode, 0)
+
+            with_subdir = Path(tmp) / "with-subdir"
+            with_subdir.mkdir()
+            (with_subdir / "record-read.secure.js").write_text("module.exports = 1;\n", encoding="utf-8")
+            (with_subdir / "record-read.vulnerable.js").write_text("module.exports = 2;\n", encoding="utf-8")
+            (with_subdir / "nested").mkdir()
+            res_sub = subprocess.run(["node", str(self.SCRIPT), str(with_subdir), "vulnerable"],
+                                     capture_output=True, text=True)
+            self.assertNotEqual(res_sub.returncode, 0)
 
 
 class VerifyLabTests(unittest.TestCase):
@@ -195,6 +327,146 @@ class VerifyLabTests(unittest.TestCase):
             self.assertIn("oracle", result["error"])
             self.assertEqual(verify_lab.main([tmp, "--no-evidence"]), 2)
 
+    def test_uses_chassis_ignores_comments_and_non_from_lines(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = Path(tmp)
+            (lab / "Dockerfile").write_text("# FROM vwf-chassis:1\nFROM node:22\nRUN echo vwf-chassis\n",
+                                            encoding="utf-8")
+            self.assertFalse(verify_lab.uses_chassis(lab))
+
+            (lab / "Dockerfile").write_text("ARG CHASSIS_IMAGE=vwf-chassis:1\nFROM node:22\n", encoding="utf-8")
+            self.assertFalse(verify_lab.uses_chassis(lab))
+
+            (lab / "Dockerfile").write_text("ARG CHASSIS_IMAGE=vwf-chassis:1\nFROM ${CHASSIS_IMAGE}\n",
+                                            encoding="utf-8")
+            self.assertTrue(verify_lab.uses_chassis(lab))
+
+            (lab / "Dockerfile").write_bytes(b"# \xff\xfe invalid utf8\nFROM vwf-chassis:1\n")
+            self.assertTrue(verify_lab.uses_chassis(lab))
+
+    def test_empty_factory_docker_defaults_to_docker(self) -> None:
+        with mock.patch.dict(os.environ, {"FACTORY_DOCKER": ""}):
+            self.assertEqual(verify_lab._docker(), ["docker"])
+
+    def _make_fake_lab(self, root: Path) -> Path:
+        lab = root / "sample-lab"
+        (lab / "oracle").mkdir(parents=True)
+        (lab / "Dockerfile").write_text("FROM node:22\n", encoding="utf-8")
+        (lab / "oracle" / "oracle.py").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+        return lab
+
+    def test_verify_unique_names_and_port_retry_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = self._make_fake_lab(Path(tmp))
+            seen_images: list[str] = []
+            seen_names: list[str] = []
+            rm_names: list[str] = []
+            rmi_images: list[str] = []
+
+            def fake_run(cmd, **kw):
+                if cmd[0] == "docker" and cmd[1] == "build":
+                    seen_images.append(cmd[cmd.index("-t") + 1])
+                    return subprocess.CompletedProcess(cmd, 0, "ok\n", "")
+                if cmd[0] == "docker" and cmd[1] == "run":
+                    seen_names.append(cmd[cmd.index("--name") + 1])
+                    return subprocess.CompletedProcess(cmd, 125, "", "ports are not available")
+                if cmd[0] == "docker" and cmd[1] == "rm":
+                    rm_names.append(cmd[-1])
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+                if cmd[0] == "docker" and cmd[1] == "rmi":
+                    rmi_images.append(cmd[-1])
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+
+            with mock.patch.dict(os.environ, {"FACTORY_DOCKER": "docker"}), \
+                    mock.patch.object(verify_lab, "_run", side_effect=fake_run):
+                r1 = verify_lab.verify(lab)
+                r2 = verify_lab.verify(lab)
+
+            self.assertIn("docker run (vulnerable) failed", r1["error"])
+            self.assertIn("docker run (vulnerable) failed", r2["error"])
+            # Each run gets a unique 8-hex suffix; 5th retry failure still cleans up container + images.
+            self.assertEqual(len(seen_images), 4)
+            self.assertRegex(seen_images[0], r"^vwf-verify-sample-lab-[0-9a-f]{8}:vulnerable$")
+            self.assertNotEqual(seen_images[0], seen_images[2])
+            self.assertEqual(len(seen_names), 10)  # 5 retries x 2 runs
+            for name in set(seen_names):
+                self.assertIn(name, rm_names)
+            for img in seen_images:
+                self.assertIn(img, rmi_images)
+
+    def test_verify_handles_oracle_timeout_non_utf8_and_logs_rc(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = self._make_fake_lab(Path(tmp))
+            oracle_calls = 0
+
+            def fake_run(cmd, **kw):
+                nonlocal oracle_calls
+                if cmd[0] == "docker":
+                    if cmd[1] == "logs":
+                        # First pass: logs command fails (rc=1); second pass: clean logs with replacement char.
+                        if oracle_calls == 1:
+                            return subprocess.CompletedProcess(cmd, 1, "", "logs failed")
+                        return subprocess.CompletedProcess(cmd, 0, "ok \ufffd\n", "")
+                    return subprocess.CompletedProcess(cmd, 0, "ok\n", "")
+                oracle_calls += 1
+                if oracle_calls == 1:
+                    raise subprocess.TimeoutExpired(cmd, 300, output=b"partial \xff\xfe", stderr=b"")
+                return subprocess.CompletedProcess(cmd, 1, "", "Traceback: exploded\n")
+
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, {"FACTORY_DOCKER": "docker"}), \
+                    mock.patch.object(verify_lab, "_run", side_effect=fake_run), \
+                    mock.patch.object(verify_lab, "_wait_healthy", return_value=True), \
+                    redirect_stdout(buf):
+                res = verify_lab.verify(lab)
+
+            self.assertNotIn("error", res)
+            self.assertFalse(res["passed"])
+            self.assertEqual(res["passes"]["vulnerable"]["failed_checks"], ["oracle timed out"])
+            self.assertFalse(res["passes"]["vulnerable"]["logs_flag_free"])
+            self.assertFalse(res["passes"]["secure"]["oracle_passed"])
+            self.assertEqual(res["passes"]["secure"]["failed_checks"], ["Traceback: exploded"])
+            self.assertTrue(res["passes"]["secure"]["logs_flag_free"])
+
+    def test_verify_detects_and_redacts_encoded_flag_leaks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = self._make_fake_lab(Path(tmp))
+            fixed_token = "ABCDEFGHIJKLMNOPQRSTUVWX"
+            fixed_flag = f"FLAG{{{fixed_token}}}"
+            b64_flag = base64.b64encode(fixed_flag.encode()).decode()
+            hex_flag = fixed_flag.encode().hex()
+            url_flag = urllib.parse.quote(fixed_flag, safe="")
+            log_call = 0
+
+            def fake_run(cmd, **kw):
+                nonlocal log_call
+                if cmd[0] == "docker":
+                    if cmd[1] == "logs":
+                        log_call += 1
+                        if log_call == 1:
+                            return subprocess.CompletedProcess(cmd, 0, f"leaked inner {fixed_token}\n", "")
+                        return subprocess.CompletedProcess(cmd, 0, f"leaked b64 {b64_flag}\n", "")
+                    return subprocess.CompletedProcess(cmd, 0, "ok\n", "")
+                return subprocess.CompletedProcess(
+                    cmd, 0, f"saw {fixed_flag} {fixed_token} {url_flag} {b64_flag} {hex_flag}\n", ""
+                )
+
+            buf = io.StringIO()
+            with mock.patch.dict(os.environ, {"FACTORY_DOCKER": "docker"}), \
+                    mock.patch.object(verify_lab.secrets, "token_urlsafe", return_value=fixed_token), \
+                    mock.patch.object(verify_lab, "_run", side_effect=fake_run), \
+                    mock.patch.object(verify_lab, "_wait_healthy", return_value=True), \
+                    redirect_stdout(buf):
+                res = verify_lab.verify(lab)
+
+            printed = buf.getvalue()
+            for leaked in (fixed_flag, fixed_token, url_flag, b64_flag, hex_flag):
+                self.assertNotIn(leaked, printed)
+            self.assertFalse(res["passes"]["vulnerable"]["logs_flag_free"])
+            self.assertFalse(res["passes"]["secure"]["logs_flag_free"])
+            self.assertFalse(res["passed"])
+
 
 @unittest.skipUnless(os.environ.get("VWF_DOCKER_TESTS") == "1", "set VWF_DOCKER_TESTS=1 to run Docker tests")
 class ChassisDockerEndToEnd(unittest.TestCase):
@@ -205,11 +477,24 @@ class ChassisDockerEndToEnd(unittest.TestCase):
             unfinished = verify_lab.verify(lab)
             self.assertFalse(unfinished["passed"])
             finish_v04(lab)
+            rep = check_lab.run(lab, "src/slots")
+            self.assertEqual(rep.errors, [])
             result = verify_lab.verify(lab)
             self.assertNotIn("error", result)
             self.assertTrue(result["passed"], result)
             for variant in ("vulnerable", "secure"):
                 self.assertTrue(result["passes"][variant]["logs_flag_free"])
+            docker = verify_lab._docker()
+            ps = subprocess.run(
+                [*docker, "ps", "-a", "--filter", "name=vwf-verify-insurance-v04-easy-", "--format", "{{.Names}}"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(ps.stdout.strip(), "")
+            imgs = subprocess.run(
+                [*docker, "images", "--format", "{{.Repository}}:{{.Tag}}", "vwf-verify-insurance-v04-easy-*"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(imgs.stdout.strip(), "")
 
 
 if __name__ == "__main__":

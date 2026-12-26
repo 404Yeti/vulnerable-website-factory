@@ -264,7 +264,7 @@ class PlanAndPipelineTest(unittest.TestCase):
         self.assertEqual(rc2, 0)
         self.assertEqual([c[1] for c in calls], [False, True])
 
-    def test_upload_class_opens_the_public_tunnel(self) -> None:
+    def test_upload_class_is_local_only_unless_override(self) -> None:
         calls: list[bool] = []
 
         def fake_deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto") -> int:
@@ -280,13 +280,19 @@ class PlanAndPipelineTest(unittest.TestCase):
                 mock.patch.object(bc, "verify", return_value=(True, "PASS")),
                 mock.patch.object(bc, "deploy", side_effect=fake_deploy),
             ):
-                rc = bc.main([
+                rc1 = bc.main([
                     "--workdir", str(wd), "--registry", str(reg),
                     "--class", "V09", "--industry", "hr-payroll", "--difficulty", "easy",
                     "--agent-cmd", "true", "--deploy",
                 ])
-        self.assertEqual(rc, 0)
-        self.assertEqual(calls, [True])
+                rc2 = bc.main([
+                    "--workdir", str(wd), "--registry", str(reg),
+                    "--class", "V09", "--industry", "hr-payroll", "--difficulty", "easy",
+                    "--agent-cmd", "true", "--deploy", "--allow-public-local-only",
+                ])
+        self.assertEqual(rc1, 0)
+        self.assertEqual(rc2, 0)
+        self.assertEqual(calls, [False, True])
 
     def test_unknown_filter_exits_two(self) -> None:
         with TemporaryDirectory() as d:
@@ -336,17 +342,131 @@ class FixRoundTest(PlanAndPipelineTest):
         self.assertEqual(rc, 1)
         self.assertEqual(len(calls), 2)
 
-    def test_chassis_build_needs_docker(self) -> None:
+    def test_chassis_build_needs_docker_and_leaves_no_orphan_dir(self) -> None:
         with TemporaryDirectory() as d:
+            wd = Path(d) / "runs"
             buf = io.StringIO()
             err = io.StringIO()
             with mock.patch.object(bc, "docker_available", return_value=False), \
                     redirect_stdout(buf), redirect_stderr(err):
-                rc = bc.main(["--workdir", str(Path(d) / "runs"), "--registry", str(self._registry(d)),
+                rc = bc.main(["--workdir", str(wd), "--registry", str(self._registry(d)),
                               "--class", "V04", "--industry", "insurance", "--difficulty", "easy",
                               "--agent-cmd", "true"])
             self.assertEqual(rc, 2)
             self.assertIn("docker", err.getvalue())
+            self.assertFalse((wd / "insurance-v04-easy").exists())
+            self.assertFalse((wd / "BUILD_PROMPT.txt").exists())
+
+    def test_verify_lab_infra_exit_2_does_not_burn_fix_rounds(self) -> None:
+        calls = []
+
+        def fake_run(cmd, **kw):
+            calls.append(Path(cmd[1]).name)
+            if Path(cmd[1]).name == "check_lab.py":
+                return subprocess.CompletedProcess(cmd, 0, "PASS: 0 error(s)\n", "")
+            return subprocess.CompletedProcess(cmd, 2, "", "verify: ERROR could not build the chassis image\n")
+
+        with TemporaryDirectory() as d:
+            wd = Path(d) / "runs"
+            buf = io.StringIO()
+            err = io.StringIO()
+            with mock.patch.object(bc, "docker_available", return_value=True), \
+                    mock.patch.object(bc.subprocess, "run", side_effect=fake_run), \
+                    redirect_stdout(buf), redirect_stderr(err):
+                rc = bc.main(["--workdir", str(wd), "--registry", str(self._registry(d)),
+                              "--class", "V04", "--industry", "insurance", "--difficulty", "easy",
+                              "--agent-cmd", "true", "--fix-rounds", "3"])
+            self.assertEqual(rc, 2)
+            self.assertEqual(calls, ["check_lab.py", "verify_lab.py"])
+            self.assertFalse((wd / "FIX_PROMPT.txt").exists())
+
+    def test_relative_workdir_is_resolved_before_agent_runs(self) -> None:
+        with TemporaryDirectory() as d:
+            old_cwd = os.getcwd()
+            os.chdir(d)
+            try:
+                reg = self._registry(d)
+                captured = Path(d) / "captured.txt"
+                cmd = f"printf '%s|%s' \"$FACTORY_WORKDIR\" \"$FACTORY_PROMPT_FILE\" > {bc.shlex.quote(str(captured))}"
+                with mock.patch.object(bc, "docker_available", return_value=True), \
+                        mock.patch.object(bc, "verify", return_value=(True, "PASS")):
+                    rc = bc.main(["--workdir", "rel-runs", "--registry", str(reg),
+                                  "--class", "V04", "--industry", "insurance", "--difficulty", "easy",
+                                  "--agent-cmd", cmd])
+                self.assertEqual(rc, 0)
+                wd_str, pf_str = captured.read_text(encoding="utf-8").split("|", 1)
+                expected_wd = (Path(d) / "rel-runs").resolve()
+                self.assertEqual(Path(wd_str), expected_wd)
+                self.assertEqual(Path(pf_str), expected_wd / "BUILD_PROMPT.txt")
+            finally:
+                os.chdir(old_cwd)
+
+
+class AgentStreamAndDockerTest(unittest.TestCase):
+    def test_format_agent_line_handles_nulls_errors_and_unknown_json(self) -> None:
+        self.assertEqual(bc.format_agent_line("plain output"), ["plain output"])
+        self.assertEqual(bc.format_agent_line("null"), ["null"])
+        self.assertEqual(bc.format_agent_line("[1, 2]"), ["[1, 2]"])
+        self.assertEqual(bc.format_agent_line('{"type": null}'), ['{"type": null}'])
+        self.assertEqual(
+            bc.format_agent_line('{"type": "error", "error": {"message": "rate limited"}}'),
+            ["agent error: rate limited"],
+        )
+        self.assertEqual(
+            bc.format_agent_line('{"type": "error", "message": "auth failed"}'),
+            ["agent error: auth failed"],
+        )
+        self.assertEqual(bc.format_agent_line('{"type": "assistant", "message": null}'), [])
+        self.assertEqual(bc.format_agent_line('{"type": "assistant", "message": {"content": null}}'), [])
+        self.assertEqual(
+            bc.format_agent_line(json.dumps({
+                "type": "assistant",
+                "message": {"content": [
+                    None,
+                    {"type": "text", "text": None},
+                    {"type": "text", "text": "step 1\n\nstep 2"},
+                    {"type": "tool_use", "name": "Bash", "input": None},
+                    {"type": "tool_use", "name": "Edit", "input": {"file_path": "src/app.js"}},
+                ]},
+            })),
+            ["step 1", "step 2", "> Bash: ", "> Edit: src/app.js"],
+        )
+        for noisy in ("system", "user", "rate_limit_event", "stream_event"):
+            self.assertEqual(bc.format_agent_line(json.dumps({"type": noisy})), [])
+        unknown = '{"type": "other_cli_event", "detail": "kept"}'
+        self.assertEqual(bc.format_agent_line(unknown), [unknown])
+
+    def test_run_agent_fails_when_stream_json_result_has_is_error(self) -> None:
+        with TemporaryDirectory() as d:
+            cmd = 'printf \'%s\\n\' \'{"type":"result","is_error":true,"result":"boom"}\''
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = bc.run_agent(cmd, Path(d), dict(os.environ))
+            self.assertEqual(rc, 1)
+            self.assertIn("agent failed: boom", buf.getvalue())
+
+    def test_docker_available_checks_docker_info_and_honors_factory_docker(self) -> None:
+        seen_cmds: list[list[str]] = []
+
+        def fake_run(cmd, **kw):
+            seen_cmds.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "ok", "")
+
+        with mock.patch.dict(os.environ, {"FACTORY_DOCKER": "sudo docker"}), \
+                mock.patch.object(bc.subprocess, "run", side_effect=fake_run):
+            self.assertTrue(bc.docker_available())
+        self.assertEqual(seen_cmds[-1], ["sudo", "docker", "info"])
+
+        with mock.patch.dict(os.environ, {"FACTORY_DOCKER": ""}), \
+                mock.patch.object(bc.subprocess, "run", side_effect=fake_run):
+            self.assertTrue(bc.docker_available())
+        self.assertEqual(seen_cmds[-1], ["docker", "info"])
+
+        with mock.patch.object(bc.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "", "no daemon")):
+            self.assertFalse(bc.docker_available())
+
+        with mock.patch.object(bc.subprocess, "run", side_effect=FileNotFoundError("docker")):
+            self.assertFalse(bc.docker_available())
 
 
 class ChassisGateTest(unittest.TestCase):
@@ -389,6 +509,23 @@ class ChassisGateTest(unittest.TestCase):
             with mock.patch.object(bc.subprocess, "run", side_effect=fake_run) as run:
                 ok, out = bc.verify(lab)
             self.assertFalse(ok)
+            self.assertEqual(run.call_count, 1)
+
+    def test_verify_rejects_chassis_lab_that_dropped_chassis_base_image(self) -> None:
+        def fake_run(cmd, **kw):
+            return subprocess.CompletedProcess(cmd, 0, "PASS: 0 error(s)\n", "")
+
+        with TemporaryDirectory() as d:
+            lab = Path(d) / "chassis-lab"
+            (lab / "artifacts").mkdir(parents=True)
+            (lab / "artifacts" / "lab.json").write_text(
+                json.dumps({"generator": "scripts/new_lab.py"}), encoding="utf-8"
+            )
+            (lab / "Dockerfile").write_text("FROM node:22-bookworm-slim\n", encoding="utf-8")
+            with mock.patch.object(bc.subprocess, "run", side_effect=fake_run) as run:
+                ok, out = bc.verify(lab)
+            self.assertFalse(ok)
+            self.assertIn("drop the chassis base image", out)
             self.assertEqual(run.call_count, 1)
 
 

@@ -16,7 +16,7 @@
 | SLOT_ID | {{slot_id}} |
 | INTENDED_SOLUTION | <FILL_INTENDED_SOLUTION> |
 | FLAG_LOCATION | Notes of {{noun}} #1000 (org "{{internal_org}}"), written from LAB_FLAG at boot |
-| DECOY | POST /{{route}}/{id}/status — same id shape, scoped to the caller's org |
+| DECOY | {{decoy}} |
 | DISCLOSURE_REF | none (synthetic) |
 | APP_PORT | 3000 |
 
@@ -31,7 +31,7 @@ one host and do not try to break the service for other players.
 | Feature | Route(s) | Notes |
 |---|---|---|
 | Landing | GET / | Marketing page |
-| Self-register (creates own org) | GET/POST /register | Chassis: 120 auth requests per minute per IP; 5000 org cap |
+| Self-register (creates own org) | GET/POST /register | Chassis: 40 auth requests per minute per IP; 5000 org cap |
 | Login / logout | GET/POST /login, POST /logout | Chassis: `httpOnly`, `SameSite=Lax`, 8-hour session, bounded store |
 | Dashboard (own {{plural}}) | GET /dashboard | Scoped to the caller's org |
 | Create {{noun}} | POST /{{route}} | 200 per org, length limits |

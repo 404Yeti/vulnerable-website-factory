@@ -20,6 +20,6 @@ A {{class_id}} {{class_family}} lab ({{cwe}}, {{difficulty}}) on the chassis run
 ## Verify it
 
 ```bash
-python3 scripts/check_lab.py {{lab_path}}     # static gate
-python3 scripts/verify_lab.py {{lab_path}}    # builds both variants, runs the dual oracle
+python3 scripts/check_lab.py "{{lab_path}}"     # static gate
+python3 scripts/verify_lab.py "{{lab_path}}"    # builds both variants, runs the dual oracle
 ```

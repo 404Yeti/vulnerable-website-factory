@@ -3,29 +3,31 @@
 const fs = require('fs');
 const path = require('path');
 
-const SLOT_FILE = /^([a-z0-9][a-z0-9-]*)\.([a-z][a-z0-9_]*)\.js$/;
-const BUILT_FILE = /^([a-z0-9][a-z0-9-]*)\.js$/;
+const PROFILED_FILE = /^([a-z0-9][a-z0-9_-]*)\.([a-z][a-z0-9_]*)\.js$/;
+const MODULE_FILE = /^([a-z0-9][a-z0-9_-]*)\.js$/;
 
 function camel(name) {
-  return name.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
+  return name.replace(/[-_]([a-z0-9])/g, (_, c) => c.toUpperCase());
 }
 
-// Every module in the slot directory, keyed by camelCased slot name. A built image holds one
-// neutral <slot>.js per slot; a source checkout picks <slot>.<LAB_VARIANT>.js (secure if absent).
+// Loads feature modules from dir, keyed by camelCased module name.
 function loadSlots(dir) {
   const out = {};
   if (!fs.existsSync(dir)) return out;
-  const variant = process.env.LAB_VARIANT || 'vulnerable';
-  if (!/^[a-z][a-z0-9_]*$/.test(variant)) throw new Error(`unknown LAB_VARIANT ${JSON.stringify(variant)}`);
+  const profile = process.env.LAB_VARIANT || 'secure';
+  if (!/^[a-z][a-z0-9_]*$/.test(profile)) {
+    throw new Error(`invalid LAB_VARIANT ${JSON.stringify(profile)}`);
+  }
   const names = new Set();
   for (const file of fs.readdirSync(dir)) {
-    const m = SLOT_FILE.exec(file) || BUILT_FILE.exec(file);
+    const m = PROFILED_FILE.exec(file) || MODULE_FILE.exec(file);
     if (m) names.add(m[1]);
   }
   for (const name of names) {
-    const candidates = [`${name}.js`, `${name}.${variant}.js`, `${name}.secure.js`];
+    const candidates = [`${name}.js`, `${name}.${profile}.js`, `${name}.secure.js`];
     const file = candidates.find((f) => fs.existsSync(path.join(dir, f)));
-    if (file) out[camel(name)] = require(path.join(dir, file));
+    if (!file) throw new Error(`missing module for ${name}`);
+    out[camel(name)] = require(path.join(dir, file));
   }
   return out;
 }
