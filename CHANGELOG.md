@@ -4,6 +4,14 @@
 
 ### Added
 
+- Alpha stabilization findings. Standard and custom generation were measured
+  and compared with the reference applications. The findings, the proposed
+  two-mode interface, and the acceptance plan are in
+  `references/27-alpha-stabilization.md`. No generation path was changed.
+  Risk: the operator's 900-second Standard log was not available, so the agent
+  stage of that run is not split. Tests: stage timings on a finished Lumen lab;
+  package tests after the findings document was added.
+
 - Composed deploy. A composed build that passes planning, validation, the image
   build and the functional check is stood up with `run-lab.sh` and opened on a
   Cloudflare quick tunnel, the same path standard mode uses. The console button

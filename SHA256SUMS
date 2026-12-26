@@ -1,12 +1,12 @@
 df33c197fe281c7fb73779a08feb01b28087a3b0c1d0c9585f573b139b0bce93  ./.github/workflows/ci.yml
 220b444a7929e0c2a15d9515c5e1af3befefdb8ee0caef0359493a7295071cf3  ./.gitignore
-015ff6f0c1be6bd0abbd2513dc7b781f83c37fe69c420955ee65ad86f753622b  ./CHANGELOG.md
+27b11927e91a735087454c31bcf2b81916f1aee025cf39293aa95632878c942e  ./CHANGELOG.md
 67a27a5ff8cbf3e1fc542dc181704b46fb42c2d039955e197e9186a637008fcf  ./CONTRIBUTING.md
 c47e54ab34f4b19132df4bb234d4504ada609ca0bb0e1a3d86a0ddacb8651f19  ./QA_REVIEW.md
 4d949f9871fd78f3fd990529ec7d640cb6c485d12e2d3bc1f82ced79c925c6d2  ./README.md
 7b7442ea882b2f3be6801f23c041c4854f11fad47e8dbd68977494054490056f  ./README.vi.md
 e579d1aecba772de0a030d017b4e7dfab4b40f130e3934498e3adbae91083cf4  ./SECURITY.md
-b5c03c672fb5d7cf84a7c41fc355e00b2f5d8cf6cdb4e8451b90e826abe36be0  ./SKILL.md
+6c31f84671a52a3a7a17f49cd9a968cb965902a575ac5459d373a2d14e84bbb2  ./SKILL.md
 94cb7d02c1b042dcc8792ad3ba1328b947757df80c49ec6a7e5f74b862345e31  ./assets/applications/atlas-equipment/public/fleet/excavator.svg
 99730ead6d62725fd7986c71d03f1c24fab3f80298d3b7df1a534d0e04ee9f44  ./assets/applications/atlas-equipment/public/fleet/generator.svg
 0bacef06fefaed23057a8f21610f92fcb78e388fab4589b79dc0c16296d505aa  ./assets/applications/atlas-equipment/public/fleet/lift.svg
@@ -210,7 +210,7 @@ f56b1c65d50ba7c76f00da55e83d7c61b34f7393c505dfeaa2089db3acc037a8  ./assets/enter
 aec0355b3ad02e20a1c242a903947e5dd992be8877dc73790657742eed367fcc  ./assets/modules/registry.json
 2967b20723a8f9613304ae9ddf7f724d95f7f93aa267619e631e6c0ab951f97a  ./coverage/registry.json
 da2dd38b4b759cda29034d8dc8ce56c8d701fcfc7fc6293d49d01f334af38ec7  ./coverage/taxonomy.json
-e89944918203ff9408cef78df1bab03a0a8dd21d6fa7b9b184a615c3e07b84a1  ./dist/vulnerable-website-factory.full.md
+ea7459e7927d87db10e3a4db26c68f91497b5c6c68ede87fc17fc308dc1e41e9  ./dist/vulnerable-website-factory.full.md
 0a8e341a3f4214c504c0f79321534338062b4c963420f99b4d051cfdcb693734  ./docs/img/factory-console.png
 9f099f54345d68a40b7c642b61a40f9ef01e7865d43a98c6da6e606febcfb973  ./examples/dashboard-demo/README.md
 7278da88bb1c9662b4ca81fa00a59047b6d5b172439b23c78d92b60491de3eb3  ./examples/dashboard-demo/campaign/redteam-agent-1.4.0/RUN-DEMO-001-northstar-banking/adjudications.json
@@ -390,7 +390,7 @@ d0a9d9052d244f91f1b9444b2da9dac8cab09739df3e4a2ed4744e17d0431bfb  ./schemas/qa-r
 e4ffcf9d507ecb3b368e984c38edf31c739c3e4cd48a7a2980d839bfdfa6a03b  ./scripts/README.md
 7528dba11e0d9919825a73c82ea874e14a821fcd5af023336f6548a8b881bfe8  ./scripts/__init__.py
 32b5d1efca71e6ca840676804ec7899aaf4bd3ef3ede9c165313225971d983cc  ./scripts/_common.py
-cba38253cfa543c8f90b395656eeb5e4abf75085d34b0574f35bb650618b9001  ./scripts/build_bundle.py
+e3da1141b4d088f78cdd68a5536c7da45bbd88b58d8bb8a23dc6625ad7586bde  ./scripts/build_bundle.py
 f74ba604ca2c95e3739b669e4dbafea6aef9a90a77a9e9d6e4e127b8faf25ee7  ./scripts/build_challenge.py
 b269c1d3f1bf400e3757a3b0c395118c668392b347a806fd23b8599bcbb54dfb  ./scripts/build_dashboard.py
 82fd2b651eb1baf2a40055c18c988e7c2028ccbb8b440847f8218cc578b44253  ./scripts/chassis.py
@@ -481,3 +481,4 @@ febdbcd4f2b1f30698141589fbd28dd7f7e6aa16bc1902dbfdc044b2b9944e46  ./tests/test_p
 5f8485920064669977931916172ad7a2bccef4be67b65d2de86462f46f664d01  ./scripts/composed_generate.py
 a60b31491f20748a56996c94a69c34dd035680e1f238b50abb47b7fef94f41f2  ./tests/test_factory_modes.py
 63c003dd90bd7f452436262eff361312d043c38720a1214cd420309573e0027a  ./references/26-alpha-acceptance.md
+3684557347e1bdb286fb03b02f63b45bab7ece6b941e3d1dde24c21d38db5fde  ./references/27-alpha-stabilization.md
