@@ -12,8 +12,10 @@ Stages:
                  that covers only the work left)
   4. build       run --agent-cmd to build the lab (or stop here for a manual/worker build)
   5. verify      scripts/check_lab.py, plus scripts/verify_lab.py (both builds + dual oracle in
-                 Docker) for chassis labs, or compose + artifact checks (gate). On failure the agent
-                 gets the gate output and up to --fix-rounds more attempts.
+                 Docker) for chassis labs, then scripts/check_fidelity.py for banking labs.
+                 Functional validation is mandatory: a missing Playwright install or a failed
+                 check fails the build, and deploy does not run. Compose labs use artifact checks.
+                 On failure the agent gets the gate output and up to --fix-rounds more attempts.
   6. register    append/promote a row in coverage/registry.json (so the next selection accounts for it)
   7. deploy      scripts/run-lab.sh [--tunnel] (optional)
 
@@ -237,6 +239,90 @@ def format_agent_line(line: str) -> list[str]:
     return out
 
 
+def banking_lab(lab_dir: Path) -> bool:
+    spec = lab_dir / "artifacts" / "app-spec.json"
+    if not spec.is_file():
+        return False
+    try:
+        data = json.loads(spec.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return False
+    return data.get("family") == "banking"
+
+
+def fidelity_python() -> str:
+    candidates = [sys.executable, "/tmp/pw/bin/python", shutil.which("python3") or ""]
+    for python in candidates:
+        if not python:
+            continue
+        probe = subprocess.run(
+            [python, "-c", "import playwright"],
+            capture_output=True,
+            text=True,
+        )
+        if probe.returncode == 0:
+            return python
+    return sys.executable
+
+
+def run_fidelity(lab_dir: Path) -> tuple[bool, str]:
+    """Start the vulnerable build and run the Playwright gate. Missing tools fail closed."""
+    python = fidelity_python()
+    probe = subprocess.run([python, "-c", "import playwright"], capture_output=True, text=True)
+    if probe.returncode != 0:
+        return False, "ERROR  playwright is required for banking functional validation"
+
+    docker = verify_lab._docker()
+    slug = verify_lab._NAME_RE.sub("-", lab_dir.name.lower()).strip("-.") or "lab"
+    image = f"vwf-fidelity-{slug}:vulnerable"
+    name = f"vwf-fidelity-{slug}"
+    flag = "FLAG{fidelityGateCheckValue0001}"
+    notes: list[str] = []
+    try:
+        built = subprocess.run(
+            [*docker, "build", "-q", "--build-arg", "LAB_VARIANT=vulnerable", "-t", image, str(lab_dir)],
+            capture_output=True,
+            text=True,
+        )
+        if built.returncode != 0:
+            return False, "ERROR  fidelity image build failed\n" + (built.stderr or built.stdout or "")[-2000:]
+        port = 0
+        started = None
+        for _attempt in range(5):
+            port = verify_lab._free_port()
+            subprocess.run([*docker, "rm", "-f", "--", name], capture_output=True)
+            started = subprocess.run(
+                [*docker, "run", "-d", "--name", name, "-p", f"127.0.0.1:{port}:3000",
+                 "-e", f"LAB_FLAG={flag}", image],
+                capture_output=True,
+                text=True,
+            )
+            if started.returncode == 0:
+                break
+            if not verify_lab.port_publish_failed(started.stderr or ""):
+                return False, "ERROR  fidelity container failed to start\n" + (started.stderr or "")[:300]
+        if started is None or started.returncode != 0:
+            return False, "ERROR  fidelity container could not publish a port"
+        if not verify_lab._wait_healthy(port):
+            return False, "ERROR  fidelity container never became healthy"
+        out_dir = lab_dir / "artifacts" / "fidelity"
+        checked = subprocess.run(
+            [python, str(SCRIPTS / "check_fidelity.py"), "--url", f"http://127.0.0.1:{port}",
+             "--out", str(out_dir), "--lab", str(lab_dir)],
+            capture_output=True,
+            text=True,
+        )
+        text = (checked.stdout + checked.stderr).replace(flag, "FLAG{redacted}")
+        notes.append(text.strip() or "fidelity check produced no output")
+        if checked.returncode != 0:
+            return False, "ERROR  banking functional validation failed\n" + "\n".join(notes)
+        notes.append("OK     banking functional validation")
+        return True, "\n".join(notes)
+    finally:
+        subprocess.run([*docker, "rm", "-f", "--", name], capture_output=True)
+        subprocess.run([*docker, "rmi", "-f", image], capture_output=True)
+
+
 def verify(lab_dir: Path) -> tuple[bool, str]:
     if _has_compose(lab_dir):
         errors: list[str] = []
@@ -279,7 +365,11 @@ def verify(lab_dir: Path) -> tuple[bool, str]:
         capture_output=True,
         text=True,
     )
-    return dyn.returncode == 0, static_out + (dyn.stdout + dyn.stderr)
+    combined = static_out + (dyn.stdout + dyn.stderr)
+    if dyn.returncode != 0 or not banking_lab(lab_dir):
+        return dyn.returncode == 0, combined
+    fidelity_ok, fidelity_out = run_fidelity(lab_dir)
+    return fidelity_ok, combined + "\n" + fidelity_out
 
 
 def docker_available() -> bool:

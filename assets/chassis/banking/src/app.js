@@ -4,6 +4,42 @@
 // The declared challenge is applied only through src/slots.
 
 const PAGE = 10;
+const { barChart } = require('./chart');
+
+const VARIANT = '{{variant}}';
+const NAV = {
+  northgate: [
+    { href: '/overview', label: 'Overview' },
+    { href: '/accounts', label: 'Accounts' },
+    { href: '/payees', label: 'Payees' },
+    { href: '/transfers', label: 'Transfers' },
+    { href: '/statements', label: 'Statements' },
+    { href: '/reports', label: 'Reports' },
+    { href: '/activity', label: 'Activity' },
+    { href: '/notifications', label: 'Notifications' },
+    { href: '/settings', label: 'Settings' },
+  ],
+  harbourline: [
+    { href: '/payments', label: 'Payments' },
+    { href: '/payees', label: 'Suppliers' },
+    { href: '/transfers', label: 'New payment' },
+    { href: '/accounts', label: 'Accounts' },
+    { href: '/statements', label: 'Statements' },
+    { href: '/reports', label: 'Reports' },
+    { href: '/activity', label: 'Activity' },
+    { href: '/settings', label: 'Settings' },
+  ],
+  marrow: [
+    { href: '/facilities', label: 'Facilities' },
+    { href: '/accounts', label: 'Accounts' },
+    { href: '/transfers', label: 'Transfers' },
+    { href: '/statements', label: 'Statements' },
+    { href: '/reports', label: 'Reports' },
+    { href: '/activity', label: 'Ledger activity' },
+    { href: '/notifications', label: 'Notices' },
+    { href: '/settings', label: 'Settings' },
+  ],
+};
 
 function parseId(raw) {
   const id = Number.parseInt(raw, 10);
@@ -25,22 +61,16 @@ module.exports = {
     tagline: '{{tagline}}',
     theme: 'finance',
     family: 'banking',
-    layout: 'rail',
-    density: 'compact',
-    navStyle: 'rail',
+    layout: '{{layout}}',
+    density: '{{density}}',
+    navStyle: '{{nav_style}}',
+    typography: '{{typography}}',
+    personality: '{{personality}}',
+    variant: VARIANT,
   },
   cookieName: '{{cookie}}',
-  home: '/overview',
-  nav: [
-    { href: '/overview', label: 'Overview' },
-    { href: '/accounts', label: 'Accounts' },
-    { href: '/payees', label: 'Payees' },
-    { href: '/transfers', label: 'Transfers' },
-    { href: '/statements', label: 'Statements' },
-    { href: '/activity', label: 'Activity' },
-    { href: '/notifications', label: 'Notifications' },
-    { href: '/settings', label: 'Settings' },
-  ],
+  home: '{{home}}',
+  nav: NAV[VARIANT] || NAV.northgate,
 
   schema: `
     CREATE TABLE accounts (
@@ -98,6 +128,13 @@ module.exports = {
       display_name TEXT NOT NULL,
       notify_transfers INTEGER NOT NULL DEFAULT 1,
       default_account_id INTEGER
+    );
+    CREATE TABLE facilities (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL REFERENCES orgs(id),
+      name TEXT NOT NULL,
+      limit_cents INTEGER NOT NULL,
+      drawn_cents INTEGER NOT NULL
     );
   `,
 
@@ -188,6 +225,30 @@ module.exports = {
       const addActivity = db.prepare(
         'INSERT INTO activity (org_id, happened_at, actor, summary, unread) VALUES (?, ?, ?, ?, ?)'
       );
+      const payeeIds = db.prepare('SELECT id, name FROM payees WHERE org_id = ? ORDER BY id').all(orgId);
+      const addTransfer = db.prepare(
+        "INSERT INTO transfers (org_id, account_id, payee_id, amount_cents, memo, status, created_at) VALUES (?, ?, ?, ?, ?, 'settled', ?)"
+      );
+      const seededPayments = [
+        [0, 0, 184500, 'March rope order', '2026-03-04 10:15'],
+        [0, 2, 96200, 'Depot freight', '2026-03-08 14:40'],
+        [3, 4, 42800, 'Policy renewal', '2026-03-12 09:05'],
+        [1, 7, 215000, 'Payroll bureau', '2026-03-18 16:20'],
+      ];
+      const debit = db.prepare('UPDATE accounts SET balance_cents = balance_cents - ? WHERE id = ? AND org_id = ?');
+      seededPayments.forEach((row) => {
+        addTransfer.run(orgId, accountIds[row[0]], payeeIds[row[1]].id, row[2], row[3], row[4]);
+        debit.run(row[2], accountIds[row[0]], orgId);
+        addLedger.run(orgId, accountIds[row[0]], row[4].slice(0, 10), 'Transfer to ' + payeeIds[row[1]].name, -row[2]);
+      });
+
+      const addFacility = db.prepare(
+        'INSERT INTO facilities (org_id, name, limit_cents, drawn_cents) VALUES (?, ?, ?, ?)'
+      );
+      addFacility.run(orgId, 'Working capital line', 25000000, 6400000);
+      addFacility.run(orgId, 'Equipment facility', 18000000, 11200000);
+      addFacility.run(orgId, 'Trade guarantee', 9000000, 1500000);
+
       for (let i = 0; i < 18; i += 1) {
         addActivity.run(
           orgId,
@@ -228,6 +289,111 @@ module.exports = {
 
     router.get('/overview', requireAuth, overview);
     router.get('/dashboard', requireAuth, overview);
+
+    function reportModel(orgId) {
+      if (VARIANT === 'harbourline') {
+        const rows = db.prepare(
+          `SELECT p.name AS label, COALESCE(SUM(t.amount_cents), 0) AS value
+           FROM payees p LEFT JOIN transfers t
+             ON t.payee_id = p.id AND t.org_id = p.org_id AND t.status = 'settled'
+           WHERE p.org_id = ?
+           GROUP BY p.id
+           ORDER BY value DESC, p.name
+           LIMIT 6`
+        ).all(orgId);
+        return {
+          lead: 'Settled payment value by supplier, summed from this workspace.',
+          chart: barChart(
+            'Settled payments by supplier',
+            'Supplier',
+            rows.filter((row) => row.value > 0).map((row) => ({
+              label: row.label,
+              short: String(row.label).split(' ')[0],
+              value: row.value,
+            })),
+            (value) => money(value),
+          ),
+        };
+      }
+      if (VARIANT === 'marrow') {
+        const rows = db.prepare(
+          'SELECT name AS label, drawn_cents AS value FROM facilities WHERE org_id = ? ORDER BY name'
+        ).all(orgId);
+        return {
+          lead: 'Drawn balances on each facility, read from the facility ledger.',
+          chart: barChart('Facility utilisation', 'Facility', rows, (value) => money(value)),
+        };
+      }
+      const rows = db.prepare(
+        'SELECT name AS label, balance_cents AS value FROM accounts WHERE org_id = ? ORDER BY balance_cents DESC LIMIT 6'
+      ).all(orgId);
+      return {
+        lead: 'Account balances for this workspace, largest first.',
+        chart: barChart('Account balances', 'Account', rows, (value) => money(value)),
+      };
+    }
+
+    router.get('/reports', requireAuth, (req, res) => {
+      const orgId = workspace(req);
+      const report = reportModel(orgId);
+      res.render('reports', { reportLead: report.lead, chart: report.chart });
+    });
+
+    router.get('/payments', requireAuth, (req, res) => {
+      const orgId = workspace(req);
+      const rows = db.prepare(
+        `SELECT t.id, t.amount_cents, t.memo, t.status, t.created_at, p.name AS payee_name
+         FROM transfers t JOIN payees p ON p.id = t.payee_id
+         WHERE t.org_id = ? ORDER BY t.id DESC LIMIT 20`
+      ).all(orgId);
+      const openCount = db.prepare("SELECT COUNT(*) AS n FROM transfers WHERE org_id = ? AND status = 'pending'").get(orgId).n;
+      const settled = db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents), 0) AS v FROM transfers WHERE org_id = ? AND status = 'settled'").get(orgId);
+      const payeeCount = db.prepare('SELECT COUNT(*) AS n FROM payees WHERE org_id = ?').get(orgId).n;
+      res.render('payments', {
+        rows, openCount, settledCount: settled.n, settledValue: money(settled.v), payeeCount, money,
+      });
+    });
+
+    router.get('/payments/:id/receipt', requireAuth, (req, res) => {
+      const orgId = workspace(req);
+      const id = parseId(req.params.id);
+      const receipt = id && db.prepare(
+        `SELECT t.id, t.amount_cents, t.memo, t.status, t.created_at, a.name AS account_name, p.name AS payee_name
+         FROM transfers t JOIN accounts a ON a.id = t.account_id JOIN payees p ON p.id = t.payee_id
+         WHERE t.id = ? AND t.org_id = ? AND t.status = 'settled'`
+      ).get(id, orgId);
+      if (!receipt) return notFound(res, 'Receipt not found');
+      res.render('receipt', { receipt, money });
+    });
+
+    router.get('/facilities', requireAuth, (req, res) => {
+      const orgId = workspace(req);
+      const rows = db.prepare('SELECT * FROM facilities WHERE org_id = ? ORDER BY name').all(orgId);
+      res.render('facilities', { rows, money, error: null });
+    });
+
+    router.post('/facilities/:id/draw', requireAuth, (req, res) => {
+      const orgId = workspace(req);
+      const id = parseId(req.params.id);
+      const amount = Math.round(Number(req.body.amount || 0) * 100);
+      const facility = id && db.prepare('SELECT * FROM facilities WHERE id = ? AND org_id = ?').get(id, orgId);
+      const operating = db.prepare("SELECT * FROM accounts WHERE org_id = ? AND name = 'Operating'").get(orgId);
+      if (!facility || !operating || !Number.isFinite(amount) || amount <= 0 || facility.drawn_cents + amount > facility.limit_cents) {
+        const rows = db.prepare('SELECT * FROM facilities WHERE org_id = ? ORDER BY name').all(orgId);
+        return res.status(400).render('facilities', {
+          rows, money, error: 'Enter an amount that fits within the remaining facility.',
+        });
+      }
+      db.prepare('UPDATE facilities SET drawn_cents = drawn_cents + ? WHERE id = ? AND org_id = ?')
+        .run(amount, facility.id, orgId);
+      db.prepare('UPDATE accounts SET balance_cents = balance_cents + ? WHERE id = ? AND org_id = ?')
+        .run(amount, operating.id, orgId);
+      db.prepare(
+        'INSERT INTO ledger (org_id, account_id, booked_on, description, amount_cents) VALUES (?, ?, ?, ?, ?)'
+      ).run(orgId, operating.id, new Date().toISOString().slice(0, 10), 'Drawdown from ' + facility.name, amount);
+      note(orgId, req.session.user.name || req.session.user.email, 'Drew down ' + facility.name);
+      return res.redirect('/facilities');
+    });
 
     router.get('/accounts', requireAuth, (req, res) => {
       const orgId = workspace(req);

@@ -1,0 +1,14 @@
+<%- include('partials/head', { title: 'Receipt' }) %>
+<h1>Payment receipt</h1>
+<p class="bank-kicker">Receipt <%= receipt.id %> · <%= receipt.created_at %></p>
+<table class="bank-table">
+  <tbody>
+    <tr><th>Payee</th><td><%= receipt.payee_name %></td></tr>
+    <tr><th>From</th><td><%= receipt.account_name %></td></tr>
+    <tr><th>Amount</th><td class="numeric"><%= money(receipt.amount_cents) %></td></tr>
+    <tr><th>Memo</th><td><%= receipt.memo %></td></tr>
+    <tr><th>Status</th><td><%= receipt.status %></td></tr>
+  </tbody>
+</table>
+<p><a href="/payments">Back to the payments desk</a></p>
+<%- include('partials/foot') %>

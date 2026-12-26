@@ -1,2 +1,4 @@
 /* Banking pages use the family stylesheet shipped in the chassis image. */
 .bank-form label { display: grid; gap: 4px; }
+.bank-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: end; }
+.bank-inline label { display: grid; gap: 2px; font-size: 12px; }

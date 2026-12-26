@@ -13,7 +13,7 @@
   <% if (hasLabStyles) { %><link rel="stylesheet" href="/styles.css"><% } %>
   <script src="/vendor/htmx.min.js" defer></script>
 </head>
-<body class="<%= brand.family ? 'family-' + brand.family : '' %><%= brand.density ? ' density-' + brand.density : '' %>">
+<body class="<%= brand.family ? 'family-' + brand.family : '' %><%= brand.layout ? ' layout-' + brand.layout : '' %><%= brand.navStyle ? ' nav-' + brand.navStyle : '' %><%= brand.density ? ' density-' + brand.density : '' %><%= brand.typography ? ' type-' + brand.typography : '' %><%= brand.personality ? ' personality-' + brand.personality : '' %>">
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/"><span class="brand__mark" aria-hidden="true"><%= brand.mark %></span><%= brand.product %></a>
@@ -28,7 +28,7 @@
       <% } %>
     </nav>
   </header>
-  <% if (brand.family === 'banking' && user) { %>
+  <% if (brand.family === 'banking' && user && brand.navStyle === 'rail') { %>
   <div class="bank-shell">
     <nav class="bank-rail" aria-label="Workspace">
       <% nav.forEach(function (item) { %>
@@ -36,6 +36,23 @@
       <% }) %>
     </nav>
     <main class="bank-main" id="main">
+  <% } else if (brand.family === 'banking' && user && brand.navStyle === 'mast') { %>
+  <div class="bank-mast">
+    <p class="bank-mast__kicker"><%= brand.tagline %></p>
+    <nav class="bank-mast__nav" aria-label="Workspace">
+      <% nav.forEach(function (item) { %>
+        <a href="<%= item.href %>"<% if (currentPath === item.href || (item.href !== '/overview' && currentPath.indexOf(item.href) === 0)) { %> aria-current="page"<% } %>><%= item.label %></a>
+      <% }) %>
+    </nav>
+  </div>
+  <main class="bank-main bank-main--wide" id="main">
+  <% } else if (brand.family === 'banking' && user) { %>
+  <nav class="bank-topnav" aria-label="Workspace">
+    <% nav.forEach(function (item) { %>
+      <a href="<%= item.href %>"<% if (currentPath === item.href || (item.href !== '/overview' && currentPath.indexOf(item.href) === 0)) { %> aria-current="page"<% } %>><%= item.label %></a>
+    <% }) %>
+  </nav>
+  <main class="bank-main bank-main--wide" id="main">
   <% } else { %>
   <main class="page" id="main">
   <% } %>

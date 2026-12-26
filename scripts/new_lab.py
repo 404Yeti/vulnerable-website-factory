@@ -241,8 +241,45 @@ def secure_slot_stub(ctx: dict[str, str]) -> str:
     )
 
 
+BANKING_VARIANTS = {
+    "northgate": {
+        "product": "Northgate",
+        "tagline": "Business banking for growing teams",
+        "layout": "rail",
+        "nav": "rail",
+        "typography": "institutional",
+        "density": "compact",
+        "personality": "reserved",
+        "home": "/overview",
+        "headline": "Business accounts for teams that close the books every week.",
+    },
+    "harbourline": {
+        "product": "Harbourline",
+        "tagline": "Payments desk for trading companies",
+        "layout": "top",
+        "nav": "top",
+        "typography": "grotesk",
+        "density": "comfortable",
+        "personality": "open",
+        "home": "/payments",
+        "headline": "Send, track and reconcile supplier payments from one desk.",
+    },
+    "marrow": {
+        "product": "Marrow Commercial",
+        "tagline": "Facilities and drawdowns for established firms",
+        "layout": "mast",
+        "nav": "mast",
+        "typography": "ledger",
+        "density": "dense",
+        "personality": "formal",
+        "home": "/facilities",
+        "headline": "See every facility, draw what you need, and keep the ledger straight.",
+    },
+}
+
+
 def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, product: str | None = None,
-             force: bool = False) -> list[Path]:
+             force: bool = False, variant: str | None = None) -> list[Path]:
     slug = out.name
     if not _SLUG_RE.fullmatch(slug):
         raise ValueError(f"lab folder name {slug!r} must be lowercase letters, digits and dashes")
@@ -253,6 +290,24 @@ def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, prod
     except ValueError:
         lab_path = str(out.resolve())
     ctx = context(vuln_class, industry, difficulty, slug, lab_path, product)
+    if industry == "banking":
+        chosen = variant or "northgate"
+        if chosen not in BANKING_VARIANTS:
+            raise ValueError(f"unknown banking variant {chosen!r}")
+        profile = BANKING_VARIANTS[chosen]
+        if product is None:
+            ctx["product"] = _js(profile["product"])
+            ctx["cookie"] = re.sub(r"[^a-z0-9]", "", profile["product"].lower()) + ".sid"
+            ctx["internal_org"] = _js(profile["product"] + " Internal")
+        ctx["tagline"] = _js(profile["tagline"])
+        ctx["variant"] = chosen
+        ctx["layout"] = profile["layout"]
+        ctx["nav_style"] = profile["nav"]
+        ctx["typography"] = profile["typography"]
+        ctx["density"] = profile["density"]
+        ctx["personality"] = profile["personality"]
+        ctx["home"] = profile["home"]
+        ctx["headline"] = profile["headline"]
     written: list[Path] = []
     for src in sorted(SCAFFOLD.rglob("*")):
         if not src.is_file():
@@ -296,24 +351,27 @@ def _apply_banking(out: Path, ctx: dict[str, str]) -> list[Path]:
 
 
 def _banking_spec(vuln_class: str, difficulty: str, ctx: dict[str, str]) -> dict:
-    registry = json.loads(FAMILIES.read_text(encoding="utf-8"))
-    family = next(item for item in registry["families"] if item["id"] == "banking")
+    profile = BANKING_VARIANTS[ctx["variant"]]
     return {
         "company": ctx["product"],
         "product": ctx["product"],
         "industry": "banking",
         "family": "banking",
+        "variant": ctx["variant"],
         "branding": {
-            "layout": family["defaults"]["layout"],
-            "nav": family["defaults"]["nav"],
-            "typography": family["defaults"]["typography"],
-            "density": family["defaults"]["density"],
-            "personality": family["defaults"]["personality"],
+            "layout": profile["layout"],
+            "nav": profile["nav"],
+            "typography": profile["typography"],
+            "density": profile["density"],
+            "personality": profile["personality"],
         },
         "fidelity": {
+            "home": profile["home"],
             "pages": [
                 "/overview", "/accounts", "/payees", "/transfers", "/statements",
-                "/activity", "/notifications", "/settings",
+                "/activity", "/notifications", "/settings", "/reports",
+                *(["/payments"] if profile["home"] == "/payments" else []),
+                *(["/facilities"] if profile["home"] == "/facilities" else []),
             ],
             "workflows": [
                 "Add a payee, prepare a transfer, confirm it, and see the balance and activity change",
@@ -387,7 +445,7 @@ def agent_prompt(lab: Path) -> str:
         f"  python3 {ROOT / 'scripts' / 'check_lab.py'} {lab_abs}",
         f"  python3 {ROOT / 'scripts' / 'verify_lab.py'} {lab_abs}",
         *(
-            [f"  python3 {ROOT / 'scripts' / 'check_fidelity.py'} --url http://127.0.0.1:3000 --out {lab_abs}/artifacts/fidelity"]
+            [f"  python3 {ROOT / 'scripts' / 'check_fidelity.py'} --url http://127.0.0.1:3000 --out {lab_abs}/artifacts/fidelity --lab {lab_abs}"]
             if meta["industry"] == "banking" else []
         ),
         "Report the two results briefly.",
@@ -403,10 +461,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True, help="lab folder to create (its name is the lab slug)")
     ap.add_argument("--product", help="override the product name")
     ap.add_argument("--force", action="store_true", help="overwrite a non-empty folder")
+    ap.add_argument("--banking-variant", choices=sorted(BANKING_VARIANTS),
+                    help="banking layout variant: northgate, harbourline or marrow")
     args = ap.parse_args(argv)
     try:
         files = generate(args.out, args.vuln_class, args.industry, args.difficulty,
-                         product=args.product, force=args.force)
+                         product=args.product, force=args.force, variant=args.banking_variant)
     except (ValueError, KeyError, FileExistsError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

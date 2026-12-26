@@ -18,7 +18,7 @@ import new_lab  # noqa: E402
 FAMILIES = json.loads((ROOT / "assets" / "chassis" / "families.json").read_text(encoding="utf-8"))
 BANKING_PAGES = (
     "/overview", "/accounts", "/payees", "/transfers", "/statements",
-    "/activity", "/settings", "/notifications",
+    "/activity", "/settings", "/notifications", "/reports",
 )
 
 
@@ -71,6 +71,25 @@ class BankingSpecTests(unittest.TestCase):
         self.assertNotIn("family: 'banking'", (lab / "src" / "app.js").read_text(encoding="utf-8"))
         spec = json.loads((lab / "artifacts" / "lab.json").read_text(encoding="utf-8"))
         self.assertEqual(spec["route"], "/visit-notes")
+
+    def test_three_banking_variants_differ_in_layout_and_home(self) -> None:
+        seen = []
+        for variant in ("northgate", "harbourline", "marrow"):
+            lab = self.tmp / f"{variant}-v04-easy"
+            new_lab.generate(lab, "V04", "banking", "easy", variant=variant)
+            spec = json.loads((lab / "artifacts" / "app-spec.json").read_text(encoding="utf-8"))
+            app = (lab / "src" / "app.js").read_text(encoding="utf-8")
+            seen.append((spec["branding"]["layout"], spec["branding"]["nav"], spec["fidelity"]["home"]))
+            self.assertIn("/reports", spec["fidelity"]["pages"])
+            self.assertIn("barChart", app)
+            reports = (lab / "src" / "views" / "reports.ejs").read_text(encoding="utf-8")
+            self.assertIn("bar-chart", reports)
+            self.assertEqual(spec["challenge"]["difficulty"], "easy")
+        self.assertEqual(len(set(seen)), 3)
+        chart = (ROOT / "assets" / "chassis" / "views" / "partials" / "bar-chart.ejs").read_text(encoding="utf-8")
+        self.assertNotIn("style=", chart)
+        self.assertNotIn("<script", chart)
+        self.assertIn("chart.bars", chart)
 
     def test_banking_prompt_keeps_the_agent_off_infrastructure(self) -> None:
         lab = self.tmp / "northgate-v04-medium"

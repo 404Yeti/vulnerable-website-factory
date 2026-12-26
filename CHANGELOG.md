@@ -4,6 +4,13 @@
 
 ### Added
 
+- Banking stabilization. `build_challenge.py` now runs the Playwright fidelity gate after the
+  dual oracle, and a banking deploy does not start if that gate fails or Playwright is missing.
+  Banking generation accepts `--banking-variant northgate|harbourline|marrow`, which change
+  layout, navigation, typography, density, personality and the home workflow. Reports use a
+  local SVG bar chart whose values come from workspace queries. Other design families are
+  unchanged.
+
 - Banking fidelity slice. A generated banking lab now writes `artifacts/app-spec.json`,
   uses the banking design family (rail navigation, compact tables, institutional type),
   and ships eight working pages with search, filters, pagination, simulated transfers,
