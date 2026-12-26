@@ -640,9 +640,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument(
         "--mode",
-        choices=("standard", "variant", "composed"),
+        choices=("standard", "variant", "composed", "custom"),
         default="standard",
-        help="standard keeps the current generator; variant and composed must be selected explicitly",
+        help="standard keeps the current generator; variant and composed must be selected explicitly; custom is an alias for composed",
     )
     ap.add_argument("--variant", help="reference application variant for --mode variant")
     ap.add_argument("--requirement", help="business requirement for --mode composed")
@@ -651,7 +651,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--plan-timeout", type=int, default=300, help="planner timeout in seconds for composed mode")
     args = ap.parse_args(argv)
 
-    if args.mode == "composed":
+    if args.mode in {"composed", "custom"}:
         import composed_generate
         return composed_generate.run(args)
     if args.mode == "standard" and (args.variant or args.requirement or args.requirement_file):

@@ -4038,11 +4038,11 @@ mode requires a requirement. `--deploy` exits before planning. A failed plan,
 validation, image build or functional check does not register the lab.
 
 The console keeps the same default button. Generation starts on Standard.
-Advanced composition options stay collapsed until variant or composed mode is
-selected. Composed mode asks for a business requirement, hides the challenge
-selectors, and labels the button **Build composed app**. The activity log prints
-planning, specification validation, composition, image building and functional
-testing.
+Standard shows industry and reference-variant selection. Custom asks for a
+business requirement, hides the challenge selectors, and labels the button
+**Build**. The activity log prints planning, specification validation,
+composition, image building and functional testing. Custom deployment stays
+disabled.
 
 ## Fail-closed gates
 
