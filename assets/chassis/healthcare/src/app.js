@@ -10,6 +10,9 @@ const { canTransition, nextStatuses } = require('./lifecycle');
 const { openSlots, slotTaken } = require('./schedule');
 const { documentText } = require('./documents');
 const directory = require('./directory');
+const shared = require('./shared');
+const activity = shared('activity.js');
+const notifications = shared('notifications.js');
 
 const VARIANT = '{{variant}}';
 const HOME = '{{home}}';
@@ -273,15 +276,11 @@ module.exports = {
     const { db, slots, requireAuth, money, notFound } = ctx;
 
     function record(orgId, kind, summary, at) {
-      db.prepare(
-        'INSERT INTO activity (org_id, kind, summary, created_at) VALUES (?, ?, ?, ?)'
-      ).run(orgId, kind, summary, at || nowStamp());
+      activity.recordHealthcare(db, orgId, kind, summary, at || nowStamp());
     }
 
     function notify(orgId, body, at) {
-      db.prepare(
-        'INSERT INTO notifications (org_id, body, created_at, read_at) VALUES (?, ?, ?, ?)'
-      ).run(orgId, body, at || nowStamp(), '');
+      notifications.notifyHealthcare(db, orgId, body, at || nowStamp());
     }
 
     function appointmentsNow() {
@@ -736,9 +735,7 @@ module.exports = {
 
     router.get('/notifications', requireAuth, requireVariant(['meridian']), (req, res) => {
       const orgId = workspace(req);
-      const rows = db.prepare(
-        'SELECT body, created_at, read_at FROM notifications WHERE org_id = ? ORDER BY id DESC'
-      ).all(orgId);
+      const rows = notifications.healthcareInbox(db, orgId);
       res.render('notifications', { rows });
     });
 
@@ -940,9 +937,7 @@ module.exports = {
 
     router.get('/activity', requireAuth, (req, res) => {
       const orgId = workspace(req);
-      const rows = db.prepare(
-        'SELECT kind, summary, created_at FROM activity WHERE org_id = ? ORDER BY id DESC LIMIT 40'
-      ).all(orgId);
+      const rows = activity.healthcareHistory(db, orgId, 40);
       res.render('activity', { rows });
     });
 

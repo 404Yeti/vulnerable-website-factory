@@ -146,7 +146,8 @@
       ],
       "tests": [
         "fidelity-activity"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/activity.js"
     },
     {
       "id": "notifications",
@@ -182,7 +183,8 @@
       ],
       "tests": [
         "fidelity-notifications"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/notifications.js"
     },
     {
       "id": "reports",
@@ -423,7 +425,25 @@
       "requires": [
         "listing"
       ],
-      "config": {},
+      "config": {
+        "pricing_mode": {
+          "type": "string",
+          "enum": [
+            "variant",
+            "tier"
+          ],
+          "default": "variant"
+        },
+        "stock_mode": {
+          "type": "string",
+          "enum": [
+            "variant",
+            "product",
+            "license"
+          ],
+          "default": "variant"
+        }
+      },
       "tables": [
         {
           "name": "categories",
@@ -472,14 +492,87 @@
       ],
       "tests": [
         "fidelity-ecommerce-catalog"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/catalog.js"
+    },
+    {
+      "id": "pricing",
+      "version": "1",
+      "requires": [
+        "catalog"
+      ],
+      "config": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "variant",
+            "tier"
+          ],
+          "default": "variant"
+        }
+      },
+      "tables": [
+        {
+          "name": "products",
+          "scope": "shared"
+        },
+        {
+          "name": "variants",
+          "scope": "shared"
+        },
+        {
+          "name": "price_tiers",
+          "scope": "shared"
+        }
+      ],
+      "routes": [],
+      "views": [],
+      "tests": [
+        "fidelity-ecommerce-catalog"
+      ],
+      "implementation": "assets/chassis/lib/pricing.js"
+    },
+    {
+      "id": "inventory",
+      "version": "1",
+      "requires": [
+        "catalog"
+      ],
+      "config": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "variant",
+            "product",
+            "license"
+          ],
+          "default": "variant"
+        }
+      },
+      "tables": [
+        {
+          "name": "products",
+          "scope": "shared"
+        },
+        {
+          "name": "variants",
+          "scope": "shared"
+        }
+      ],
+      "routes": [],
+      "views": [],
+      "tests": [
+        "fidelity-ecommerce-cart"
+      ],
+      "implementation": "assets/chassis/lib/inventory.js"
     },
     {
       "id": "cart",
       "version": "1",
       "requires": [
         "auth",
-        "catalog"
+        "catalog",
+        "inventory"
       ],
       "config": {},
       "tables": [
@@ -510,7 +603,8 @@
       ],
       "tests": [
         "fidelity-ecommerce-cart"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/cart.js"
     },
     {
       "id": "checkout",
@@ -518,7 +612,9 @@
       "requires": [
         "auth",
         "cart",
-        "catalog"
+        "catalog",
+        "pricing",
+        "inventory"
       ],
       "config": {},
       "tables": [
@@ -548,7 +644,8 @@
       ],
       "tests": [
         "fidelity-ecommerce-checkout"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/checkout.js"
     },
     {
       "id": "orders",
@@ -1176,6 +1273,8 @@
         "settings",
         "reports",
         "catalog",
+        "inventory",
+        "pricing",
         "cart",
         "checkout",
         "orders",
@@ -1184,6 +1283,12 @@
       "config": {
         "listing": {
           "page_size": 8
+        },
+        "pricing": {
+          "mode": "variant"
+        },
+        "inventory": {
+          "mode": "variant"
         }
       },
       "routes": [
@@ -1215,6 +1320,8 @@
         "settings",
         "reports",
         "catalog",
+        "inventory",
+        "pricing",
         "cart",
         "checkout",
         "orders",
@@ -1223,6 +1330,12 @@
       "config": {
         "listing": {
           "page_size": 8
+        },
+        "pricing": {
+          "mode": "tier"
+        },
+        "inventory": {
+          "mode": "product"
         }
       },
       "routes": [
@@ -1254,6 +1367,8 @@
         "settings",
         "reports",
         "catalog",
+        "inventory",
+        "pricing",
         "cart",
         "checkout",
         "orders",
@@ -1262,6 +1377,12 @@
       "config": {
         "listing": {
           "page_size": 8
+        },
+        "pricing": {
+          "mode": "variant"
+        },
+        "inventory": {
+          "mode": "license"
         }
       },
       "routes": [

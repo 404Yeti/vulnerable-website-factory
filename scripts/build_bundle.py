@@ -33,6 +33,7 @@ SECTIONS = [
     ("references/18-healthcare-fidelity.md", "Healthcare fidelity reference"),
     ("references/19-module-registry.md", "Module registry"),
     ("references/20-shared-utilities.md", "Shared utilities"),
+    ("references/21-business-modules.md", "Business modules"),
 ]
 
 TEMPLATE_FILES = [

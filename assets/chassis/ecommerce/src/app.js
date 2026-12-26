@@ -7,10 +7,18 @@ const PAGE = 8;
 const { barChart } = require('./chart');
 const query = require('./query');
 const { catalogFor } = require('./catalog');
+const shared = require('./shared');
+const catalog = shared('catalog.js');
+const pricing = shared('pricing.js');
+const inventory = shared('inventory.js');
+const cart = shared('cart.js');
+const checkout = shared('checkout.js');
 
 const VARIANT = '{{variant}}';
 const CATALOG = catalogFor(VARIANT);
 const HOME = '{{home}}';
+const PRICING_MODE = VARIANT === 'keel' ? 'tier' : 'variant';
+const STOCK_MODE = VARIANT === 'folio' ? 'license' : VARIANT === 'keel' ? 'product' : 'variant';
 
 const NAV = {
   lumen: [
@@ -207,58 +215,28 @@ module.exports = {
     const { db, slots, requireAuth, money, notFound } = ctx;
 
     function productBySlug(slug) {
-      return db.prepare(
-        `SELECT p.*, c.slug AS category_slug, c.name AS category_name
-         FROM products p JOIN categories c ON c.id = p.category_id WHERE p.slug = ?`
-      ).get(slug);
+      return catalog.productBySlug(db, slug);
     }
 
     function variantsFor(productId) {
-      return db.prepare('SELECT * FROM variants WHERE product_id = ? ORDER BY id').all(productId);
+      return catalog.variantsFor(db, productId);
     }
 
     function tiersFor(productId) {
-      return db.prepare('SELECT * FROM price_tiers WHERE product_id = ? ORDER BY min_qty').all(productId);
+      return catalog.tiersFor(db, productId);
     }
 
-    function unitPrice(product, qty, variant) {
-      if (VARIANT === 'keel') {
-        const tiers = tiersFor(product.id);
-        let price = product.price_cents;
-        tiers.forEach((tier) => {
-          if (qty >= tier.min_qty) price = tier.unit_cents;
-        });
-        return price;
-      }
-      return product.price_cents + (variant ? variant.price_delta_cents : 0);
-    }
-
-    function stockFor(product, variant) {
-      if (VARIANT === 'folio') return product.available ? 1 : 0;
-      if (variant) return variant.stock;
-      return product.stock;
+    function priceFor(product, qty, variant) {
+      const tiers = PRICING_MODE === 'tier' ? tiersFor(product.id) : [];
+      return pricing.unitPrice(product, qty, variant, tiers, PRICING_MODE);
     }
 
     function cartRows(orgId) {
-      return db.prepare(
-        `SELECT carts.id, carts.qty, carts.variant_id, products.id AS product_id, products.slug, products.name,
-                products.image, products.price_cents, products.case_size, products.moq, products.stock,
-                products.available, variants.label AS variant_label, variants.stock AS variant_stock,
-                variants.price_delta_cents
-         FROM carts
-         JOIN products ON products.id = carts.product_id
-         LEFT JOIN variants ON variants.id = carts.variant_id
-         WHERE carts.org_id = ?
-         ORDER BY carts.id`
-      ).all(orgId).map((row) => {
+      return cart.rows(db, orgId).map((row) => {
         const variant = row.variant_id ? { price_delta_cents: row.price_delta_cents || 0 } : null;
-        const unit = unitPrice(row, row.qty, variant);
-        return { ...row, unit_cents: unit, line_cents: unit * row.qty };
+        const unit = priceFor(row, row.qty, variant);
+        return { ...row, unit_cents: unit, line_cents: pricing.lineCents(unit, row.qty) };
       });
-    }
-
-    function cartTotal(rows) {
-      return rows.reduce((sum, row) => sum + row.line_cents, 0);
     }
 
     function ensureCustomer(orgId, company, email) {
@@ -289,7 +267,7 @@ module.exports = {
       picks.forEach((product, index) => {
         const qty = VARIANT === 'keel' ? product.moq : 1;
         const variant = db.prepare('SELECT * FROM variants WHERE product_id = ? ORDER BY id').get(product.id);
-        const unit = unitPrice(product, qty, variant);
+        const unit = priceFor(product, qty, variant);
         const amount = unit * qty;
         const orderId = insertOrder.run(
           orgId,
@@ -354,7 +332,7 @@ module.exports = {
         ...row,
         variants: variantsFor(row.id),
         tiers: tiersFor(row.id),
-        unit_cents: unitPrice(row, row.moq, null),
+        unit_cents: priceFor(row, row.moq, null),
       }));
       return {
         rows,
@@ -443,7 +421,7 @@ module.exports = {
     router.get('/cart', requireAuth, (req, res) => {
       const orgId = customer(req);
       const rows = cartRows(orgId);
-      res.render('cart', { rows, total: money(cartTotal(rows)), notice: String(req.query.notice || '') });
+      res.render('cart', { rows, total: money(pricing.cartTotal(rows)), notice: String(req.query.notice || '') });
     });
 
     router.post('/cart', requireAuth, (req, res) => {
@@ -452,41 +430,40 @@ module.exports = {
       if (!product) return notFound(res, 'Product not found');
       const qty = Number.parseInt(req.body.qty, 10);
       const label = String(req.body.variant || '').trim();
-      const variant = label
-        ? db.prepare('SELECT * FROM variants WHERE product_id = ? AND label = ?').get(product.id, label)
-        : null;
-      if (VARIANT === 'lumen' && variantsFor(product.id).length && !variant) {
+      const variant = label ? catalog.variantByLabel(db, product.id, label) : null;
+      const decision = cart.acceptQuantity({
+        qty,
+        stock: inventory.available(product, variant, STOCK_MODE),
+        moq: product.moq,
+        caseSize: product.case_size,
+        mode: VARIANT === 'keel' ? 'case' : STOCK_MODE,
+        variantRequired: VARIANT === 'lumen' && variantsFor(product.id).length > 0,
+        variant,
+        available: product.available,
+      });
+      if (!decision.ok && decision.reason === 'variant') {
         return res.redirect('/products/' + product.slug + '?notice=Choose+a+variant');
       }
-      if (!Number.isInteger(qty) || qty < 1) {
+      if (!decision.ok && decision.reason === 'quantity') {
         return res.redirect('/products/' + product.slug + '?notice=Enter+a+quantity');
       }
-      if (VARIANT === 'keel' && (qty < product.moq || qty % product.case_size !== 0)) {
+      if (!decision.ok && decision.reason === 'case') {
         return res.redirect('/products/' + product.slug + '?notice=Order+at+least+' + product.moq + '+in+cases+of+' + product.case_size);
       }
-      if (VARIANT === 'folio' && !product.available) {
+      if (!decision.ok && decision.reason === 'unavailable') {
         return res.redirect('/products/' + product.slug + '?notice=This+title+is+not+available');
       }
-      const available = stockFor(product, variant);
-      if (qty > available) {
+      if (!decision.ok) {
         return res.redirect('/products/' + product.slug + '?notice=Not+enough+stock');
       }
-      const existing = db.prepare(
-        'SELECT id, qty FROM carts WHERE org_id = ? AND product_id = ? AND IFNULL(variant_id, 0) = IFNULL(?, 0)'
-      ).get(orgId, product.id, variant ? variant.id : null);
-      if (existing) {
-        db.prepare('UPDATE carts SET qty = ? WHERE id = ? AND org_id = ?').run(existing.qty + qty, existing.id, orgId);
-      } else {
-        db.prepare('INSERT INTO carts (org_id, product_id, variant_id, qty) VALUES (?, ?, ?, ?)')
-          .run(orgId, product.id, variant ? variant.id : null, qty);
-      }
+      cart.add(db, orgId, product.id, variant ? variant.id : null, qty);
       return res.redirect('/cart');
     });
 
     router.post('/cart/:id/remove', requireAuth, (req, res) => {
       const orgId = customer(req);
       const id = parseId(req.params.id);
-      if (id) db.prepare('DELETE FROM carts WHERE id = ? AND org_id = ?').run(id, orgId);
+      if (id) cart.remove(db, orgId, id);
       return res.redirect('/cart');
     });
 
@@ -495,7 +472,7 @@ module.exports = {
       const rows = cartRows(orgId);
       if (!rows.length) return res.redirect('/cart');
       const profile = db.prepare('SELECT * FROM profiles WHERE org_id = ?').get(orgId);
-      res.render('checkout', { rows, total: money(cartTotal(rows)), prefs: profile, notice: String(req.query.notice || '') });
+      res.render('checkout', { rows, total: money(pricing.cartTotal(rows)), prefs: profile, notice: String(req.query.notice || '') });
     });
 
     router.post('/checkout', requireAuth, (req, res) => {
@@ -506,58 +483,26 @@ module.exports = {
       const poNumber = String(req.body.po_number || '').trim().slice(0, 40);
       if (VARIANT === 'lumen' && !recipient) return res.redirect('/checkout?notice=Enter+a+recipient');
       if (VARIANT === 'keel' && !poNumber) return res.redirect('/checkout?notice=Enter+a+purchase+order+number');
-      for (const row of rows) {
-        const variant = row.variant_id ? db.prepare('SELECT * FROM variants WHERE id = ?').get(row.variant_id) : null;
-        const product = db.prepare('SELECT * FROM products WHERE id = ?').get(row.product_id);
-        if (VARIANT === 'keel' && (row.qty < product.moq || row.qty % product.case_size !== 0)) {
-          return res.redirect('/cart?notice=A+line+no+longer+meets+the+case+minimum');
-        }
-        if (row.qty > stockFor(product, variant)) {
-          return res.redirect('/cart?notice=A+line+is+no+longer+in+stock');
-        }
-      }
-      const amount = cartTotal(rows);
       const title = VARIANT === 'keel' ? 'Purchase order ' + poNumber : VARIANT === 'folio' ? 'Digital order' : 'Store order';
-      const orderId = db.prepare(
-        `INSERT INTO orders (org_id, title, amount_cents, status, notes, reference, placed_at)
-         VALUES (?, ?, ?, 'placed', ?, ?, ?)`
-      ).run(
+      const placed = checkout.place(db, {
         orgId,
+        stockMode: STOCK_MODE,
+        pricingMode: PRICING_MODE,
+        caseRules: VARIANT === 'keel',
         title,
-        amount,
-        recipient ? 'Recipient: ' + recipient : 'Simulated checkout for this account.',
-        VARIANT === 'keel' ? poNumber : 'SO-' + String(orgId),
-        nowStamp()
-      ).lastInsertRowid;
-      const insertLine = db.prepare(
-        `INSERT INTO order_lines (order_id, org_id, product_id, name, variant_label, qty, unit_cents)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      );
-      rows.forEach((row) => {
-        insertLine.run(orderId, orgId, row.product_id, row.name, row.variant_label || '', row.qty, row.unit_cents);
-        if (VARIANT === 'lumen' && row.variant_id) {
-          db.prepare('UPDATE variants SET stock = stock - ? WHERE id = ?').run(row.qty, row.variant_id);
-          db.prepare('UPDATE products SET stock = stock - ? WHERE id = ?').run(row.qty, row.product_id);
-        } else if (VARIANT === 'keel') {
-          db.prepare('UPDATE products SET stock = stock - ? WHERE id = ?').run(row.qty, row.product_id);
-        }
-        if (VARIANT === 'folio') {
-          db.prepare(
-            `INSERT INTO licenses (org_id, order_id, product_id, title, license_key, issued_at)
-             VALUES (?, ?, ?, ?, ?, ?)`
-          ).run(orgId, orderId, row.product_id, row.name, 'FOLIO-' + orgId + '-' + row.product_id + '-' + orderId, nowStamp());
-        }
+        notes: recipient ? 'Recipient: ' + recipient : 'Simulated checkout for this account.',
+        reference: VARIANT === 'keel' ? poNumber : 'SO-' + String(orgId),
+        placedAt: nowStamp(),
+        poNumber: VARIANT === 'keel' ? poNumber : '',
+        lines: rows,
       });
-      if (VARIANT === 'keel') {
-        db.prepare(
-          `INSERT INTO purchase_orders (org_id, order_id, po_number, status, submitted_at)
-           VALUES (?, ?, ?, 'submitted', ?)`
-        ).run(orgId, orderId, poNumber, nowStamp());
+      if (!placed.ok && placed.reason === 'case') {
+        return res.redirect('/cart?notice=A+line+no+longer+meets+the+case+minimum');
       }
-      db.prepare('DELETE FROM carts WHERE org_id = ?').run(orgId);
+      if (!placed.ok) return res.redirect('/cart?notice=A+line+is+no+longer+in+stock');
       if (VARIANT === 'keel') return res.redirect('/purchase-orders');
       if (VARIANT === 'folio') return res.redirect('/library');
-      return res.redirect('/orders/' + orderId);
+      return res.redirect('/orders/' + placed.orderId);
     });
 
     router.get('/orders', requireAuth, (req, res) => {

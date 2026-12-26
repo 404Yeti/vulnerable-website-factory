@@ -1,8 +1,8 @@
 # 20 — Shared utilities
 
 Milestone 2 of the composable application work. Reusable helpers now live in the chassis
-library. The nine applications still come from the family overlays. Family queries, business
-rules and visual layouts stay in those overlays.
+library. The nine applications still come from the family overlays. Family queries and visual
+layouts stay in those overlays.
 
 ## Files
 
@@ -31,7 +31,8 @@ image, so `shared.js` uses the repository path when the chassis tree is present 
 `scripts/module_registry.py` checks the registry against
 `schemas/module-registry.schema.json` with the same dependency-free shape validator used for
 publication artifacts, then applies the semantic checks. Listing, chart, lifecycle,
-scheduling and documents name their shared implementation path.
+scheduling and documents name their shared implementation path. Business modules are
+listed in `references/21-business-modules.md`.
 
 ## Unchanged
 
@@ -42,6 +43,7 @@ milestone does not compose applications, start Reed Workshop, or add a family.
 ## Known limitations
 
 - Lab generation does not read the registry or assemble an application from modules.
-- Family SQL, workflow rules and page layouts are still duplicated inside each overlay.
+- Family page layouts stay in each overlay. Shared business rules are described in
+  `references/21-business-modules.md`.
 - Chart labels and fills stay family-specific so the current report pages do not change.
 - A lab process started outside the chassis image cannot load `/chassis/lib`.

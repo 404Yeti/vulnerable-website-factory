@@ -50,6 +50,13 @@ class ModuleRegistryTests(unittest.TestCase):
             "lifecycle": "assets/chassis/lib/lifecycle.js",
             "scheduling": "assets/chassis/lib/schedule.js",
             "documents": "assets/chassis/lib/documents.js",
+            "catalog": "assets/chassis/lib/catalog.js",
+            "pricing": "assets/chassis/lib/pricing.js",
+            "inventory": "assets/chassis/lib/inventory.js",
+            "cart": "assets/chassis/lib/cart.js",
+            "checkout": "assets/chassis/lib/checkout.js",
+            "activity": "assets/chassis/lib/activity.js",
+            "notifications": "assets/chassis/lib/notifications.js",
         }
         by_id = {module["id"]: module for module in registry["modules"]}
         for module_id, implementation in shared.items():

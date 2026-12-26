@@ -4,6 +4,13 @@
 
 ### Added
 
+- Reusable business modules. Catalog lookups, pricing, inventory, carts, simulated checkout,
+  activity history and notification inboxes now live in `assets/chassis/lib/`. Checkout writes
+  the order, stock or license, purchase order and cart clear in one transaction, and a failed
+  stock check leaves the workspace unchanged. Catalog rows stay shared. Carts, orders, activity
+  and notifications stay scoped to one workspace. The nine applications keep their layouts,
+  workflows and one-click defaults. Application composition is left for a later milestone.
+
 - Shared chassis utilities. Lifecycle transitions, appointment slot conflicts, text documents,
   bar charts, search parsing and pagination now live in `assets/chassis/lib/`. Family overlays
   keep their queries, rules and layouts, and the nine applications are unchanged in behavior.

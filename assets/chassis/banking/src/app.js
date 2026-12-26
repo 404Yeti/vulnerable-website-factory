@@ -6,6 +6,9 @@
 const PAGE = 10;
 const { barChart } = require('./chart');
 const query = require('./query');
+const shared = require('./shared');
+const activity = shared('activity.js');
+const notifications = shared('notifications.js');
 
 const VARIANT = '{{variant}}';
 const NAV = {
@@ -146,9 +149,13 @@ module.exports = {
     const { db, slots, requireAuth, limits, money, notFound } = ctx;
 
     function note(orgId, actor, summary) {
-      db.prepare(
-        'INSERT INTO activity (org_id, happened_at, actor, summary, unread) VALUES (?, ?, ?, ?, 1)'
-      ).run(orgId, new Date().toISOString().slice(0, 16).replace('T', ' '), actor, summary);
+      activity.recordBanking(
+        db,
+        orgId,
+        actor,
+        summary,
+        new Date().toISOString().slice(0, 16).replace('T', ' ')
+      );
     }
 
     function ensureWorkspace(orgId, company) {
@@ -268,7 +275,7 @@ module.exports = {
       const balance = db.prepare('SELECT COALESCE(SUM(balance_cents), 0) AS n FROM accounts WHERE org_id = ?').get(orgId).n;
       const pending = db.prepare("SELECT COUNT(*) AS n FROM transfers WHERE org_id = ? AND status = 'pending'").get(orgId).n;
       const payees = db.prepare('SELECT COUNT(*) AS n FROM payees WHERE org_id = ?').get(orgId).n;
-      const unread = db.prepare('SELECT COUNT(*) AS n FROM activity WHERE org_id = ? AND unread = 1').get(orgId).n;
+      const unread = activity.unreadBanking(db, orgId);
       const recent = db.prepare(
         'SELECT happened_at, summary FROM activity WHERE org_id = ? ORDER BY id DESC LIMIT 6'
       ).all(orgId);
@@ -546,26 +553,21 @@ module.exports = {
       const orgId = workspace(req);
       const q = query.searchText(req.query.q);
       const page = query.pageOf(req.query.page);
-      const args = q ? [orgId, query.like(q)] : [orgId];
-      const clause = q ? 'org_id = ? AND summary LIKE ?' : 'org_id = ?';
-      const total = db.prepare('SELECT COUNT(*) AS n FROM activity WHERE ' + clause).get(...args).n;
-      const rows = db.prepare(
-        'SELECT happened_at, actor, summary FROM activity WHERE ' + clause + ' ORDER BY id DESC LIMIT ? OFFSET ?'
-      ).all(...args, PAGE, query.offset(page, PAGE));
+      const like = q ? query.like(q) : '';
+      const total = activity.bankingCount(db, orgId, like);
+      const rows = activity.bankingHistory(db, orgId, like, PAGE, query.offset(page, PAGE));
       res.render('activity', { rows, q, page, pages: query.pageCount(total, PAGE), total });
     });
 
     router.get('/notifications', requireAuth, (req, res) => {
       const orgId = workspace(req);
-      const rows = db.prepare(
-        'SELECT id, happened_at, summary, unread FROM activity WHERE org_id = ? ORDER BY id DESC LIMIT 20'
-      ).all(orgId);
+      const rows = notifications.bankingInbox(db, orgId);
       res.render('notifications', { rows });
     });
 
     router.post('/notifications/read', requireAuth, (req, res) => {
       const orgId = workspace(req);
-      db.prepare('UPDATE activity SET unread = 0 WHERE org_id = ?').run(orgId);
+      notifications.markBankingRead(db, orgId);
       return res.redirect('/notifications');
     });
 
