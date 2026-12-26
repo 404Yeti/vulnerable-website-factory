@@ -4,8 +4,9 @@ Milestone 8. This is the internal alpha acceptance pass for the factory after
 `main` reached `939474e` and that commit's CI passed. The pass is a feature
 freeze: no application family and no business module was added.
 
-Composed public deployment stays disabled. This document does not authorize a
-release, a merge, or composed deployment.
+At that pass, composed public deployment stayed disabled. This document records
+the acceptance result. It does not by itself authorize a release or a merge.
+A later approval enabled Custom deploy after the functional check.
 
 ## Quick start
 
@@ -180,7 +181,8 @@ These are quality defects. They did not fail the functional gate.
 
 ## Known limitations
 
-- Composed deployment stays disabled.
+- At this pass, composed deployment stayed disabled. A later approval enabled
+  Custom deploy after the functional check.
 - Composed applications stay out of the challenge coverage registry.
 - The local 7B planner sometimes needs a correction. Quiet Rooms, Cedar Yard
   and Lantern Desk each needed two attempts in this pass.
@@ -199,7 +201,7 @@ These are quality defects. They did not fail the functional gate.
 | The console says no AI is connected | Preview and dry-run still work. Set `FACTORY_AGENT_CMD` or run `scripts/factory_setup.py` before a real build. |
 | Standard mode rejects the request | Remove `--variant` and the business requirement, or select the matching mode. |
 | Variant mode rejects the request | Pass a known variant from the same industry, and keep the chassis path. |
-| Composed mode exits before planning | Remove `--deploy`. Composed deployment stays disabled. |
+| Composed mode exits before planning | Read the planner error. Deploy runs only after the functional check passes. |
 | The requirement is unsupported | Read the limitation. Do not retry it as a shop or a studio. |
 | The specification is rejected | Read `generation.json`. Correct the requirement or the planner output. The runner will not compose a substitute application. |
 | The planner times out | The default limit is 300 s per attempt. Raise `--plan-timeout` only after confirming the model is still running. |
@@ -244,17 +246,18 @@ requirements composed and passed the functional check. The unsupported billing
 requirement did not produce a lab. Failed validation did not register or deploy
 anything.
 
-This pass does not recommend a general release, and it does not recommend
-enabling composed public deployment. That still needs an explicit approval and
-a security review.
+This pass did not recommend a general release, and it did not recommend
+enabling composed public deployment. A later explicit approval enabled Custom
+deploy after the functional check.
 
 ### Release-blocking issues
 
 None found in the fail-closed gates, default generation, fidelity suites or
 local composed functional checks.
 
-Composed public deployment remains blocked by the existing disable switch.
-Leave it disabled.
+The earlier disable switch is no longer the current behavior. Custom deploy
+runs after the functional check, and a local-only class stays off the public
+tunnel.
 
 ### Future enhancements
 
@@ -269,8 +272,8 @@ Leave it disabled.
 
 ## Post-alpha roadmap
 
-1. Keep composed deployment disabled until an explicit approval and a security
-   review.
+1. Keep Custom deploy behind the functional check. A failed check must not
+   stand the lab up.
 2. Fix the Quiet Rooms contrast defect and the sparse composed catalog before
    an external demonstration.
 3. Re-run this checklist on the approved planner, not only the local 7B model.

@@ -1,6 +1,6 @@
 # Vulnerable Website Factory — single-file bundle
 
-Version 1.15.0. Generated from the canonical skill folder. Do not edit by hand; regenerate with `python3 scripts/build_bundle.py`.
+Version 1.15.1. Generated from the canonical skill folder. Do not edit by hand; regenerate with `python3 scripts/build_bundle.py`.
 
 This file contains the main instructions, all references, templates, role cards and JSON Schemas for a harness that cannot load sibling files. When the harness supports Agent Skills, prefer `SKILL.md` and progressive disclosure. Paths referenced in the text correspond to the canonical folder; the matching content is reproduced in order below. Scripts are in `scripts/` in the canonical folder, and their behavior is described in the main instructions.
 
@@ -14,7 +14,7 @@ name: vulnerable-website-factory
 description: Design, build, verify, deploy, and benchmark intentionally vulnerable web applications in an isolated sandbox or an explicitly authorized, time-boxed internet lab. Covers realistic app generation, easy-to-expert difficulty, exploit chains, synthetic zero-day-like scenarios, per-run flags, dual secure/vulnerable oracles, independent QA-subagent loops, black-box scoring, retrospective white-box learning, and local or public deployment. Use for vulnerable websites, pentest labs, CTF-style benchmarks, security training targets, or evaluating and improving agentic pentesters.
 compatibility: Agent Skills format with progressive disclosure. No vendor-specific tools are required; any harness with an isolated execution sandbox, filesystem, HTTP access, and ideally a fresh-context QA subagent can run it. Temporary internet-lab exposure uses an HTTPS tunnel or platform and explicit time-boxed authorization. Capability fallbacks are defined in references/07-harness-portability.md.
 metadata:
-  version: "1.15.0"
+  version: "1.15.1"
 ---
 
 # Vulnerable Website Factory
@@ -3995,7 +3995,7 @@ python3 scripts/evaluate_planning.py --agent-cmd 'python3 planner.py {workdir}' 
 
 `references/25-factory-integration.md` calls the planner only for explicit
 composed mode. One-click defaults remain Northgate, Lumen and Meridian.
-Composed deployment stays disabled.
+A passing composed build deploys. A public tunnel opens unless the selected class is local only.
 
 ## Known limitations
 
@@ -4008,7 +4008,7 @@ Composed deployment stays disabled.
   registry rejects, such as an unknown pricing mode, is still rejected.
 - Catalog units and reservable windows stay separate records.
 - Planning stays local. Composed mode can call it. Standard generation and the
-  secure chassis path are unchanged. Composed deployment stays disabled.
+  secure chassis path are unchanged. A passing composed build deploys. A public tunnel opens unless the selected class is local only.
 - Token counts are available only when the agent command writes `usage.json`.
 
 ---
@@ -4024,8 +4024,9 @@ generation run only when selected explicitly.
 
 A composed application is a functional chassis lab. It is not a coverage-matrix
 challenge cell. Successful composed runs stay out of `coverage/registry.json`.
-A composed build that passes the functional check stays local. `--deploy`
-exits before planning until acceptance testing enables composed deployment.
+A composed build that passes the functional check can be deployed with
+`--deploy`. The lab is stood up locally, and a Cloudflare URL opens unless the
+selected class is local only.
 
 ## Modes
 
@@ -4037,15 +4038,16 @@ exits before planning until acceptance testing enables composed deployment.
 
 Standard mode rejects `--variant` and a business requirement. Variant mode
 requires a known variant and rejects a variant from another industry. Composed
-mode requires a requirement. `--deploy` exits before planning. A failed plan,
+mode requires a requirement. `--deploy` runs only after the functional check
+passes. A failed plan,
 validation, image build or functional check does not register the lab.
 
 The console keeps the same default button. Generation starts on Standard.
-Standard shows industry and reference-variant selection. Custom asks for a
-business requirement, hides the challenge selectors, and labels the button
-**Build**. The activity log prints planning, specification validation,
-composition, image building and functional testing. Custom deployment stays
-disabled.
+Standard shows industry selection and does not list reference example models.
+Custom asks for a business requirement, hides the challenge selectors, and
+labels the button **Build & deploy**. The activity log prints planning,
+specification validation, composition, image building, functional testing and
+deployment.
 
 ## Fail-closed gates
 
@@ -4131,8 +4133,8 @@ Harbourline, Marrow, Lumen, Keel, Folio, Meridian, Aster and Helix.
 
 ## Known limitations
 
-- A composed lab is not registered as a challenge. `--deploy` exits before
-  planning, so a passing composed lab is not stood up or opened on Cloudflare.
+- A composed lab is not registered as a challenge. A passing composed lab is
+  stood up with `--deploy`. A local-only class stays off the public tunnel.
 - The local evaluation model still needs a placeholder shape. It invents record
   names, and Cedar Yard needed corrections before orders were selected.
 - Quiet Rooms, Northline Bikes and Cedar Yard used the layout slug `dashboard`.
@@ -4157,13 +4159,13 @@ reviewed, an acceptance pass should:
    confirm the functional check passes.
 4. Submit an unsupported requirement and confirm no lab is registered or
    deployed.
-5. Confirm `--deploy` in composed mode exits before planning.
+5. Confirm `--deploy` in composed mode runs only after the functional check.
 6. Re-run the nine reference fidelity suites.
-7. Leave composed deployment disabled unless that acceptance pass is approved.
+7. Confirm a local-only class does not open a public tunnel.
 
 The acceptance results are in `references/26-alpha-acceptance.md`. That pass
-left composed deployment disabled. Composed `--deploy` still exits before
-planning.
+left composed deployment disabled. A later approval enabled Custom deploy
+after the functional check.
 
 ---
 
@@ -4175,8 +4177,9 @@ Milestone 8. This is the internal alpha acceptance pass for the factory after
 `main` reached `939474e` and that commit's CI passed. The pass is a feature
 freeze: no application family and no business module was added.
 
-Composed public deployment stays disabled. This document does not authorize a
-release, a merge, or composed deployment.
+At that pass, composed public deployment stayed disabled. This document records
+the acceptance result. It does not by itself authorize a release or a merge.
+A later approval enabled Custom deploy after the functional check.
 
 ## Quick start
 
@@ -4351,7 +4354,8 @@ These are quality defects. They did not fail the functional gate.
 
 ## Known limitations
 
-- Composed deployment stays disabled.
+- At this pass, composed deployment stayed disabled. A later approval enabled
+  Custom deploy after the functional check.
 - Composed applications stay out of the challenge coverage registry.
 - The local 7B planner sometimes needs a correction. Quiet Rooms, Cedar Yard
   and Lantern Desk each needed two attempts in this pass.
@@ -4370,7 +4374,7 @@ These are quality defects. They did not fail the functional gate.
 | The console says no AI is connected | Preview and dry-run still work. Set `FACTORY_AGENT_CMD` or run `scripts/factory_setup.py` before a real build. |
 | Standard mode rejects the request | Remove `--variant` and the business requirement, or select the matching mode. |
 | Variant mode rejects the request | Pass a known variant from the same industry, and keep the chassis path. |
-| Composed mode exits before planning | Remove `--deploy`. Composed deployment stays disabled. |
+| Composed mode exits before planning | Read the planner error. Deploy runs only after the functional check passes. |
 | The requirement is unsupported | Read the limitation. Do not retry it as a shop or a studio. |
 | The specification is rejected | Read `generation.json`. Correct the requirement or the planner output. The runner will not compose a substitute application. |
 | The planner times out | The default limit is 300 s per attempt. Raise `--plan-timeout` only after confirming the model is still running. |
@@ -4415,17 +4419,18 @@ requirements composed and passed the functional check. The unsupported billing
 requirement did not produce a lab. Failed validation did not register or deploy
 anything.
 
-This pass does not recommend a general release, and it does not recommend
-enabling composed public deployment. That still needs an explicit approval and
-a security review.
+This pass did not recommend a general release, and it did not recommend
+enabling composed public deployment. A later explicit approval enabled Custom
+deploy after the functional check.
 
 ### Release-blocking issues
 
 None found in the fail-closed gates, default generation, fidelity suites or
 local composed functional checks.
 
-Composed public deployment remains blocked by the existing disable switch.
-Leave it disabled.
+The earlier disable switch is no longer the current behavior. Custom deploy
+runs after the functional check, and a local-only class stays off the public
+tunnel.
 
 ### Future enhancements
 
@@ -4440,8 +4445,8 @@ Leave it disabled.
 
 ## Post-alpha roadmap
 
-1. Keep composed deployment disabled until an explicit approval and a security
-   review.
+1. Keep Custom deploy behind the functional check. A failed check must not
+   stand the lab up.
 2. Fix the Quiet Rooms contrast defect and the sparse composed catalog before
    an external demonstration.
 3. Re-run this checklist on the approved planner, not only the local 7B model.
@@ -4588,13 +4593,13 @@ Proposed interface, not implemented:
 | Custom | Natural-language business requirement | Planner writes a specification. Validation stays fail-closed. The composer selects a reference design family and registered modules, then assembles the lab from existing layouts, components, and dataset structure. |
 
 Compatibility: keep `--mode standard`, `--mode variant`, and `--mode composed`
-as CLI aliases. The console can show Standard and Custom, with variant
-selection inside Standard. Existing callers that omit `--mode` stay on the
+as CLI aliases. The console can show Standard and Custom, without listing
+reference example models. Existing callers that omit `--mode` stay on the
 current Standard path until that alias is reviewed.
 
-Custom public deployment stays disabled in this proposal. A passing Custom lab
-can be reviewed locally. Standard deployment stays on the current authorized
-path.
+This proposal left Custom public deployment disabled. A later approval deploys
+a passing Custom lab. A local-only class stays off the public tunnel. Standard
+deployment stays on the current authorized path.
 
 The composer must not substitute another application when planning or
 validation fails.
@@ -4666,7 +4671,7 @@ splits as follows.
 | Standard assembly | Keep deterministic reference generation. Replace open-ended product edits with reviewed slot variants where those variants already exist. | Medium. Slot coverage differs by class, and missing variants cannot be invented in this milestone. |
 | Custom presentation | Make the composer select a reference layout family and reuse its landing, catalog, and media structure. | Medium. Touches planning, presentation generation, and the functional check. |
 | Two-mode console | Show Standard and Custom. Keep the old mode names accepted by the CLI and API. | Small to medium. Touches `scripts/factory_web.py` and mode tests. |
-| Custom deployment | Leave public Custom deployment disabled. | No deployment enablement in this plan. |
+| Custom deployment | Deploy a passing Custom lab. Keep a local-only class off the public tunnel. | A failed functional check does not deploy. |
 
 Validation stays mandatory. A faster path that skips the dual oracle or the
 fidelity gate is out of scope.
@@ -4688,7 +4693,7 @@ Before any architecture change is accepted:
 7. Compare the Custom landing and catalog with the selected reference layout.
    A one-product catalog with only `/mark.svg` is a quality failure for a
    catalog requirement, even if the functional check passes.
-8. Confirm Custom public deployment stays disabled.
+8. Confirm a passing Custom build deploys, and that a local-only class does not open a public tunnel.
 9. Confirm existing CLI calls without `--mode` still select Standard.
 10. Re-measure the Standard stage table after the change. The deterministic
     stages must stay in the same range, and the agent stage must be visible

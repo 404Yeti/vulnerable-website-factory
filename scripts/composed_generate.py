@@ -2,8 +2,9 @@
 """Generate a composed application from an explicit business requirement.
 
 Planning, specification validation, composition, the image build and the
-functional check run in that order. A failed stage stops the run. Public
-deployment stays disabled until acceptance testing.
+functional check run in that order. A failed stage stops the run. With
+--deploy, a passing lab is stood up through the same run-lab path as a
+standard build. A public tunnel opens unless the selected class is local only.
 """
 
 from __future__ import annotations
@@ -26,19 +27,13 @@ if str(SCRIPTS) not in sys.path:
 import compose_app  # noqa: E402
 import plan_app  # noqa: E402
 
-COMPOSED_DEPLOY_ENABLED = False
+COMPOSED_DEPLOY_ENABLED = True
 
 
 def run(args: argparse.Namespace) -> int:
     requirement = _requirement(args)
     if not requirement:
         print("error: composed mode requires --requirement or --requirement-file", file=sys.stderr)
-        return 2
-    if args.deploy and not COMPOSED_DEPLOY_ENABLED:
-        print(
-            "error: composed application deployment is disabled until acceptance testing",
-            file=sys.stderr,
-        )
         return 2
     workdir = args.workdir
     workdir.mkdir(parents=True, exist_ok=True)
@@ -50,7 +45,7 @@ def run(args: argparse.Namespace) -> int:
         print("stage   : composition")
         print("stage   : image building")
         print("stage   : functional testing")
-        print("deploy  : disabled")
+        print("deploy  : after functional testing" if args.deploy else "deploy  : skipped")
         record["status"] = "dry-run"
         _write_record(workdir, record)
         return 0
@@ -170,13 +165,47 @@ def run(args: argparse.Namespace) -> int:
     _write_record(workdir, record)
     if args.register:
         print("registry: composed applications stay out of the challenge coverage registry")
-    print("deploy  : disabled until acceptance testing")
     print(f"accepted: {lab}")
+    if not args.deploy:
+        _write_record(workdir, record)
+        return 0
+
+    print("stage   : deployment", flush=True)
+    tunnel = _tunnel_allowed(args)
+    code = deploy_lab(lab, tunnel=tunnel, protocol=getattr(args, "protocol", "auto") or "auto")
+    if code != 0:
+        record["status"] = "failed"
+        record["deployed"] = False
+        record["error"] = "deployment failed"
+        _write_record(workdir, record)
+        print("error: deployment failed", file=sys.stderr)
+        return code
+    record["deployed"] = True
+    _write_record(workdir, record)
     return 0
 
 
 def compose_lab(spec_path: Path, lab: Path) -> Path:
     return compose_app.compose(spec_path, lab, force=True)
+
+
+def _tunnel_allowed(args: argparse.Namespace) -> bool:
+    import build_challenge
+    import select_challenge as sc
+
+    taxonomy = sc._load(args.taxonomy)
+    return build_challenge._resolve_tunnel_allowed(
+        taxonomy,
+        getattr(args, "vuln_class", None),
+        no_tunnel=bool(getattr(args, "no_tunnel", False)),
+        allow_public_local_only=bool(getattr(args, "allow_public_local_only", False)),
+    )
+
+
+def deploy_lab(lab: Path, tunnel: bool, protocol: str = "auto") -> int:
+    import build_challenge
+
+    return build_challenge.deploy(lab, tunnel=tunnel, protocol=protocol)
 
 
 def build_image(lab: Path, image: str) -> float:

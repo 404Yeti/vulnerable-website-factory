@@ -163,21 +163,7 @@ def agent_status() -> dict:
 
 def options_payload() -> dict:
     """The choices offered in the dropdowns, straight from the taxonomy."""
-    import new_lab
-
     tax = _taxonomy()
-    variants = []
-    for industry, catalog in (
-        ("banking", new_lab.BANKING_VARIANTS),
-        ("ecommerce", new_lab.ECOMMERCE_VARIANTS),
-        ("healthcare", new_lab.HEALTHCARE_VARIANTS),
-    ):
-        for variant_id, profile in catalog.items():
-            variants.append({
-                "id": variant_id,
-                "industry": industry,
-                "label": f"{profile['product']} ({industry})",
-            })
     return {
         "classes": [{"id": c["id"], "label": f'{c["id"]} {c["family"]}'} for c in tax["classes"]],
         "industries": [{"id": i["id"], "label": i["label"]} for i in tax["industries"]],
@@ -186,8 +172,8 @@ def options_payload() -> dict:
             {"id": "standard", "label": "Standard"},
             {"id": "custom", "label": "Custom"},
         ],
-        "variants": variants,
-        "composed_deploy": False,
+        "variants": [],
+        "composed_deploy": True,
     }
 
 
@@ -248,6 +234,19 @@ def build_cmd(options: dict) -> list[str]:
         if len(requirement) > 4000:
             raise ValueError("business requirement is too long")
         cmd += ["--mode", "composed", "--requirement", requirement.strip()]
+        vuln_class = options.get("vuln_class") or options.get("class")
+        if vuln_class:
+            if not isinstance(vuln_class, str):
+                raise ValueError("vuln_class must be a string")
+            cmd += ["--class", vuln_class]
+        protocol = options.get("protocol")
+        if protocol is not None and protocol != "":
+            if not isinstance(protocol, str) or protocol not in VALID_PROTOCOLS:
+                raise ValueError(f"invalid protocol: {protocol!r} (must be one of {', '.join(VALID_PROTOCOLS)})")
+        if options.get("deploy", True):
+            cmd.append("--deploy")
+            if protocol and protocol != "auto":
+                cmd += ["--protocol", protocol]
         if options.get("dry_run"):
             cmd.append("--dry-run")
             return cmd
@@ -889,9 +888,8 @@ pre{background:#0a0e16;border:1px solid var(--line);border-radius:8px;padding:12
     <div><label for="class">Vuln class</label><select id="class"><option value="">Auto</option></select></div>
     <div><label for="difficulty">Difficulty</label><select id="difficulty"><option value="">Auto</option></select></div>
   </div>
-  <div id="variantbox" style="margin-top:10px"><label for="variant">Reference variant</label><select id="variant"><option value="">Family default</option></select></div>
   <div id="composebox" class="hidden" style="margin-top:10px"><label for="requirement">Business requirement</label><textarea id="requirement" maxlength="4000" placeholder="Describe the application to plan and build."></textarea>
-  <p class="muted" id="composednote" style="margin-top:8px">Custom mode plans, validates, composes and functionally tests the application. It does not deploy.</p></div>
+  <p class="muted" id="composednote" style="margin-top:8px">Custom mode plans, validates, composes, functionally tests, and deploys the application.</p></div>
   <div class="controls">
     <button class="primary" id="build" type="button">Build &amp; deploy</button>
     <button class="ghost" id="preview" type="button">Preview pick</button>
@@ -927,10 +925,8 @@ const opt=(el,items)=>items.forEach(i=>{const o=document.createElement('option')
 function sel(){return{industry:$('#industry').value,class:$('#class').value,difficulty:$('#difficulty').value}}
 function postHeaders(){return{'Content-Type':'application/json','X-Factory-CSRF':CSRF}}
 async function fetchJson(url,opts){const r=await fetch(url,opts);let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||('Request failed ('+r.status+')'));return d}
-let VARIANTS=[];
-async function loadOpts(){try{const d=await fetchJson('api/options');opt($('#industry'),d.industries||[]);opt($('#class'),d.classes||[]);opt($('#difficulty'),d.difficulties||[]);VARIANTS=d.variants||[];fillVariants()}catch(e){$('#log').textContent='Failed to load options: '+e.message}}
-function fillVariants(){const sel=$('#variant');const keep=sel.value;sel.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='Family default';sel.appendChild(blank);const industry=$('#industry').value;for(const item of VARIANTS){if(industry&&item.industry!==industry)continue;const o=document.createElement('option');o.value=item.id;o.textContent=item.label;sel.appendChild(o)}if([...sel.options].some(o=>o.value===keep))sel.value=keep}
-function syncMode(){const mode=$('#mode').value;const custom=mode==='custom'||mode==='composed';$('#variantbox').classList.toggle('hidden',custom);$('#composebox').classList.toggle('hidden',!custom);$('#challenge-fields').classList.toggle('hidden',custom);$('#preview').classList.toggle('hidden',custom);$('#fast').closest('label').classList.toggle('hidden',custom);$('#build').textContent=custom?'Build':'Build & deploy';if(custom)$('#pick').textContent=''}
+async function loadOpts(){try{const d=await fetchJson('api/options');opt($('#industry'),d.industries||[]);opt($('#class'),d.classes||[]);opt($('#difficulty'),d.difficulties||[])}catch(e){$('#log').textContent='Failed to load options: '+e.message}}
+function syncMode(){const mode=$('#mode').value;const custom=mode==='custom'||mode==='composed';$('#composebox').classList.toggle('hidden',!custom);$('#challenge-fields').classList.toggle('hidden',custom);$('#preview').classList.toggle('hidden',custom);$('#fast').closest('label').classList.toggle('hidden',custom);$('#build').textContent='Build & deploy';if(custom)$('#pick').textContent=''}
 async function loadCov(){try{const d=await fetchJson('api/coverage');$('#covsum').textContent=`${d.total_labs} labs built across ${d.total_cells} matrix cells`;const g=$('#cov');g.replaceChildren();for(const c of Object.keys(d.per_class||{})){const n=d.per_class[c];const el=document.createElement('div');el.className='cell '+(n?'some':'zero');const num=document.createElement('div');num.className='n';num.textContent=String(n);const lbl=document.createElement('div');lbl.textContent=c;el.append(num,lbl);g.appendChild(el)}}catch(e){$('#covsum').textContent='Failed to load coverage: '+e.message}}
 async function loadStatus(){try{const d=await fetchJson('api/status');const b=$('#status'),t=$('#statustext');t.replaceChildren();if(d.connected){b.className='banner on';const bold=document.createElement('b');bold.textContent=d.label||d.provider||'custom command';t.append(document.createTextNode('AI connected: '),bold,document.createTextNode(' \u2014 ready to build & deploy.'))}else{b.className='banner off';const code=document.createElement('code');code.textContent=d.setup_cmd||'scripts/factory_setup.py';t.append(document.createTextNode('No AI connected. Run '),code,document.createTextNode(' to pick your AI and sign in. Preview and dry run still work without it.'))}}catch(e){}}
 async function preview(){if($('#mode').value==='custom'||$('#mode').value==='composed'){$('#pick').textContent='';return}try{const q=new URLSearchParams(sel());const d=await fetchJson('api/plan?'+q);const s=d.selection;const p=$('#pick');p.replaceChildren();const bold=document.createElement('b');bold.textContent=s.class;p.append(document.createTextNode('Next: '),bold,document.createTextNode(` \u00b7 ${s.industry} \u00b7 ${s.difficulty}`));if(d.local_only){const badge=document.createElement('span');badge.className='badge';badge.textContent='local only (no public tunnel)';p.appendChild(badge)}}catch(e){$('#pick').textContent=e.message}}
@@ -975,10 +971,10 @@ async function poll(id,since,gen){
   if(d.ready||d.probe_done||d.status!=='running'){resetBtn();if(d.status!=='running'&&!d.url){currentJob=null;setStopState(false,'Stop lab')}loadCov();preview();loadLabs();return}
   timer=setTimeout(()=>poll(id,since,gen),1000);
 }
-async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent=clock()+'  Starting\u2026';const chosen=$('#mode').value;const mode=chosen==='custom'?'composed':(chosen==='standard'&&$('#variant').value?'variant':chosen);const body={...sel(),mode:mode,variant:$('#variant').value,requirement:$('#requirement').value,dry_run:$('#dry').checked,chassis:$('#fast').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\\n':'')+e.message;resetBtn()}}
+async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent=clock()+'  Starting\u2026';const chosen=$('#mode').value;const mode=chosen==='custom'?'composed':chosen;const custom=mode==='composed';const body=custom?{mode:mode,requirement:$('#requirement').value,dry_run:$('#dry').checked}:{...sel(),mode:mode,requirement:$('#requirement').value,dry_run:$('#dry').checked,chassis:$('#fast').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\\n':'')+e.message;resetBtn()}}
 async function resume(){try{const d=await fetchJson('api/build/current');if(!d.job_id||currentJob)return;currentJob=d.job_id;$('#build').disabled=true;$('#log').textContent=clock()+'  Reconnected to the current build';setStopState(true,'Cancel build');poll(d.job_id,0,++pollGen)}catch(e){}}
 $('#preview').onclick=preview;$('#build').onclick=build;$('#stop').onclick=stopLab;
-$('#mode').onchange=syncMode;$('#industry').onchange=fillVariants;syncMode();
+$('#mode').onchange=syncMode;syncMode();
 $('#labsrefresh').onclick=loadLabs;$('#stopall').onclick=stopAll;
 loadOpts().then(preview);loadCov();loadStatus();resume();loadLabs();setInterval(loadLabs,5000);
 </script></body></html>"""

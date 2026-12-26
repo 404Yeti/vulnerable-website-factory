@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.15.1 — 2026-12-27
+
+### Changed
+
+- The console no longer lists reference example models. Standard keeps the
+  family defaults. Custom plans, validates, composes, functionally tests, and
+  deploys the application. A public tunnel opens unless the selected class is
+  local only.
+  Risk: a Custom lab is reachable on the deployed URL after the functional
+  check passes. A failed functional check still does not deploy. Tests:
+  composed deploy, local-only tunnel suppression, and the console page.
+
 ## 1.15.0 — 2026-12-26
 
 ### Added
