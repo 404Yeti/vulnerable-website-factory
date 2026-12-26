@@ -1,0 +1,49 @@
+<%- include('partials/head', { title: 'Orders' }) %>
+<h1>Orders</h1>
+<% if (notice) { %><p class="care-note"><%= notice %></p><% } %>
+<form class="care-form" method="get" action="/lab-orders">
+  <label>Search <input name="q" value="<%= q %>" maxlength="80"></label>
+  <label>Status
+    <select name="status">
+      <option value="">All statuses</option>
+      <% ['ordered', 'collected', 'processing', 'resulted', 'reported', 'cancelled'].forEach(function (item) { %>
+        <option value="<%= item %>" <%= status === item ? 'selected' : '' %>><%= item %></option>
+      <% }) %>
+    </select>
+  </label>
+  <button class="btn btn--primary" type="submit">Filter</button>
+</form>
+<form class="care-form" method="post" action="/lab-orders">
+  <label>Patient
+    <select name="patient_mrn">
+      <% patients.forEach(function (patient) { %>
+        <option value="<%= patient.mrn %>"><%= patient.name %></option>
+      <% }) %>
+    </select>
+  </label>
+  <label>Test
+    <select name="test_code">
+      <% tests.forEach(function (test) { %>
+        <option value="<%= test.code %>"><%= test.name %></option>
+      <% }) %>
+    </select>
+  </label>
+  <button class="btn btn--secondary" type="submit">Place order</button>
+</form>
+<p>Page <%= page %> of <%= pages %></p>
+<table class="care-table">
+  <thead><tr><th>Accession</th><th>Test</th><th>Patient</th><th>Status</th><th class="numeric">Amount</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><a href="/lab-orders/<%= row.id %>"><%= row.accession %></a></td>
+        <td><%= row.title %></td>
+        <td><%= row.patient_name %></td>
+        <td><%= row.status %></td>
+        <td class="numeric"><%= money(row.amount_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<% if (page < pages) { %><p><a href="/lab-orders?page=<%= page + 1 %>">Next page</a></p><% } %>
+<%- include('partials/foot') %>

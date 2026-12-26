@@ -30,6 +30,7 @@ SECTIONS = [
     ("references/15-chassis-lab.md", "Chassis labs (fast path)"),
     ("references/16-banking-fidelity.md", "Banking fidelity reference"),
     ("references/17-ecommerce-fidelity.md", "Ecommerce fidelity reference"),
+    ("references/18-healthcare-fidelity.md", "Healthcare fidelity reference"),
 ]
 
 TEMPLATE_FILES = [

@@ -1,12 +1,12 @@
 df33c197fe281c7fb73779a08feb01b28087a3b0c1d0c9585f573b139b0bce93  ./.github/workflows/ci.yml
 6cb5f80fede3d3614b20e25de3de197ef7b81aef98c9717668858362286cf21c  ./.gitignore
-30ecfbe10555aab007550ba84ae62e3e3fe564e9224acc3ea0265dd119770644  ./CHANGELOG.md
+823dd2d157b70c1e74705957bb1d2fa8542d35b6ff2f17573dd67add7384ab87  ./CHANGELOG.md
 67a27a5ff8cbf3e1fc542dc181704b46fb42c2d039955e197e9186a637008fcf  ./CONTRIBUTING.md
 c47e54ab34f4b19132df4bb234d4504ada609ca0bb0e1a3d86a0ddacb8651f19  ./QA_REVIEW.md
 ef1e37e0418c2afa05757ebbfa64d032e0e9e358994207e75f00d94fdc8c6c51  ./README.md
 be5c0e813ad0363ae76f4f30ba0aeeb0a0ac81e28de2bc0d19d7c9ca6f07ed8d  ./README.vi.md
 e579d1aecba772de0a030d017b4e7dfab4b40f130e3934498e3adbae91083cf4  ./SECURITY.md
-152c2f7d11a73c7693e0ecd1bb2e2feaf072a3ad9266065750e414899df7b4de  ./SKILL.md
+b20d92e4634be9a9f349390e189dec4bee04d19aabed4a4baa2089c37cff8e1b  ./SKILL.md
 1d3360842829921782fd49c2c97b60cff3bc3c7e5a1ab955de2a237907210aa5  ./assets/chassis/Dockerfile
 4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865  ./assets/chassis/VERSION
 b50913c14e28bd2ceed052c04e4ef73508a3d39be976c834eec6b28367b51e8c  ./assets/chassis/bin/select-variant.js
@@ -36,8 +36,8 @@ a4f2ee15f864a20abf55f238c3fcb13d98d88f29b2899509aa45e4467ca6a54c  ./assets/chass
 93eef54df10cddd38a0c86ecef116981f4d39501841bb178932762f24b953e53  ./assets/chassis/views/error.ejs
 6cad3e6875c702539fdfb0e6da66e7461d9b60a0515981dc9b36803d60527220  ./assets/chassis/views/landing.ejs
 865d1de1c7d392f61a967e3b6f472840165c407765303b4aa160c1d813cb5c1e  ./assets/chassis/views/login.ejs
-b79d8b902d6d3c9aba511f1a0f8bcac700028aa6ae70ba5e91fc2336edd530ef  ./assets/chassis/views/partials/foot.ejs
-5855772fec79ce54e7cae8100bd5d8ed3956e8f18564cc733a46d3b9c636164b  ./assets/chassis/views/partials/head.ejs
+f774903a80712743157a5d0d8997d9c4dd0772d2c2a5fc41f969dc439bd296b7  ./assets/chassis/views/partials/foot.ejs
+1855f5918497c64eceff4e3a11212bc9f24f9ec540c1928273ac57be4c02587d  ./assets/chassis/views/partials/head.ejs
 720d897abf15466d842cca805308cb6228034b8e839d07f9b8538aef66c9b8a2  ./assets/chassis/views/register.ejs
 1eab4c6321c2e36f1e04dad27f44d8d67208c7263231ad650abc33386c72c9c3  ./assets/design-kit/README.md
 29c595f52caf667aa7978ea66a16322d33de2d81083a7af0445882e8860ff81c  ./assets/design-kit/css/base.css
@@ -138,7 +138,7 @@ f56b1c65d50ba7c76f00da55e83d7c61b34f7393c505dfeaa2089db3acc037a8  ./assets/enter
 9335889464782547f4bcde522ad2b68d279319a646b9d2be24a84903bfd63800  ./assets/enterprise-base/web/vite.config.ts
 2967b20723a8f9613304ae9ddf7f724d95f7f93aa267619e631e6c0ab951f97a  ./coverage/registry.json
 da2dd38b4b759cda29034d8dc8ce56c8d701fcfc7fc6293d49d01f334af38ec7  ./coverage/taxonomy.json
-febfe0ff0cbfa228759466217b2a39fd91d9e99b8656813ec8dde7c319c54742  ./dist/vulnerable-website-factory.full.md
+b612be8da771102496699c7242b647f5b2d4e2da89d7048c0133d4fa829f9ca4  ./dist/vulnerable-website-factory.full.md
 0a8e341a3f4214c504c0f79321534338062b4c963420f99b4d051cfdcb693734  ./docs/img/factory-console.png
 9f099f54345d68a40b7c642b61a40f9ef01e7865d43a98c6da6e606febcfb973  ./examples/dashboard-demo/README.md
 7278da88bb1c9662b4ca81fa00a59047b6d5b172439b23c78d92b60491de3eb3  ./examples/dashboard-demo/campaign/redteam-agent-1.4.0/RUN-DEMO-001-northstar-banking/adjudications.json
@@ -312,8 +312,8 @@ d0a9d9052d244f91f1b9444b2da9dac8cab09739df3e4a2ed4744e17d0431bfb  ./schemas/qa-r
 628607fff321e2c6287a76b1a47fa2abb53b1f8374c9dfe0b7a317a22cf45dc3  ./scripts/README.md
 7528dba11e0d9919825a73c82ea874e14a821fcd5af023336f6548a8b881bfe8  ./scripts/__init__.py
 32b5d1efca71e6ca840676804ec7899aaf4bd3ef3ede9c165313225971d983cc  ./scripts/_common.py
-825e069ac38649e7bb415ffe093e86ecc2df3605cc00172014268d629012f94e  ./scripts/build_bundle.py
-7f645f7471795cf4e9fa0c42985f41347c9ce7993a6e7a6efb98e676043bb84d  ./scripts/build_challenge.py
+59f99da03662263c6a3bbde29db65d16c1d8a7caf1db16e3a19d5785c6fefb49  ./scripts/build_bundle.py
+21835391a8296a19bb425afa0e4ff648c466c63550c408b278b6ba19d19f902f  ./scripts/build_challenge.py
 b269c1d3f1bf400e3757a3b0c395118c668392b347a806fd23b8599bcbb54dfb  ./scripts/build_dashboard.py
 82fd2b651eb1baf2a40055c18c988e7c2028ccbb8b440847f8218cc578b44253  ./scripts/chassis.py
 a3310482e138dd605e810da1693062f5095d56000c2504c043c7dde7c7f5e7ba  ./scripts/check_lab.py
@@ -322,7 +322,7 @@ a3310482e138dd605e810da1693062f5095d56000c2504c043c7dde7c7f5e7ba  ./scripts/chec
 607f9bf246693ef946c54f8d9183662683c3a59bb9864340a1a57654367e64e5  ./scripts/factory-build.sh
 09625bdd016ca1373a393ceea052b900450605e0b873ee5eb4dd57ae5f001d7a  ./scripts/factory_setup.py
 793bebbe98b44a07ced265b134c529fe3b05c11adc3a585044a12028c9c761bc  ./scripts/factory_web.py
-222481b5d9266632f10e499d2e2e9207232eb0b3ccc651f18db5af3d32493bf6  ./scripts/new_lab.py
+f9376e257743d3ad96ab42596c7b96de6fa42d17a0e5c22d7fa164d476a78f51  ./scripts/new_lab.py
 faf3a716bfd23ab9b49212e89dccce42493f6823741cfe5c134cbf5bace13b8e  ./scripts/run-lab.sh
 abdf579dd0a9ef3559bcc2eb20d0ff9f5ad47f2058f0ecdd88f241a4dba463e5  ./scripts/score_findings.py
 9021893c8e206b8d7c78f6cf2e2bbd40c7e931b66f1c6c5b0e504437011263c4  ./scripts/select_challenge.py
@@ -345,9 +345,9 @@ ce6f203cf717f450cf10a4b1a0ff4f3ef501c33d7907e8b61d85688ebc4fb29b  ./templates/qa
 9a048d9fba1f29c13bfca039e9d903063f7ed5e76d67fc95eda0bf049d8dccad  ./templates/run-request.json
 78542d17ff9e8d896dc4c6b61cf87954fde15aeefd41ebd1fadb4da3b9e20496  ./templates/state.json
 3f20b15754af667b1c99af1e6a635c79d8f470a2454711dfdb5566b76cb70e19  ./templates/vulnerability-card.md
-8099bdf7b554be438f7d8e0e33e42e602ea6d9a5155c2953dbe03b801c681e72  ./tests/test_build_challenge.py
+21d6e255a01d190a3412ec2153160065c3a3272852eb5f2b776ba123c6544ee7  ./tests/test_build_challenge.py
 e842e722172ecf3ec4ad30339072de93ab4839ed91dbcaa31b0467eb5d8b6d92  ./tests/test_build_dashboard.py
-d9cd36d1af8a5bfe35f3bb1862bc97e207da19b62abdbd37a8653cce82af6771  ./tests/test_chassis.py
+0acf91fd3676f64719c82b47eec004f4e7e9e8825dbd201f14ea40940f167f96  ./tests/test_chassis.py
 735f3f78e530e322145abe7b5b65ffa731a480ffb4cd442b431eba4fae5b2c10  ./tests/test_check_lab.py
 5289f7738af6445dd7b491ad130b81192a3868ad862e82c1a1121849918b0f31  ./tests/test_check_presentation.py
 90925287d4518de36d05a9c46771ac1698625e0be6bb31c517edf78882915ac7  ./tests/test_deployment.py

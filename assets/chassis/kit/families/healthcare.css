@@ -1,0 +1,192 @@
+/* Three healthcare products share the health theme and then diverge. */
+body.family-healthcare .topbar__nav > a {
+  display: none;
+}
+
+body.family-healthcare .care-main,
+body.family-healthcare .care-hero {
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 28px 0 48px;
+  box-sizing: border-box;
+}
+
+body.family-healthcare .care-nav,
+body.family-healthcare .care-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 24px;
+}
+
+body.family-healthcare .care-nav a,
+body.family-healthcare .care-rail a {
+  text-decoration: none;
+}
+
+body.family-healthcare .care-kicker,
+body.family-healthcare .care-note {
+  color: #3f5c58;
+}
+
+body.family-healthcare .care-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 24px;
+}
+
+body.family-healthcare .care-metrics article {
+  padding: 14px 16px;
+  background: #f4faf8;
+}
+
+body.family-healthcare .care-metrics strong {
+  display: block;
+  font-size: 28px;
+}
+
+body.family-healthcare .care-form {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+  max-width: 420px;
+}
+
+body.family-healthcare table.care-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+body.family-healthcare table.care-table th,
+body.family-healthcare table.care-table td {
+  text-align: left;
+  padding: 8px 6px;
+  border-bottom: 1px solid #d5e4e1;
+  vertical-align: top;
+}
+
+body.family-healthcare .care-activity {
+  padding-left: 18px;
+}
+
+body.family-healthcare .care-activity span {
+  color: #3f5c58;
+  margin-right: 8px;
+}
+
+body.family-healthcare.variant-meridian {
+  background: #f7fbfa;
+  color: #1d3330;
+  font-size: 18px;
+}
+
+body.family-healthcare.variant-meridian h1 {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+body.family-healthcare.variant-meridian .care-hero {
+  background: #e7f4f1;
+  padding: 28px;
+}
+
+body.family-healthcare.variant-aster {
+  background: #f4f6f8;
+  color: #1c2430;
+  font-size: 14px;
+}
+
+body.family-healthcare.variant-aster .care-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+  min-height: 70vh;
+  min-width: 0;
+}
+
+body.family-healthcare.variant-aster .care-main,
+body.family-healthcare .care-rail a {
+  min-width: 0;
+  max-width: 100%;
+}
+
+body.family-healthcare.variant-aster .care-rail {
+  display: grid;
+  align-content: start;
+  background: #1c3340;
+  padding: 20px 16px;
+}
+
+body.family-healthcare.variant-aster .care-rail a {
+  color: #e7eef2;
+}
+
+body.family-healthcare.variant-aster .care-main {
+  width: auto;
+  margin: 0;
+  padding: 20px 24px 40px;
+}
+
+body.family-healthcare.variant-helix {
+  background: #102027;
+  color: #e6eef1;
+}
+
+body.family-healthcare.variant-helix .topbar,
+body.family-healthcare.variant-helix .site-footer {
+  background: #0b171c;
+  color: #e6eef1;
+}
+
+body.family-healthcare.variant-helix .care-nav {
+  background: #16323c;
+}
+
+body.family-healthcare.variant-helix .care-nav a,
+body.family-healthcare.variant-helix a {
+  color: #d5efe8;
+}
+
+body.family-healthcare.variant-helix .care-metrics article,
+body.family-healthcare.variant-helix .care-hero {
+  background: #16323c;
+}
+
+body.family-healthcare.variant-helix .care-kicker,
+body.family-healthcare.variant-helix .care-note,
+body.family-healthcare.variant-helix .care-activity span {
+  color: #b7cdc8;
+}
+
+body.family-healthcare.variant-helix table.care-table th,
+body.family-healthcare.variant-helix table.care-table td {
+  border-bottom-color: #2a4a55;
+}
+
+body.family-healthcare.variant-helix input,
+body.family-healthcare.variant-helix select {
+  background: #16323c;
+  color: #e6eef1;
+  border: 1px solid #2a4a55;
+}
+
+body.family-healthcare.variant-helix .bank-chart text {
+  fill: #e6eef1;
+}
+
+@media (max-width: 800px) {
+  body.family-healthcare .care-main,
+  body.family-healthcare .care-hero {
+    width: calc(100% - 24px);
+  }
+
+  body.family-healthcare .care-metrics,
+  body.family-healthcare.variant-aster .care-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.family-healthcare table.care-table {
+    display: block;
+    overflow-x: auto;
+  }
+}

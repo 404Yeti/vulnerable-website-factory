@@ -1,8 +1,8 @@
 # 16 — Banking fidelity reference
 
 The banking industry is one fidelity slice. Ecommerce is described in
-`references/17-ecommerce-fidelity.md`. Other industries still generate the previous
-chassis scaffold. Challenge difficulty stays in `lab.json` and the lab card. The application
+`references/17-ecommerce-fidelity.md` and `references/18-healthcare-fidelity.md`. Other
+industries still generate the previous chassis scaffold. Challenge difficulty stays in `lab.json` and the lab card. The application
 spec is separate, in `artifacts/app-spec.json`.
 
 ## What is generated

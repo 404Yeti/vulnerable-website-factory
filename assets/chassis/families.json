@@ -44,12 +44,20 @@
     {
       "id": "healthcare",
       "label": "Healthcare",
-      "implemented": false,
-      "layouts": ["chart"],
-      "nav": ["chart"],
-      "typography": ["clinical"],
-      "density": ["comfortable"],
-      "personality": ["calm"]
+      "implemented": true,
+      "layouts": ["portal", "clinic", "lab"],
+      "nav": ["portal", "rail", "ops"],
+      "typography": ["clinical", "compact", "operational"],
+      "density": ["comfortable", "dense", "compact"],
+      "personality": ["welcoming", "clinical", "operational"],
+      "defaults": {
+        "layout": "portal",
+        "nav": "portal",
+        "typography": "clinical",
+        "density": "comfortable",
+        "personality": "welcoming"
+      },
+      "variants": ["meridian", "aster", "helix"]
     },
     {
       "id": "logistics",

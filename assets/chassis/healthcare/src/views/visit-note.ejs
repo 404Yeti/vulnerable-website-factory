@@ -1,0 +1,6 @@
+<%- include('partials/head', { title: note.title }) %>
+<h1><%= note.title %></h1>
+<p><%= note.patient_mrn %> · <%= note.visited_at %> · <%= note.status %></p>
+<p><%= note.notes %></p>
+<p>Billed <%= money(note.amount_cents) %></p>
+<%- include('partials/foot') %>

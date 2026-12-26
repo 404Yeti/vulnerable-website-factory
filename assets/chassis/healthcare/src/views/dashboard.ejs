@@ -1,0 +1,35 @@
+<%- include('partials/head', { title: 'Overview' }) %>
+<% if (brand.variant === 'aster') { %>
+<p class="care-kicker">Clinic overview</p>
+<h1><%= displayName %></h1>
+<p>Patient counts, open referrals and recent activity come from stored clinic records.</p>
+<section class="care-metrics">
+  <article><span>Patients</span><strong><%= patients %></strong></article>
+  <article><span>Open referrals</span><strong><%= openReferrals %></strong></article>
+  <article><span>Upcoming visits</span><strong><%= upcoming %></strong></article>
+</section>
+<% } else if (brand.variant === 'helix') { %>
+<p class="care-kicker">Laboratory overview</p>
+<h1><%= displayName %></h1>
+<p>Orders in process and released reports are counted from stored laboratory rows.</p>
+<section class="care-metrics">
+  <article><span>Orders in process</span><strong><%= inProcess %></strong></article>
+  <article><span>Reported orders</span><strong><%= reported %></strong></article>
+  <article><span>Documents</span><strong><%= documents %></strong></article>
+</section>
+<% } else { %>
+<p class="care-kicker">Patient overview</p>
+<h1><%= displayName %></h1>
+<p>Upcoming visits, documents and open bills are counted from records stored for this account.</p>
+<section class="care-metrics">
+  <article><span>Upcoming visits</span><strong><%= upcoming %></strong></article>
+  <article><span>Documents</span><strong><%= documents %></strong></article>
+  <article><span>Open bills</span><strong><%= openBills %></strong></article>
+</section>
+<% } %>
+<ul class="care-activity">
+  <% recent.forEach(function (row) { %>
+    <li><span><%= row.created_at %></span> <%= row.summary %></li>
+  <% }) %>
+</ul>
+<%- include('partials/foot') %>

@@ -1,0 +1,8 @@
+<%- include('partials/head', { title: 'Notifications' }) %>
+<h1>Notifications</h1>
+<ul class="care-activity">
+  <% rows.forEach(function (row) { %>
+    <li><span><%= row.created_at %></span> <%= row.body %></li>
+  <% }) %>
+</ul>
+<%- include('partials/foot') %>

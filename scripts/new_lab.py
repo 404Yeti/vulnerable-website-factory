@@ -34,6 +34,7 @@ import chassis  # noqa: E402
 SCAFFOLD = ROOT / "assets" / "chassis" / "scaffold"
 BANKING = ROOT / "assets" / "chassis" / "banking"
 ECOMMERCE = ROOT / "assets" / "chassis" / "ecommerce"
+HEALTHCARE = ROOT / "assets" / "chassis" / "healthcare"
 FAMILIES = ROOT / "assets" / "chassis" / "families.json"
 TAXONOMY = ROOT / "coverage" / "taxonomy.json"
 
@@ -314,6 +315,42 @@ ECOMMERCE_VARIANTS = {
     },
 }
 
+HEALTHCARE_VARIANTS = {
+    "meridian": {
+        "product": "Meridian Health",
+        "tagline": "Visits, records and bills for one patient",
+        "layout": "portal",
+        "nav": "portal",
+        "typography": "clinical",
+        "density": "comfortable",
+        "personality": "welcoming",
+        "home": "/appointments",
+        "headline": "Book a visit, read the record, and see the bill that belongs to it.",
+    },
+    "aster": {
+        "product": "Aster Clinical",
+        "tagline": "A clinic desk for patients, schedules and referrals",
+        "layout": "clinic",
+        "nav": "rail",
+        "typography": "compact",
+        "density": "dense",
+        "personality": "clinical",
+        "home": "/patients",
+        "headline": "Find the patient, keep the schedule, and move the referral.",
+    },
+    "helix": {
+        "product": "Helix Diagnostics",
+        "tagline": "Laboratory orders from collection to report",
+        "layout": "lab",
+        "nav": "ops",
+        "typography": "operational",
+        "density": "compact",
+        "personality": "operational",
+        "home": "/lab-orders",
+        "headline": "Track the specimen, store the result, and release the report.",
+    },
+}
+
 
 def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, product: str | None = None,
              force: bool = False, variant: str | None = None) -> list[Path]:
@@ -363,8 +400,26 @@ def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, prod
         ctx["personality"] = profile["personality"]
         ctx["home"] = profile["home"]
         ctx["headline"] = profile["headline"]
+    elif industry == "healthcare":
+        chosen = variant or "meridian"
+        if chosen not in HEALTHCARE_VARIANTS:
+            raise ValueError(f"unknown healthcare variant {chosen!r}")
+        profile = HEALTHCARE_VARIANTS[chosen]
+        if product is None:
+            ctx["product"] = _js(profile["product"])
+            ctx["cookie"] = re.sub(r"[^a-z0-9]", "", profile["product"].lower()) + ".sid"
+            ctx["internal_org"] = _js(profile["product"] + " Internal")
+        ctx["tagline"] = _js(profile["tagline"])
+        ctx["variant"] = chosen
+        ctx["layout"] = profile["layout"]
+        ctx["nav_style"] = profile["nav"]
+        ctx["typography"] = profile["typography"]
+        ctx["density"] = profile["density"]
+        ctx["personality"] = profile["personality"]
+        ctx["home"] = profile["home"]
+        ctx["headline"] = profile["headline"]
     elif variant:
-        raise ValueError(f"variant {variant!r} is only used for banking and ecommerce")
+        raise ValueError(f"variant {variant!r} is only used for banking, ecommerce and healthcare")
     written: list[Path] = []
     for src in sorted(SCAFFOLD.rglob("*")):
         if not src.is_file():
@@ -377,6 +432,8 @@ def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, prod
         written.extend(_apply_overlay(out, ctx, BANKING))
     elif industry == "ecommerce":
         written.extend(_apply_overlay(out, ctx, ECOMMERCE))
+    elif industry == "healthcare":
+        written.extend(_apply_overlay(out, ctx, HEALTHCARE))
     (out / "oracle" / "oracle.py").chmod(0o755)
     slot = out / "src" / "slots" / f"{ctx['slot_file']}.secure.js"
     slot.parent.mkdir(parents=True, exist_ok=True)
@@ -397,6 +454,10 @@ def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, prod
     elif industry == "ecommerce":
         spec_path = out / "artifacts" / "app-spec.json"
         spec_path.write_text(json.dumps(_ecommerce_spec(vuln_class, difficulty, ctx), indent=2) + "\n", encoding="utf-8")
+        written.append(spec_path)
+    elif industry == "healthcare":
+        spec_path = out / "artifacts" / "app-spec.json"
+        spec_path.write_text(json.dumps(_healthcare_spec(vuln_class, difficulty, ctx), indent=2) + "\n", encoding="utf-8")
         written.append(spec_path)
     return written
 
@@ -508,6 +569,68 @@ def _ecommerce_spec(vuln_class: str, difficulty: str, ctx: dict[str, str]) -> di
     }
 
 
+def _healthcare_spec(vuln_class: str, difficulty: str, ctx: dict[str, str]) -> dict:
+    profile = HEALTHCARE_VARIANTS[ctx["variant"]]
+    pages = {
+        "meridian": [
+            "/appointments", "/visit-notes", "/documents", "/prescriptions", "/billing",
+            "/notifications", "/activity", "/reports", "/settings", "/dashboard",
+        ],
+        "aster": [
+            "/patients", "/schedule", "/departments", "/visit-notes", "/referrals",
+            "/appointments", "/activity", "/reports", "/settings", "/dashboard",
+        ],
+        "helix": [
+            "/lab-orders", "/specimens", "/results", "/reports", "/activity",
+            "/settings", "/dashboard", "/visit-notes",
+        ],
+    }
+    workflows = {
+        "meridian": [
+            "Book an open appointment, refuse a second booking of that time, then cancel or reschedule",
+            "Download a stored document and see the download recorded",
+            "Save account details and see the display name on the overview",
+        ],
+        "aster": [
+            "Search and filter the patient directory and open page 2",
+            "File a referral and refuse an invalid status change",
+            "Book a visit and see the schedule follow the stored appointment",
+        ],
+        "helix": [
+            "Search and filter laboratory orders and open page 2",
+            "Advance a specimen and refuse an invalid status change",
+            "Release a report and see the activity history record the workflow",
+        ],
+    }
+    modules = {
+        "meridian": ["appointments", "scheduling", "records", "documents", "prescriptions", "billing", "notifications", "settings", "activity", "reports"],
+        "aster": ["patients", "search", "filter", "pagination", "schedule", "departments", "records", "referrals", "appointments", "reports", "activity"],
+        "helix": ["lab-orders", "search", "filter", "pagination", "specimens", "results", "reports", "activity", "settings"],
+    }
+    return {
+        "company": ctx["product"],
+        "product": ctx["product"],
+        "industry": "healthcare",
+        "family": "healthcare",
+        "variant": ctx["variant"],
+        "branding": {
+            "layout": profile["layout"],
+            "nav": profile["nav"],
+            "typography": profile["typography"],
+            "density": profile["density"],
+            "personality": profile["personality"],
+        },
+        "fidelity": {
+            "home": profile["home"],
+            "pages": pages[ctx["variant"]],
+            "workflows": workflows[ctx["variant"]],
+            "modules": modules[ctx["variant"]],
+            "min_records": 24,
+        },
+        "challenge": {"class": vuln_class, "difficulty": difficulty, "slot": ctx["slot_id"]},
+    }
+
+
 def agent_prompt(lab: Path) -> str:
     """The build prompt for a generated lab: only the work that is left, with exact paths."""
     meta = json.loads((lab / "artifacts" / "lab.json").read_text(encoding="utf-8"))
@@ -542,11 +665,15 @@ def agent_prompt(lab: Path) -> str:
         *(
             [
                 "2. Product: this lab is already a complete "
-                + ("banking" if meta["industry"] == "banking" else "ecommerce")
+                + (
+                    "banking" if meta["industry"] == "banking"
+                    else "ecommerce" if meta["industry"] == "ecommerce"
+                    else "healthcare"
+                )
                 + " product. Keep the pages, workflows and "
                 "design family. Change src/app.js only to call the slot.",
             ]
-            if meta["industry"] in {"banking", "ecommerce"} else
+            if meta["industry"] in {"banking", "ecommerce", "healthcare"} else
             [
                 "2. Product: make it a believable product. Rewrite the landing copy, the dashboard and styles for the "
                 "story, and add the page or panel the feature lives in (src/views, public/styles.css). Keep the theme.",
@@ -568,7 +695,7 @@ def agent_prompt(lab: Path) -> str:
         f"  python3 {ROOT / 'scripts' / 'verify_lab.py'} {lab_abs}",
         *(
             [f"  python3 {ROOT / 'scripts' / 'check_fidelity.py'} --url http://127.0.0.1:3000 --out {lab_abs}/artifacts/fidelity --lab {lab_abs}"]
-            if meta["industry"] in {"banking", "ecommerce"} else []
+            if meta["industry"] in {"banking", "ecommerce", "healthcare"} else []
         ),
         "Report the two results briefly.",
     ]
@@ -587,14 +714,17 @@ def main(argv: list[str] | None = None) -> int:
                     help="banking layout variant: northgate, harbourline or marrow")
     ap.add_argument("--ecommerce-variant", choices=sorted(ECOMMERCE_VARIANTS),
                     help="ecommerce variant: lumen, keel or folio")
+    ap.add_argument("--healthcare-variant", choices=sorted(HEALTHCARE_VARIANTS),
+                    help="healthcare variant: meridian, aster or helix")
     args = ap.parse_args(argv)
-    if args.banking_variant and args.ecommerce_variant:
-        print("error: choose either --banking-variant or --ecommerce-variant", file=sys.stderr)
+    chosen = [flag for flag in (args.banking_variant, args.ecommerce_variant, args.healthcare_variant) if flag]
+    if len(chosen) > 1:
+        print("error: choose only one of --banking-variant, --ecommerce-variant or --healthcare-variant", file=sys.stderr)
         return 2
     try:
         files = generate(args.out, args.vuln_class, args.industry, args.difficulty,
                          product=args.product, force=args.force,
-                         variant=args.banking_variant or args.ecommerce_variant)
+                         variant=args.banking_variant or args.ecommerce_variant or args.healthcare_variant)
     except (ValueError, KeyError, FileExistsError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

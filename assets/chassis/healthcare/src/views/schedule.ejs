@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: 'Schedule' }) %>
+<h1>Schedule</h1>
+<p class="care-kicker">The board reads active appointments. A cancelled visit leaves the time open.</p>
+<table class="care-table">
+  <thead><tr><th>When</th><th>Clinician</th><th>Department</th><th>Booking</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><%= row.starts_at %></td>
+        <td><%= row.clinician_name %></td>
+        <td><%= row.department_name %></td>
+        <td><%= row.status ? row.status + ' · ' + row.patient_mrn : 'Open' %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

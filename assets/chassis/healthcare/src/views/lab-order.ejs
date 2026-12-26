@@ -1,0 +1,16 @@
+<%- include('partials/head', { title: order.accession }) %>
+<h1><%= order.title %></h1>
+<% if (notice) { %><p class="care-note"><%= notice %></p><% } %>
+<p><%= order.accession %> · <%= order.patient_mrn %> · <%= order.status %> · <%= money(order.amount_cents) %></p>
+<% if (specimen) { %><p>Specimen <%= specimen.accession %> is <%= specimen.status %>.</p><% } %>
+<% next.forEach(function (status) { %>
+  <form method="post" action="/lab-orders/<%= order.id %>/status">
+    <input type="hidden" name="status" value="<%= status %>">
+    <button class="btn btn--primary" type="submit">Mark <%= status %></button>
+  </form>
+<% }) %>
+<form method="post" action="/lab-orders/<%= order.id %>/status">
+  <input type="hidden" name="status" value="reported">
+  <button class="btn btn--ghost" type="submit">Release report now</button>
+</form>
+<%- include('partials/foot') %>

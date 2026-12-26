@@ -223,6 +223,18 @@ class ChassisDockerEndToEnd(unittest.TestCase):
             ok, out = build_challenge.run_fidelity(lab)
             self.assertTrue(ok, out)
 
+    def test_healthcare_lab_passes_the_fidelity_gate(self) -> None:
+        import build_challenge
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = Path(tmp) / "meridian-v04-easy"
+            new_lab.generate(lab, "V04", "healthcare", "easy", variant="meridian")
+            finish_v04(lab)
+            verified = verify_lab.verify(lab)
+            self.assertTrue(verified["passed"], verified)
+            ok, out = build_challenge.run_fidelity(lab)
+            self.assertTrue(ok, out)
+
     def test_ecommerce_lab_passes_the_fidelity_gate(self) -> None:
         import build_challenge
 
