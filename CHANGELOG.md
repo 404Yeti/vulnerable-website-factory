@@ -1,8 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.13.0 — 2026-12-26
 
 ### Added
+
+- Application planning. `scripts/plan_app.py` turns a business requirement into a
+  composition specification by selecting modules the registry already describes.
+  The planner validates the specification before composition, rejects unsupported
+  modules and excluded workflows, and can ask for a bounded correction. Five
+  fictional requirements were planned locally: Northline Bikes, Quiet Rooms,
+  Cedar Yard and Quay Print Studio composed and passed a functional check.
+  Lantern Desk was recorded as unsupported because monthly billing is not a
+  composed module. One-click defaults and the factory interface are unchanged.
 
 - Composition generalizability. The same composer writes Atlas Equipment and Haven Studios
   from separate specifications, without naming either application. Atlas reuses catalog,

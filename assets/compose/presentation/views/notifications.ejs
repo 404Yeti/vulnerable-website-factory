@@ -1,0 +1,15 @@
+<%- include('partials/head', { title: 'Inbox' }) %>
+<p class="plan-kicker">Inbox</p>
+<h1>Notifications</h1>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (!rows.length) { %>
+  <p>Your inbox is empty.</p>
+<% } else { %>
+  <form method="post" action="/notifications/read"><button class="btn btn--secondary" type="submit">Mark all read</button></form>
+  <ul>
+    <% rows.forEach(function (row) { %>
+      <li><%= row.created_at %> · <%= row.body %><% if (row.read_at) { %> · read<% } %></li>
+    <% }) %>
+  </ul>
+<% } %>
+<%- include('partials/foot') %>

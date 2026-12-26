@@ -1,0 +1,13 @@
+<%- include('partials/head', { title: 'Activity' }) %>
+<p class="plan-kicker">Activity</p>
+<h1>Activity</h1>
+<% if (!rows.length) { %>
+  <p>No activity recorded for this account.</p>
+<% } else { %>
+  <ul>
+    <% rows.forEach(function (row) { %>
+      <li><%= row.created_at %> · <%= row.kind %> · <%= row.summary %></li>
+    <% }) %>
+  </ul>
+<% } %>
+<%- include('partials/foot') %>

@@ -1,0 +1,21 @@
+<%- include('partials/head', { title: 'Home' }) %>
+<p class="plan-kicker">Home</p>
+<h1><%= displayName || brand.product %></h1>
+<p>Counts below come from the records stored for this account.</p>
+<section class="plan-metrics">
+  <article><span>Open reservations</span><strong><%= reservations %></strong></article>
+  <article><span>Open records</span><strong><%= jobs %></strong></article>
+  <article><span>Orders</span><strong><%= orders %></strong></article>
+  <article><span>Spend</span><strong><%= spend %></strong></article>
+</section>
+<h2>Recent activity</h2>
+<% if (!recent.length) { %>
+  <p>No activity yet.</p>
+<% } else { %>
+  <ul>
+    <% recent.forEach(function (row) { %>
+      <li><%= row.created_at %> · <%= row.summary %></li>
+    <% }) %>
+  </ul>
+<% } %>
+<%- include('partials/foot') %>

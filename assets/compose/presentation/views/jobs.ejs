@@ -1,0 +1,31 @@
+<%- include('partials/head', { title: 'Jobs' }) %>
+<p class="plan-kicker">Jobs</p>
+<h1>Jobs</h1>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (!reservations.length) { %>
+  <p>Reserve a time before opening a job.</p>
+<% } else { %>
+  <form class="plan-form" method="post" action="/jobs">
+    <label for="title">Job title</label>
+    <input class="input" id="title" name="title" maxlength="80" required>
+    <label for="reservation_id">Reservation</label>
+    <select class="input" id="reservation_id" name="reservation_id" required>
+      <% reservations.forEach(function (row) { %>
+        <option value="<%= row.id %>"><%= row.reference %></option>
+      <% }) %>
+    </select>
+    <label for="notes">Notes</label>
+    <input class="input" id="notes" name="notes" maxlength="240">
+    <button class="btn btn--primary" type="submit">Open job</button>
+  </form>
+<% } %>
+<% if (!rows.length) { %>
+  <p>No jobs on this account.</p>
+<% } else { %>
+  <ul>
+    <% rows.forEach(function (row) { %>
+      <li><a href="/jobs/<%= row.id %>"><%= row.title %></a> · <%= row.status %></li>
+    <% }) %>
+  </ul>
+<% } %>
+<%- include('partials/foot') %>
