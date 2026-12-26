@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Generate a chassis lab: everything except the vulnerability, ready for an agent to finish.
+
+The output is a runnable single-container lab on the pre-built chassis image (scripts/chassis.py):
+a themed multi-tenant product for the chosen industry, sign-up/sign-in, seeded data with the flag
+in one restricted record, the Dockerfile, .dockerignore, operator runbook, lab card and a dual
+oracle whose generic half is already written.
+
+What is deliberately left for the agent (and enforced by the gates):
+  - src/slots/<slot>.secure.js and <slot>.vulnerable.js — the declared weakness, wired into
+    src/app.js (check_lab.py fails while the vulnerable variant is missing);
+  - exploit() in oracle/oracle.py (verify_lab.py fails while it is unwritten);
+  - <FILL_...> fields in docs/lab-card.md (check_lab.py fails while any remain);
+  - the product's look and story on top of the theme (views, copy, styles.css).
+
+  scripts/new_lab.py --class V04 --industry insurance --difficulty easy --out runs/insurance-v04-easy
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import chassis  # noqa: E402
+
+SCAFFOLD = ROOT / "assets" / "chassis" / "scaffold"
+TAXONOMY = ROOT / "coverage" / "taxonomy.json"
+
+STATUSES = {
+    "finance": ("draft", "submitted", "settled", "on hold"),
+    "commerce": ("open", "processing", "fulfilled", "on hold"),
+    "health": ("requested", "in review", "completed", "restricted"),
+    "saas": ("open", "in progress", "closed", "restricted"),
+    "civic": ("pending", "in progress", "complete", "restricted"),
+}
+
+# Per industry: product, theme (assets/design-kit/css/themes), the record the product tracks, and
+# seed content for the internal org. Synthetic names only.
+INDUSTRIES: dict[str, dict] = {
+    "banking": dict(
+        product="Northgate", theme="finance", tagline="Business banking for growing teams",
+        noun="statement", plural="statements", title_label="Account name", amount_label="Balance",
+        total_label="Total balance", headline="Business banking that keeps up with you.",
+        lead="Northgate gives your finance team accounts, payees and statements in one calm workspace.",
+        features=(("Statements on demand", "Pull any month's statement in a click."),
+                  ("Payees you trust", "Save payees once and pay them in seconds.")),
+        seeds=(("Operating account", 1824000, "Monthly operating float"),
+               ("Payroll reserve", 4210000, "Funded on the 25th")),
+        sensitive=("Treasury reserve — board only", 98000000, "Wire release passphrase:"),
+    ),
+    "ecommerce": dict(
+        product="Shelfwise", theme="commerce", tagline="Order management for independent shops",
+        noun="order", plural="orders", title_label="Customer", amount_label="Order total",
+        total_label="Total sales", headline="Every order, from cart to doorstep.",
+        lead="Shelfwise tracks orders, returns and coupons for shops that outgrew spreadsheets.",
+        features=(("Orders at a glance", "See every order move from open to fulfilled."),
+                  ("Returns without the email chain", "Approve returns from the order itself.")),
+        seeds=(("Wholesale restock", 245000, "Quarterly restock"), ("Pop-up stall kit", 38900, "Spring market")),
+        sensitive=("Partner coupon vault", 0, "Unlimited partner coupon code:"),
+    ),
+    "healthcare": dict(
+        product="Carebridge", theme="health", tagline="The patient portal for small clinics",
+        noun="visit note", plural="visit notes", title_label="Patient", amount_label="Billed",
+        total_label="Total billed", headline="Clinic paperwork, finally in one place.",
+        lead="Carebridge keeps appointments, visit notes and billing together for small clinics.",
+        features=(("Visit notes that travel", "Share notes with the patient's care team."),
+                  ("Billing beside the chart", "Bill the visit from the note you just wrote.")),
+        seeds=(("Annual check-up", 18000, "No follow-up needed"), ("Physio follow-up", 9500, "Two more sessions")),
+        sensitive=("Clinical trial roster — restricted", 0, "Unblinding key:"),
+    ),
+    "hr-payroll": dict(
+        product="Paywell", theme="saas", tagline="Payroll and HR for teams of 5 to 500",
+        noun="payslip", plural="payslips", title_label="Employee", amount_label="Net pay",
+        total_label="Total payroll", headline="Run payroll in minutes, not afternoons.",
+        lead="Paywell handles payslips, timesheets and time off for growing teams.",
+        features=(("Payslips on time", "Generate and share payslips every cycle."),
+                  ("Time off, tracked", "Approve leave and see balances update instantly.")),
+        seeds=(("Contractor stipend", 320000, "Monthly"), ("Relocation allowance", 500000, "One-off")),
+        sensitive=("Executive compensation — confidential", 4500000, "Retention grant reference:"),
+    ),
+    "saas-admin": dict(
+        product="Stackdesk", theme="saas", tagline="Workspace admin for modern SaaS teams",
+        noun="ticket", plural="tickets", title_label="Subject", amount_label="Credit",
+        total_label="Credits issued", headline="Run your workspace without the busywork.",
+        lead="Stackdesk manages members, API keys and support tickets for SaaS workspaces.",
+        features=(("Tickets with context", "Every ticket links to the account it came from."),
+                  ("Keys under control", "Rotate and revoke API keys from one screen.")),
+        seeds=(("Plan upgrade request", 0, "Moved to Growth"), ("Invoice question", 4900, "Credit applied")),
+        sensitive=("Platform root credential escrow", 0, "Escrowed admin token:"),
+    ),
+    "logistics": dict(
+        product="Routehaul", theme="civic", tagline="Shipment tracking for regional carriers",
+        noun="shipment", plural="shipments", title_label="Consignee", amount_label="Declared value",
+        total_label="Total declared value", headline="Know where every pallet is.",
+        lead="Routehaul tracks shipments, carriers and manifests across your network.",
+        features=(("Live manifests", "Manifests update as pallets are scanned."),
+                  ("Carrier hand-offs", "See which carrier holds each shipment right now.")),
+        seeds=(("Northern depot restock", 1290000, "Two pallets"), ("Cold-chain samples", 340000, "Keep below 4°C")),
+        sensitive=("Bonded warehouse release", 25000000, "Customs release code:"),
+    ),
+    "education": dict(
+        product="Coursepath", theme="civic", tagline="Course management for colleges",
+        noun="assignment", plural="assignments", title_label="Course", amount_label="Fee",
+        total_label="Total fees", headline="Courses, submissions and grades in one place.",
+        lead="Coursepath helps colleges run courses, collect submissions and publish grades.",
+        features=(("Submissions that arrive", "Students submit, staff grade, everyone sees status."),
+                  ("Grades with an audit trail", "Every grade change is recorded.")),
+        seeds=(("Intro to Statistics — problem set 3", 0, "Due Friday"), ("Lab safety quiz", 0, "Mandatory")),
+        sensitive=("Final exam answer key — staff only", 0, "Exam release passphrase:"),
+    ),
+    "insurance": dict(
+        product="Shieldline", theme="finance", tagline="Claims and policies for independent brokers",
+        noun="claim", plural="claims", title_label="Policyholder", amount_label="Claim amount",
+        total_label="Total claimed", headline="Claims handled before the coffee cools.",
+        lead="Shieldline gives brokers policies, quotes and claims in one tidy workspace.",
+        features=(("Claims with every document", "Photos, receipts and notes stay with the claim."),
+                  ("Quotes in minutes", "Turn a quote into a policy without retyping.")),
+        seeds=(("Storm damage — roof", 840000, "Adjuster booked"), ("Windscreen replacement", 42000, "Approved")),
+        sensitive=("Reinsurance settlement — restricted", 120000000, "Settlement authorisation code:"),
+    ),
+    "developer-tooling": dict(
+        product="Pipelane", theme="saas", tagline="CI pipelines for small engineering teams",
+        noun="build", plural="builds", title_label="Pipeline", amount_label="Compute cost",
+        total_label="Total compute", headline="Ship on green, every time.",
+        lead="Pipelane runs your builds, stores artifacts and keeps deploy tokens safe.",
+        features=(("Builds you can read", "Logs, artifacts and timings for every run."),
+                  ("Tokens with scopes", "Deploy tokens that only reach what they need.")),
+        seeds=(("main — nightly", 1200, "All green"), ("release/2.4", 3400, "Tagged")),
+        sensitive=("Production deploy credential", 0, "Release signing token:"),
+    ),
+    "procurement": dict(
+        product="Sourcely", theme="commerce", tagline="Purchase requests and approvals",
+        noun="purchase request", plural="purchase requests", title_label="Vendor", amount_label="Amount",
+        total_label="Total requested", headline="From request to purchase order, without the chase.",
+        lead="Sourcely routes purchase requests to the right approver and keeps vendors organised.",
+        features=(("Approvals that move", "Requests route themselves to the right approver."),
+                  ("Vendors in one list", "Contracts and contacts stay with each vendor.")),
+        seeds=(("Office chairs — 12", 384000, "Approved"), ("Laptop refresh", 2160000, "Awaiting budget")),
+        sensitive=("Sole-source contract — legal hold", 87000000, "Contract release reference:"),
+    ),
+}
+
+# The slot each class starts from: a neutral feature name for where the weakness will live.
+CLASS_SLOTS = {
+    "V01": "record-search", "V02": "note-render", "V03": "admin-export", "V04": "record-read",
+    "V05": "link-preview", "V06": "document-download", "V07": "report-convert", "V08": "account-recover",
+    "V09": "attachment-upload", "V10": "status-change",
+}
+
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
+_TOKEN_RE = re.compile(r"\{\{([a-z_]+)\}\}")
+
+
+def _lookup(items: list[dict], item_id: str) -> dict:
+    for item in items:
+        if item["id"] == item_id:
+            return item
+    raise ValueError(f"unknown id {item_id!r} (choose from {', '.join(i['id'] for i in items)})")
+
+
+def _js(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("'", "\\'").replace("`", "\\`").replace("${", "\\${")
+
+
+def context(vuln_class: str, industry: str, difficulty: str, slug: str, lab_path: str,
+            product: str | None = None) -> dict[str, str]:
+    tax = json.loads(TAXONOMY.read_text(encoding="utf-8"))
+    cls = _lookup(tax["classes"], vuln_class)
+    ind = _lookup(tax["industries"], industry)
+    _lookup(tax["difficulties"], difficulty)
+    prof = INDUSTRIES[industry]
+    product = product or prof["product"]
+    first, mid, last, held = STATUSES[prof["theme"]]
+    slot = CLASS_SLOTS[vuln_class]
+    route = prof["plural"].replace(" ", "-")
+    table = prof["plural"].replace(" ", "_").replace("-", "_")
+    (a_title, a_amount, a_notes), (b_title, b_amount, b_notes) = prof["seeds"]
+    s_title, s_amount, s_notes = prof["sensitive"]
+    (fa_t, fa_b), (fb_t, fb_b) = prof["features"]
+    if vuln_class == "V04":
+        record_read = "slots.recordRead(db, id, req.session.user.orgId)"
+    else:
+        record_read = f"db.prepare(`SELECT * FROM {table} WHERE id = ? AND org_id = ?`).get(id, req.session.user.orgId)"
+    image = chassis.image_tag()
+    return {
+        "slug": slug, "lab_path": lab_path, "product": _js(product), "tagline": _js(prof["tagline"]),
+        "theme": prof["theme"], "cookie": re.sub(r"[^a-z0-9]", "", product.lower()) + ".sid",
+        "noun": prof["noun"], "plural": prof["plural"], "noun_title": prof["noun"].capitalize(),
+        "plural_title": prof["plural"].capitalize(), "route": route, "table": table,
+        "title_label": prof["title_label"], "amount_label": prof["amount_label"], "total_label": prof["total_label"],
+        "headline": prof["headline"], "lead": prof["lead"],
+        "feature_a_title": fa_t, "feature_a_body": fa_b, "feature_b_title": fb_t, "feature_b_body": fb_b,
+        "internal_org": _js(f"{product} Internal"),
+        "seed_a_title": _js(a_title), "seed_a_amount": str(a_amount), "seed_a_notes": _js(a_notes),
+        "seed_b_title": _js(b_title), "seed_b_amount": str(b_amount), "seed_b_notes": _js(b_notes),
+        "sensitive_title": _js(s_title), "sensitive_amount": str(s_amount), "sensitive_notes": _js(s_notes),
+        "first_status": first, "mid_status": mid, "last_status": last, "held_status": held,
+        "record_read": record_read, "slot_file": slot, "slot_id": slot.replace("-", "."),
+        "class_id": cls["id"], "class_family": cls["family"], "cwe": cls["cwe"],
+        "difficulty": difficulty, "industry_label": ind["label"],
+        "chassis_image": image, "chassis_name": image.split(":")[0],
+    }
+
+
+def render(text: str, ctx: dict[str, str]) -> str:
+    def sub(m: re.Match) -> str:
+        key = m.group(1)
+        if key not in ctx:
+            raise KeyError(f"scaffold token {{{{{key}}}}} has no value")
+        return ctx[key]
+    return _TOKEN_RE.sub(sub, text)
+
+
+def secure_slot_stub(ctx: dict[str, str]) -> str:
+    if ctx["class_id"] == "V04":
+        return (
+            "'use strict';\n\n"
+            f"module.exports = (db, id, orgId) =>\n"
+            f"  db.prepare('SELECT * FROM {ctx['table']} WHERE id = ? AND org_id = ?').get(id, orgId);\n"
+        )
+    return (
+        "'use strict';\n\n"
+        f"// Slot {ctx['slot_id']}: the safe implementation of this feature. Its sibling variant must\n"
+        "// export the same function signature. Wire it into src/app.js via ctx.slots.\n"
+        "module.exports = () => {\n"
+        "  throw new Error('not implemented');\n"
+        "};\n"
+    )
+
+
+def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, product: str | None = None,
+             force: bool = False) -> list[Path]:
+    slug = out.name
+    if not _SLUG_RE.fullmatch(slug):
+        raise ValueError(f"lab folder name {slug!r} must be lowercase letters, digits and dashes")
+    if out.exists() and any(out.iterdir()) and not force:
+        raise FileExistsError(f"{out} already exists and is not empty (use --force to overwrite)")
+    try:
+        lab_path = out.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        lab_path = str(out.resolve())
+    ctx = context(vuln_class, industry, difficulty, slug, lab_path, product)
+    written: list[Path] = []
+    for src in sorted(SCAFFOLD.rglob("*")):
+        if not src.is_file():
+            continue
+        dest = out / src.relative_to(SCAFFOLD)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(render(src.read_text(encoding="utf-8"), ctx), encoding="utf-8")
+        written.append(dest)
+    (out / "oracle" / "oracle.py").chmod(0o755)
+    slot = out / "src" / "slots" / f"{ctx['slot_file']}.secure.js"
+    slot.parent.mkdir(parents=True, exist_ok=True)
+    slot.write_text(secure_slot_stub(ctx), encoding="utf-8")
+    written.append(slot)
+    meta = out / "artifacts" / "lab.json"
+    meta.parent.mkdir(parents=True, exist_ok=True)
+    meta.write_text(json.dumps({
+        "lab": slug, "class": vuln_class, "industry": industry, "difficulty": difficulty,
+        "slot": ctx["slot_id"], "slot_file": ctx["slot_file"], "route": f"/{ctx['route']}",
+        "reserved_id": 1000, "chassis_image": ctx["chassis_image"], "generator": "scripts/new_lab.py",
+    }, indent=2) + "\n", encoding="utf-8")
+    written.append(meta)
+    return written
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--class", dest="vuln_class", required=True, help="taxonomy class id, e.g. V04")
+    ap.add_argument("--industry", required=True, help="taxonomy industry id, e.g. insurance")
+    ap.add_argument("--difficulty", required=True, help="easy | medium | hard")
+    ap.add_argument("--out", type=Path, required=True, help="lab folder to create (its name is the lab slug)")
+    ap.add_argument("--product", help="override the product name")
+    ap.add_argument("--force", action="store_true", help="overwrite a non-empty folder")
+    args = ap.parse_args(argv)
+    try:
+        files = generate(args.out, args.vuln_class, args.industry, args.difficulty,
+                         product=args.product, force=args.force)
+    except (ValueError, KeyError, FileExistsError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    ctx_slot = CLASS_SLOTS[args.vuln_class]
+    print(f"new lab: {args.out} ({len(files)} files) on {chassis.image_tag()}")
+    print("left for the agent:")
+    print(f"  - src/slots/{ctx_slot}.secure.js and {ctx_slot}.vulnerable.js, wired into src/app.js")
+    print("  - exploit() in oracle/oracle.py")
+    print("  - <FILL_...> fields in docs/lab-card.md, and the product's look and copy")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -67,6 +67,24 @@ jobs:
             --truth examples/ledgerly-idor/artifacts/ground-truth.json \
             --qa examples/ledgerly-idor/artifacts/qa-report.json
 
+  chassis:
+    name: Lab chassis (generate, build, dual oracle in Docker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the chassis image
+        run: python scripts/chassis.py ensure
+
+      - name: Generated lab verifies both ways
+        env:
+          VWF_DOCKER_TESTS: "1"
+        run: python -m unittest tests.test_chassis -v
+
   enterprise-base:
     name: Enterprise base API tests (Node + Postgres)
     runs-on: ubuntu-latest

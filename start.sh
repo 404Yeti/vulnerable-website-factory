@@ -69,6 +69,10 @@ if [ "$NO_BUILD" -eq 0 ]; then
   else
     "$PY" scripts/build_bundle.py >/dev/null && ok "dist/vulnerable-website-factory.full.md (rebuilt)"
   fi
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    echo; echo "Checking the lab chassis image (built once, reused by every lab):"
+    if "$PY" scripts/chassis.py ensure; then ok "chassis image ready"; else warn "chassis build failed — labs will build it on first deploy."; fi
+  fi
 fi
 
 # 3. Connect the AI. Skip if already connected unless --reconfigure.

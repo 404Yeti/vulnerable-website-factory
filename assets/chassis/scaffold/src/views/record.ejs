@@ -1,0 +1,6 @@
+<%- include('partials/head', { title: row.title }) %>
+<p><a href="/dashboard">← All {{plural}}</a></p>
+<section class="card record-page">
+  <%- include('record-panel', { row: row }) %>
+</section>
+<%- include('partials/foot') %>
