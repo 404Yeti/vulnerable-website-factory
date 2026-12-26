@@ -4022,9 +4022,8 @@ generation run only when selected explicitly.
 
 A composed application is a functional chassis lab. It is not a coverage-matrix
 challenge cell. Successful composed runs stay out of `coverage/registry.json`.
-A composed build that passes the functional check can be stood up with
-`--deploy`, which uses the same `run-lab.sh` path as a standard build and opens
-a Cloudflare quick tunnel.
+A composed build that passes the functional check stays local. `--deploy`
+exits before planning until acceptance testing enables composed deployment.
 
 ## Modes
 
@@ -4036,9 +4035,8 @@ a Cloudflare quick tunnel.
 
 Standard mode rejects `--variant` and a business requirement. Variant mode
 requires a known variant and rejects a variant from another industry. Composed
-mode requires a requirement. `--deploy` stands the accepted lab up after the
-functional check. A failed plan, validation, image build or functional check
-does not deploy.
+mode requires a requirement. `--deploy` exits before planning. A failed plan,
+validation, image build or functional check does not register the lab.
 
 The console keeps the same default button. Generation starts on Standard.
 Advanced composition options stay collapsed until variant or composed mode is
@@ -4125,8 +4123,8 @@ Harbourline, Marrow, Lumen, Keel, Folio, Meridian, Aster and Helix.
 
 ## Known limitations
 
-- A composed lab is not registered as a challenge. After a passing functional
-  check, `--deploy` stands it up and opens a Cloudflare quick tunnel.
+- A composed lab is not registered as a challenge. `--deploy` exits before
+  planning, so a passing composed lab is not stood up or opened on Cloudflare.
 - The local evaluation model still needs a placeholder shape. It invents record
   names, and Cedar Yard needed corrections before orders were selected.
 - Quiet Rooms, Northline Bikes and Cedar Yard used the layout slug `dashboard`.
@@ -4156,8 +4154,8 @@ reviewed, an acceptance pass should:
 7. Leave composed deployment disabled unless that acceptance pass is approved.
 
 The acceptance results are in `references/26-alpha-acceptance.md`. That pass
-left composed deployment disabled. The factory now stands a passing composed
-lab up and opens a Cloudflare URL when deployment is requested.
+left composed deployment disabled. Composed `--deploy` still exits before
+planning.
 
 ---
 

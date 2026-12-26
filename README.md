@@ -232,9 +232,10 @@ connected, and the live tunnel URL appears in the page when the lab is up.
 
 Generation stays on **Standard** unless **Reference variant** or **AI composed** is selected.
 Standard keeps the current defaults. Variant mode builds one existing application. Composed
-mode asks for a business requirement, then plans, validates, composes, functionally tests,
-stands up the lab, and opens a Cloudflare URL. See `references/25-factory-integration.md`
-and the alpha acceptance notes in `references/26-alpha-acceptance.md`.
+mode asks for a business requirement, then plans, validates, composes and functionally tests
+the application. Composed public deployment stays disabled. Standard builds write
+`timing.json` with setup, agent, retry, verify and total seconds. See
+`references/25-factory-integration.md` and `references/27-alpha-stabilization.md`.
 
 ```bash
 scripts/factory_setup.py          # once, to connect your AI (see above)

@@ -4,6 +4,19 @@
 
 ### Added
 
+- Standard stage timing. A chassis build records environment setup, chassis
+  cache utilization, generation, agent time, retries, changed files, factory
+  verification and total seconds in `timing.json`. The agent prompt points at
+  the configured validation Python and leaves the mandatory gates to the
+  factory, so the agent does not install a temporary Playwright environment or
+  rerun those gates. Composed public deployment is disabled again: `--deploy`
+  exits before planning, and the console composed command does not deploy.
+  Risk: an operator who expected a composed Cloudflare URL will get a local
+  accepted lab only. Tests: timing helpers, prompt gate ownership, composed
+  deploy refusal, factory mode commands.
+
+- Alpha stabilization findings. Standard and custom generation were measured
+
 - Alpha stabilization findings. Standard and custom generation were measured
   and compared with the reference applications. The findings, the proposed
   two-mode interface, and the acceptance plan are in

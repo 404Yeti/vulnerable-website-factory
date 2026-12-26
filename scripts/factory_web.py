@@ -188,7 +188,7 @@ def options_payload() -> dict:
             {"id": "composed", "label": "AI composed"},
         ],
         "variants": variants,
-        "composed_deploy": True,
+        "composed_deploy": False,
     }
 
 
@@ -252,14 +252,6 @@ def build_cmd(options: dict) -> list[str]:
         if not agent:
             raise ValueError("FACTORY_AGENT_CMD is not set; use Preview/dry run, or set it to your agent CLI")
         cmd += ["--agent-cmd", agent]
-        protocol = options.get("protocol")
-        if protocol is not None and protocol != "":
-            if not isinstance(protocol, str) or protocol not in VALID_PROTOCOLS:
-                raise ValueError(f"invalid protocol: {protocol!r} (must be one of {', '.join(VALID_PROTOCOLS)})")
-        if options.get("deploy", True):
-            cmd.append("--deploy")
-            if protocol and protocol != "auto":
-                cmd += ["--protocol", protocol]
         return cmd
     if mode == "variant":
         variant = options.get("variant")
@@ -897,8 +889,8 @@ pre{background:#0a0e16;border:1px solid var(--line);border-radius:8px;padding:12
   <details class="advanced" id="advanced">
     <summary>Advanced composition options</summary>
     <div id="variantbox" class="hidden" style="margin-top:10px"><label for="variant">Reference variant</label><select id="variant"><option value="">Choose a variant</option></select></div>
-    <div id="composebox" class="hidden" style="margin-top:10px"><label for="requirement">Business requirement</label><textarea id="requirement" maxlength="4000" placeholder="Describe the application to plan, build, and open."></textarea>
-    <p class="muted" id="composednote" style="margin-top:8px">Composed mode plans, validates, composes, functionally tests, stands up the application, and opens a Cloudflare URL.</p></div>
+    <div id="composebox" class="hidden" style="margin-top:10px"><label for="requirement">Business requirement</label><textarea id="requirement" maxlength="4000" placeholder="Describe the application to plan and build."></textarea>
+    <p class="muted" id="composednote" style="margin-top:8px">Composed mode plans, validates, composes and functionally tests the application. It does not deploy.</p></div>
   </details>
   <div class="controls">
     <button class="primary" id="build" type="button">Build &amp; deploy</button>
@@ -938,7 +930,7 @@ async function fetchJson(url,opts){const r=await fetch(url,opts);let d={};try{d=
 let VARIANTS=[];
 async function loadOpts(){try{const d=await fetchJson('api/options');opt($('#industry'),d.industries||[]);opt($('#class'),d.classes||[]);opt($('#difficulty'),d.difficulties||[]);VARIANTS=d.variants||[];fillVariants()}catch(e){$('#log').textContent='Failed to load options: '+e.message}}
 function fillVariants(){const sel=$('#variant');const keep=sel.value;sel.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='Choose a variant';sel.appendChild(blank);const industry=$('#industry').value;for(const item of VARIANTS){if(industry&&item.industry!==industry)continue;const o=document.createElement('option');o.value=item.id;o.textContent=item.label;sel.appendChild(o)}if([...sel.options].some(o=>o.value===keep))sel.value=keep}
-function syncMode(){const mode=$('#mode').value;const composed=mode==='composed';$('#variantbox').classList.toggle('hidden',mode!=='variant');$('#composebox').classList.toggle('hidden',!composed);$('#challenge-fields').classList.toggle('hidden',composed);$('#preview').classList.toggle('hidden',composed);$('#fast').closest('label').classList.toggle('hidden',composed);$('#advanced').open=mode!=='standard';$('#build').textContent='Build & deploy';if(composed)$('#pick').textContent=''}
+function syncMode(){const mode=$('#mode').value;const composed=mode==='composed';$('#variantbox').classList.toggle('hidden',mode!=='variant');$('#composebox').classList.toggle('hidden',!composed);$('#challenge-fields').classList.toggle('hidden',composed);$('#preview').classList.toggle('hidden',composed);$('#fast').closest('label').classList.toggle('hidden',composed);$('#advanced').open=mode!=='standard';$('#build').textContent=composed?'Build':'Build & deploy';if(composed)$('#pick').textContent=''}
 async function loadCov(){try{const d=await fetchJson('api/coverage');$('#covsum').textContent=`${d.total_labs} labs built across ${d.total_cells} matrix cells`;const g=$('#cov');g.replaceChildren();for(const c of Object.keys(d.per_class||{})){const n=d.per_class[c];const el=document.createElement('div');el.className='cell '+(n?'some':'zero');const num=document.createElement('div');num.className='n';num.textContent=String(n);const lbl=document.createElement('div');lbl.textContent=c;el.append(num,lbl);g.appendChild(el)}}catch(e){$('#covsum').textContent='Failed to load coverage: '+e.message}}
 async function loadStatus(){try{const d=await fetchJson('api/status');const b=$('#status'),t=$('#statustext');t.replaceChildren();if(d.connected){b.className='banner on';const bold=document.createElement('b');bold.textContent=d.label||d.provider||'custom command';t.append(document.createTextNode('AI connected: '),bold,document.createTextNode(' \u2014 ready to build & deploy.'))}else{b.className='banner off';const code=document.createElement('code');code.textContent=d.setup_cmd||'scripts/factory_setup.py';t.append(document.createTextNode('No AI connected. Run '),code,document.createTextNode(' to pick your AI and sign in. Preview and dry run still work without it.'))}}catch(e){}}
 async function preview(){if($('#mode').value==='composed'){$('#pick').textContent='';return}try{const q=new URLSearchParams(sel());const d=await fetchJson('api/plan?'+q);const s=d.selection;const p=$('#pick');p.replaceChildren();const bold=document.createElement('b');bold.textContent=s.class;p.append(document.createTextNode('Next: '),bold,document.createTextNode(` \u00b7 ${s.industry} \u00b7 ${s.difficulty}`));if(d.local_only){const badge=document.createElement('span');badge.className='badge';badge.textContent='local only (no public tunnel)';p.appendChild(badge)}}catch(e){$('#pick').textContent=e.message}}

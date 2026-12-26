@@ -273,9 +273,9 @@ scripts/build_challenge.py --verify-only runs/education-v05 \
 
 Omitting `--mode` keeps standard generation. `--mode variant --variant harbourline` builds
 that reference application. `--mode composed --requirement-file brief.txt` plans and
-functionally tests a composed lab. With `--deploy`, it then stands the lab up
-and opens a Cloudflare quick tunnel. Alpha acceptance results are in
-`references/26-alpha-acceptance.md`.
+functionally tests a composed lab. Composed `--deploy` exits before planning.
+Standard builds record stage timing in `timing.json`. Findings are in
+`references/27-alpha-stabilization.md`.
 
 ## `factory-build.sh`
 

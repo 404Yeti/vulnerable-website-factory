@@ -188,6 +188,7 @@ class HealthcareSpecTests(unittest.TestCase):
         self.assertIn("already a complete healthcare product", prompt)
         self.assertIn("Do not edit Dockerfile", prompt)
         self.assertIn("check_fidelity.py", prompt)
+        self.assertIn("Do not rerun those gates", prompt)
         self.assertNotIn("Rewrite the landing copy", prompt)
 
     def test_landings_and_overviews_are_not_the_same_page(self) -> None:
