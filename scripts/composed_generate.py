@@ -228,14 +228,11 @@ def _write_record(workdir: Path, record: dict) -> None:
 
 
 def _playwright_python() -> str:
-    for candidate in (sys.executable, "/tmp/pw/bin/python"):
-        probe = subprocess.run(
-            [candidate, "-c", "import playwright"],
-            capture_output=True,
-            text=True,
-        )
-        if probe.returncode == 0:
-            return candidate
+    import build_challenge
+
+    python = build_challenge.fidelity_python()
+    if build_challenge._interpreter_has_playwright(python):
+        return python
     raise RuntimeError("playwright is required for functional validation")
 
 

@@ -60,6 +60,11 @@ ok "python3 (${PY_VER})"
 if command -v docker >/dev/null 2>&1; then ok "docker"; else warn "docker not found — needed to build & run labs. Install Docker to deploy."; fi
 if command -v cloudflared >/dev/null 2>&1; then ok "cloudflared"; else warn "cloudflared not found — needed only for a public URL. The console still runs labs locally without it."; fi
 if command -v npm >/dev/null 2>&1 || command -v node >/dev/null 2>&1; then ok "node/npm"; else warn "node/npm not found — needed only to install npm-based AI CLIs (Claude Code, Codex, Gemini)."; fi
+if "$PY" -c 'import playwright' >/dev/null 2>&1; then
+  ok "playwright"
+else
+  warn "playwright not found — needed to verify banking, ecommerce, healthcare and composed labs. Install it with: $PY -m pip install playwright && $PY -m playwright install chromium"
+fi
 
 # 2. Check / generate artifacts so everything is in place without dirtying tracked files unnecessarily.
 if [ "$NO_BUILD" -eq 0 ]; then

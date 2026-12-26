@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import subprocess
 import sys
 import time
@@ -125,18 +124,9 @@ def _evaluate_case(case: dict, args: argparse.Namespace, port: int) -> dict:
 
 
 def _playwright_python() -> str:
-    candidates = [sys.executable, "/tmp/pw/bin/python", shutil.which("python3") or ""]
-    for python in candidates:
-        if not python:
-            continue
-        probe = subprocess.run(
-            [python, "-c", "import playwright"],
-            capture_output=True,
-            text=True,
-        )
-        if probe.returncode == 0:
-            return python
-    return sys.executable
+    import build_challenge
+
+    return build_challenge.fidelity_python()
 
 
 def _wait(port: int) -> None:

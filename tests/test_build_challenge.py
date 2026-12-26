@@ -463,6 +463,21 @@ class VerifyOnlyTest(unittest.TestCase):
                 ])
                 self.assertEqual(rc, 2)
 
+    def test_fidelity_python_skips_a_missing_interpreter(self) -> None:
+        real_run = subprocess.run
+
+        def fake_run(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "/tmp/pw/bin/python":
+                raise FileNotFoundError(cmd[0])
+            if cmd and cmd[0] == sys.executable and cmd[1:] == ["-c", "import playwright"]:
+                return subprocess.CompletedProcess(cmd, 1, "", "No module named playwright")
+            return real_run(cmd, *args, **kwargs)
+
+        with mock.patch.object(bc.subprocess, "run", side_effect=fake_run):
+            python = bc.fidelity_python()
+        self.assertNotEqual(python, "/tmp/pw/bin/python")
+        self.assertTrue(python)
+
     def test_verify_pass_then_register(self) -> None:
         with mock.patch.object(bc, "verify", return_value=(True, "ok")):
             with TemporaryDirectory() as d:
