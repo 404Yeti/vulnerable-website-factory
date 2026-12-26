@@ -39,6 +39,7 @@ SECTIONS = [
     ("references/24-application-planning.md", "Application planning"),
     ("references/25-factory-integration.md", "Factory integration"),
     ("references/26-alpha-acceptance.md", "Alpha acceptance"),
+    ("references/27-alpha-stabilization.md", "Alpha stabilization findings"),
 ]
 
 TEMPLATE_FILES = [
