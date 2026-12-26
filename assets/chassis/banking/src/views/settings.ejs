@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: 'Settings' }) %>
+<h1>Settings</h1>
+<p class="bank-kicker">These preferences are stored for this workspace.</p>
+<% if (saved) { %><p class="bank-note">Settings saved.</p><% } %>
+<form class="bank-form" method="post" action="/settings">
+  <label>Display name <input name="display_name" value="<%= prefs.display_name %>" required maxlength="80"></label>
+  <label>Default account
+    <select name="default_account_id">
+      <% accounts.forEach(function (account) { %>
+        <option value="<%= account.id %>" <%= account.id === prefs.default_account_id ? 'selected' : '' %>><%= account.name %></option>
+      <% }) %>
+    </select>
+  </label>
+  <label><input type="checkbox" name="notify_transfers" value="1" <%= prefs.notify_transfers ? 'checked' : '' %>> Notify me when a transfer settles</label>
+  <button class="btn btn--primary" type="submit">Save settings</button>
+</form>
+<%- include('partials/foot') %>

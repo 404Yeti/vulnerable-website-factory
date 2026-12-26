@@ -28,6 +28,7 @@ SECTIONS = [
     ("references/13-standalone-lab.md", "Standalone single-container lab profile"),
     ("references/14-enterprise-profile.md", "Enterprise multi-tenant profile"),
     ("references/15-chassis-lab.md", "Chassis labs (fast path)"),
+    ("references/16-banking-fidelity.md", "Banking fidelity reference"),
 ]
 
 TEMPLATE_FILES = [

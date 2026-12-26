@@ -1,0 +1,2 @@
+/* Banking pages use the family stylesheet shipped in the chassis image. */
+.bank-form label { display: grid; gap: 4px; }

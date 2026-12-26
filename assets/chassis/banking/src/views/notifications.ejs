@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: 'Notifications' }) %>
+<h1>Notifications</h1>
+<p class="bank-kicker">Unread items come from the same activity history.</p>
+<form method="post" action="/notifications/read"><button class="btn btn--secondary" type="submit">Mark all read</button></form>
+<table class="bank-table">
+  <thead><tr><th>When</th><th>Notice</th><th>State</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><%= row.happened_at %></td>
+        <td><%= row.summary %></td>
+        <td><%= row.unread ? 'Unread' : 'Read' %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

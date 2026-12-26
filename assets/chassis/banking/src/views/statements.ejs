@@ -1,0 +1,25 @@
+<%- include('partials/head', { title: 'Statements' }) %>
+<h1>Statements</h1>
+<p class="bank-kicker"><%= total %> statements.</p>
+<form class="bank-toolbar" method="get" action="/statements">
+  <label>Search <input name="q" value="<%= q %>" maxlength="80"></label>
+  <button class="btn btn--primary" type="submit">Search</button>
+</form>
+<table class="bank-table">
+  <thead><tr><th>Statement</th><th>Period</th><th>Status</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><a href="/statements/<%= row.id %>"><%= row.title %></a></td>
+        <td><%= row.period %></td>
+        <td><%= row.status %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<p class="bank-pager">
+  <% if (page > 1) { %><a href="/statements?q=<%= encodeURIComponent(q) %>&page=<%= page - 1 %>">Previous</a><% } %>
+  <span>Page <%= page %> of <%= pages %></span>
+  <% if (page < pages) { %><a href="/statements?q=<%= encodeURIComponent(q) %>&page=<%= page + 1 %>">Next</a><% } %>
+</p>
+<%- include('partials/foot') %>
