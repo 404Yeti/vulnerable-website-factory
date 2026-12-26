@@ -151,7 +151,7 @@ class PackageTests(unittest.TestCase):
     def test_markdown_links_resolve(self) -> None:
         link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
         for markdown in ROOT.rglob("*.md"):
-            if "dist" in markdown.parts or "node_modules" in markdown.parts:
+            if {"dist", "node_modules", ".venv", "venv"} & set(markdown.parts):
                 continue
             text = markdown.read_text(encoding="utf-8")
             for target in link_re.findall(text):
