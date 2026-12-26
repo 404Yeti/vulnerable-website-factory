@@ -31,6 +31,7 @@ SECTIONS = [
     ("references/16-banking-fidelity.md", "Banking fidelity reference"),
     ("references/17-ecommerce-fidelity.md", "Ecommerce fidelity reference"),
     ("references/18-healthcare-fidelity.md", "Healthcare fidelity reference"),
+    ("references/19-module-registry.md", "Module registry"),
 ]
 
 TEMPLATE_FILES = [
@@ -73,6 +74,11 @@ SCHEMA_FILES = [
     "schemas/run-record.schema.json",
     "schemas/adjudications.schema.json",
     "schemas/deployment-record.schema.json",
+    "schemas/module-registry.schema.json",
+]
+
+CATALOG_FILES = [
+    "assets/modules/registry.json",
 ]
 
 
@@ -114,6 +120,11 @@ def build() -> str:
     for relative_path in PROMPT_FILES:
         parts.append(f"\n\n---\n\n<!-- source: {relative_path} -->\n\n{_read(relative_path)}")
     for relative_path in SCHEMA_FILES:
+        parts.append(
+            f"\n\n---\n\n<!-- source: {relative_path} -->\n\n"
+            f"## {relative_path}\n\n```json\n{_read(relative_path)}\n```"
+        )
+    for relative_path in CATALOG_FILES:
         parts.append(
             f"\n\n---\n\n<!-- source: {relative_path} -->\n\n"
             f"## {relative_path}\n\n```json\n{_read(relative_path)}\n```"

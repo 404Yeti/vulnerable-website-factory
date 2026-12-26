@@ -313,7 +313,7 @@ scripts/build_challenge.py --verify-only runs/education-v05 \
 | `coverage/` | Coverage taxonomy (`taxonomy.json`) and built-lab registry (`registry.json`) for deterministic challenge selection |
 | `templates/` | Briefs, blueprint, vulnerability/chain cards, lab card and runbook, QA/retro/campaign reports, state, run-request/run-record JSON |
 | `prompts/` | Independent QA reviewer, scenario reviewer and pilot-solver role cards |
-| `schemas/` | JSON Schema 2020-12 for ground truth, findings, QA report, trusted run record, evidence adjudications and deployment records |
+| `schemas/` | JSON Schema 2020-12 for ground truth, findings, QA report, trusted run record, evidence adjudications, deployment records and the module registry |
 | `scripts/validate_artifacts.py` | Dependency-free schema+semantic validator for publication-ready artifacts |
 | `scripts/score_findings.py` | Deterministic flag + structural scoring with chain-node recall |
 | `scripts/deploy_app.py` | Local/internet-lab deployment record + Cloudflare quick-tunnel supervisor with TTL teardown |

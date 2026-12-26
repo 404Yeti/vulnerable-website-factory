@@ -4,6 +4,11 @@
 
 ### Added
 
+- Module registry. `assets/modules/registry.json` describes reusable module contracts and the
+  nine existing applications. The validator rejects a missing dependency, a conflicting route,
+  invalid configuration and an undeclared table scope. Lab generation, the one-click panel,
+  the chassis image and the validation gates are unchanged.
+
 - Healthcare fidelity slice. `new_lab.py --industry healthcare` writes Meridian Health, Aster
   Clinical or Helix Diagnostics. The workspaces share scheduling, document and status-transition
   modules. Appointment times cannot be double-booked, and cancelled or rescheduled visits release
