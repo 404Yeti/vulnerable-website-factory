@@ -1,0 +1,20 @@
+<%- include('partials/head', { title: order.title }) %>
+<p class="workshop-kicker">Order</p>
+<h1><%= order.title %></h1>
+<p><%= order.notes %> · <%= order.placed_at %> · <%= order.status %></p>
+<div class="table-wrap">
+  <table class="workshop-table">
+    <thead><tr><th>Supply</th><th class="numeric">Qty</th><th class="numeric">Unit</th></tr></thead>
+    <tbody>
+      <% lines.forEach(function (line) { %>
+        <tr>
+          <td><%= line.name %></td>
+          <td class="numeric"><%= line.qty %></td>
+          <td class="numeric"><%= money(line.unit_cents) %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<p>Total <%= money(order.amount_cents) %></p>
+<%- include('partials/foot') %>

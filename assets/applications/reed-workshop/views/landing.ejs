@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: brand.tagline || 'Welcome' }) %>
+<section class="workshop-hero">
+  <div>
+    <p class="workshop-kicker">Member workshop</p>
+    <h1>Bench time, supplies and jobs in one place.</h1>
+    <p class="lead">Reed Workshop keeps reservations, stock and job sheets together for makers who share a floor.</p>
+    <div class="cluster">
+      <% if (registration) { %><a class="btn btn--primary" href="/register">Open a workshop account</a><% } %>
+      <a class="btn btn--secondary" href="/login">Sign in</a>
+    </div>
+  </div>
+  <aside class="workshop-card">
+    <h2>On the floor today</h2>
+    <p>Three benches, a shared supply cupboard and job sheets you can download after a reservation.</p>
+  </aside>
+</section>
+<%- include('partials/foot') %>

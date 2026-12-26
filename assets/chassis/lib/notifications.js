@@ -24,9 +24,16 @@ function healthcareInbox(db, orgId) {
   ).all(orgId);
 }
 
+function markHealthcareRead(db, orgId, readAt) {
+  db.prepare(
+    "UPDATE notifications SET read_at = ? WHERE org_id = ? AND read_at = ''"
+  ).run(readAt, orgId);
+}
+
 module.exports = {
   bankingInbox,
   markBankingRead,
   notifyHealthcare,
   healthcareInbox,
+  markHealthcareRead,
 };

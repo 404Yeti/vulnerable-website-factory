@@ -1,0 +1,21 @@
+<%- include('partials/head', { title: 'Workshop overview' }) %>
+<p class="workshop-kicker">Overview</p>
+<h1><%= displayName || 'Workshop account' %></h1>
+<p>Counts below come from reservations, jobs and orders stored for this account.</p>
+<section class="workshop-metrics">
+  <article><span>Open reservations</span><strong><%= reservations %></strong></article>
+  <article><span>Open jobs</span><strong><%= jobs %></strong></article>
+  <article><span>Supply orders</span><strong><%= orders %></strong></article>
+  <article><span>Spend</span><strong><%= spend %></strong></article>
+</section>
+<h2>Recent activity</h2>
+<% if (!recent.length) { %>
+  <p class="workshop-empty">No activity yet. Reserve a bench or add a supply to start the record.</p>
+<% } else { %>
+  <ul>
+    <% recent.forEach(function (row) { %>
+      <li><%= row.created_at %> · <%= row.summary %></li>
+    <% }) %>
+  </ul>
+<% } %>
+<%- include('partials/foot') %>

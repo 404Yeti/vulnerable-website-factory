@@ -1,0 +1,10 @@
+<%- include('partials/head', { title: 'Reports' }) %>
+<p class="workshop-kicker">Reports</p>
+<h1>Supply spend</h1>
+<p><%= count %> orders · <%= spend %></p>
+<% if (!count) { %>
+  <p class="workshop-empty">Place a supply order to draw the spend chart.</p>
+<% } else { %>
+  <%- include('partials/bar-chart', { chart: chart }) %>
+<% } %>
+<%- include('partials/foot') %>
