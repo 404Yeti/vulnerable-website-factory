@@ -14,16 +14,30 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REGISTRY = ROOT / "assets" / "modules" / "registry.json"
+SCHEMA_NAME = "module-registry.schema.json"
 SCOPES = {"shared", "workspace", "runtime"}
 CONFIG_TYPES = {"integer", "string", "boolean"}
+
+try:
+    import validate_artifacts
+except ImportError:  # imported as scripts.module_registry
+    from . import validate_artifacts
 
 
 def load_registry(path: Path = DEFAULT_REGISTRY) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def schema_errors(registry: dict) -> list[str]:
+    """Return JSON Schema shape errors using the same subset as the artifact validator."""
+    schema = validate_artifacts.load_schema(SCHEMA_NAME)
+    return validate_artifacts.validate_shape(registry, schema)
+
+
 def validate_registry(registry: dict) -> list[str]:
-    errors: list[str] = []
+    errors: list[str] = [
+        f"invalid configuration: {problem}" for problem in schema_errors(registry)
+    ]
     if registry.get("version") != 1:
         errors.append("invalid configuration: registry version must be 1")
     modules = registry.get("modules")
@@ -124,6 +138,12 @@ def _module_errors(module: object, seen: set[str]) -> list[str]:
                 errors.append(f"invalid configuration: {module_id} does not own {path}")
     if not isinstance(module.get("tests"), list) or not module.get("tests"):
         errors.append(f"invalid configuration: {module_id} needs a functional test contract")
+    implementation = module.get("implementation")
+    if implementation is not None:
+        if not isinstance(implementation, str) or not implementation:
+            errors.append(f"invalid configuration: {module_id} implementation must be a path")
+        elif not (ROOT / implementation).is_file():
+            errors.append(f"invalid configuration: {module_id} implementation is missing")
     return errors
 
 

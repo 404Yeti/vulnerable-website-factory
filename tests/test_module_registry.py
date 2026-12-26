@@ -41,8 +41,35 @@ class ModuleRegistryTests(unittest.TestCase):
         registry = module_registry.load_registry(REGISTRY)
         for key in schema["required"]:
             self.assertIn(key, registry)
+        self.assertEqual(module_registry.schema_errors(registry), [])
         errors = module_registry.validate_registry(registry)
         self.assertEqual(errors, [])
+        shared = {
+            "listing": "assets/chassis/lib/query.js",
+            "chart": "assets/chassis/lib/chart.js",
+            "lifecycle": "assets/chassis/lib/lifecycle.js",
+            "scheduling": "assets/chassis/lib/schedule.js",
+            "documents": "assets/chassis/lib/documents.js",
+        }
+        by_id = {module["id"]: module for module in registry["modules"]}
+        for module_id, implementation in shared.items():
+            self.assertEqual(by_id[module_id]["implementation"], implementation)
+            self.assertTrue((ROOT / implementation).is_file(), implementation)
+
+    def test_schema_and_runtime_validator_both_reject_an_extra_field(self) -> None:
+        registry = module_registry.load_registry(REGISTRY)
+        registry["unexpected"] = True
+        schema_problems = module_registry.schema_errors(registry)
+        runtime_problems = module_registry.validate_registry(registry)
+        self.assertTrue(schema_problems, schema_problems)
+        self.assertTrue(any("invalid configuration" in error for error in runtime_problems), runtime_problems)
+
+    def test_schema_rejects_a_table_scope_outside_the_declared_set(self) -> None:
+        registry = module_registry.load_registry(REGISTRY)
+        registry["modules"][0]["tables"] = [{"name": "orgs", "scope": "global"}]
+        self.assertTrue(module_registry.schema_errors(registry))
+        errors = module_registry.validate_registry(registry)
+        self.assertTrue(any("undeclared data scope" in error or "invalid configuration" in error for error in errors), errors)
         ids = [app["id"] for app in registry["applications"]]
         self.assertEqual(ids, list(NINE))
         for app in registry["applications"]:

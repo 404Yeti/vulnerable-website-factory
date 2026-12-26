@@ -67,7 +67,8 @@
       "views": [],
       "tests": [
         "family-list-pages"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/query.js"
     },
     {
       "id": "chart",
@@ -81,7 +82,8 @@
       ],
       "tests": [
         "family-report-chart"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/chart.js"
     },
     {
       "id": "settings",
@@ -755,7 +757,8 @@
       "views": [],
       "tests": [
         "tests/test_healthcare.py"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/lifecycle.js"
     },
     {
       "id": "scheduling",
@@ -809,7 +812,8 @@
       "tests": [
         "tests/test_healthcare.py",
         "fidelity-meridian"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/schedule.js"
     },
     {
       "id": "records",
@@ -885,7 +889,8 @@
       ],
       "tests": [
         "fidelity-meridian-documents"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/documents.js"
     },
     {
       "id": "billing",

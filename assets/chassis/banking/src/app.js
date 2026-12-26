@@ -5,6 +5,7 @@
 
 const PAGE = 10;
 const { barChart } = require('./chart');
+const query = require('./query');
 
 const VARIANT = '{{variant}}';
 const NAV = {
@@ -44,15 +45,6 @@ const NAV = {
 function parseId(raw) {
   const id = Number.parseInt(raw, 10);
   return Number.isInteger(id) && String(id) === String(raw) ? id : null;
-}
-
-function like(value) {
-  return '%' + String(value || '').replace(/[%_]/g, '') + '%';
-}
-
-function pageOf(raw) {
-  const page = Number.parseInt(raw, 10);
-  return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
 module.exports = {
@@ -397,14 +389,14 @@ module.exports = {
 
     router.get('/accounts', requireAuth, (req, res) => {
       const orgId = workspace(req);
-      const q = String(req.query.q || '').trim().slice(0, 80);
+      const q = query.searchText(req.query.q);
       const kind = ['checking', 'savings'].includes(req.query.kind) ? req.query.kind : '';
-      const page = pageOf(req.query.page);
+      const page = query.pageOf(req.query.page);
       const where = ['org_id = ?'];
       const args = [orgId];
       if (q) {
         where.push('(name LIKE ? OR number LIKE ?)');
-        args.push(like(q), like(q));
+        args.push(query.like(q), query.like(q));
       }
       if (kind) {
         where.push('kind = ?');
@@ -414,8 +406,8 @@ module.exports = {
       const total = db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE ' + clause).get(...args).n;
       const rows = db.prepare(
         'SELECT * FROM accounts WHERE ' + clause + ' ORDER BY name LIMIT ? OFFSET ?'
-      ).all(...args, PAGE, (page - 1) * PAGE);
-      res.render('accounts', { rows, q, kind, page, pages: Math.max(1, Math.ceil(total / PAGE)), total, money });
+      ).all(...args, PAGE, query.offset(page, PAGE));
+      res.render('accounts', { rows, q, kind, page, pages: query.pageCount(total, PAGE), total, money });
     });
 
     router.get('/accounts/:id', requireAuth, (req, res) => {
@@ -431,15 +423,15 @@ module.exports = {
 
     router.get('/payees', requireAuth, (req, res) => {
       const orgId = workspace(req);
-      const q = String(req.query.q || '').trim().slice(0, 80);
-      const page = pageOf(req.query.page);
-      const args = q ? [orgId, like(q)] : [orgId];
+      const q = query.searchText(req.query.q);
+      const page = query.pageOf(req.query.page);
+      const args = q ? [orgId, query.like(q)] : [orgId];
       const clause = q ? 'org_id = ? AND name LIKE ?' : 'org_id = ?';
       const total = db.prepare('SELECT COUNT(*) AS n FROM payees WHERE ' + clause).get(...args).n;
       const rows = db.prepare(
         'SELECT * FROM payees WHERE ' + clause + ' ORDER BY name LIMIT ? OFFSET ?'
-      ).all(...args, PAGE, (page - 1) * PAGE);
-      res.render('payees', { rows, q, page, pages: Math.max(1, Math.ceil(total / PAGE)), total, error: null });
+      ).all(...args, PAGE, query.offset(page, PAGE));
+      res.render('payees', { rows, q, page, pages: query.pageCount(total, PAGE), total, error: null });
     });
 
     router.post('/payees', requireAuth, (req, res) => {
@@ -521,15 +513,15 @@ module.exports = {
 
     router.get('/statements', requireAuth, (req, res) => {
       const orgId = workspace(req);
-      const q = String(req.query.q || '').trim().slice(0, 80);
-      const page = pageOf(req.query.page);
-      const args = q ? [orgId, like(q)] : [orgId];
+      const q = query.searchText(req.query.q);
+      const page = query.pageOf(req.query.page);
+      const args = q ? [orgId, query.like(q)] : [orgId];
       const clause = q ? 'org_id = ? AND title LIKE ?' : 'org_id = ?';
       const total = db.prepare('SELECT COUNT(*) AS n FROM statements WHERE ' + clause).get(...args).n;
       const rows = db.prepare(
         'SELECT id, title, period, status FROM statements WHERE ' + clause + ' ORDER BY period DESC, id DESC LIMIT ? OFFSET ?'
-      ).all(...args, PAGE, (page - 1) * PAGE);
-      res.render('statements', { rows, q, page, pages: Math.max(1, Math.ceil(total / PAGE)), total });
+      ).all(...args, PAGE, query.offset(page, PAGE));
+      res.render('statements', { rows, q, page, pages: query.pageCount(total, PAGE), total });
     });
 
     router.get('/statements/:id', requireAuth, (req, res) => {
@@ -552,15 +544,15 @@ module.exports = {
 
     router.get('/activity', requireAuth, (req, res) => {
       const orgId = workspace(req);
-      const q = String(req.query.q || '').trim().slice(0, 80);
-      const page = pageOf(req.query.page);
-      const args = q ? [orgId, like(q)] : [orgId];
+      const q = query.searchText(req.query.q);
+      const page = query.pageOf(req.query.page);
+      const args = q ? [orgId, query.like(q)] : [orgId];
       const clause = q ? 'org_id = ? AND summary LIKE ?' : 'org_id = ?';
       const total = db.prepare('SELECT COUNT(*) AS n FROM activity WHERE ' + clause).get(...args).n;
       const rows = db.prepare(
         'SELECT happened_at, actor, summary FROM activity WHERE ' + clause + ' ORDER BY id DESC LIMIT ? OFFSET ?'
-      ).all(...args, PAGE, (page - 1) * PAGE);
-      res.render('activity', { rows, q, page, pages: Math.max(1, Math.ceil(total / PAGE)), total });
+      ).all(...args, PAGE, query.offset(page, PAGE));
+      res.render('activity', { rows, q, page, pages: query.pageCount(total, PAGE), total });
     });
 
     router.get('/notifications', requireAuth, (req, res) => {
