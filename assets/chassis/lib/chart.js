@@ -1,8 +1,13 @@
 'use strict';
 
 // Build a bar-chart model from labelled application values. Heights are SVG units,
-// not CSS, so the page stays inside style-src 'self'.
-function barChart(title, column, rows, format) {
+// not CSS, so the page stays inside style-src 'self'. Family callers pass fill and
+// label lengths so each product keeps its current chart text.
+function barChart(title, column, rows, format, options) {
+  const settings = options || {};
+  const fill = settings.fill || '#0f3d4c';
+  const labelLimit = settings.label || 18;
+  const shortLimit = settings.short;
   const values = rows.map((row) => Math.max(0, Number(row.value) || 0));
   const peak = Math.max(1, ...values);
   const count = Math.max(rows.length, 1);
@@ -11,17 +16,21 @@ function barChart(title, column, rows, format) {
   return {
     title,
     column,
-    fill: '#0f3d4c',
+    fill,
     bars: rows.map((row, index) => {
       const value = Math.max(0, Number(row.value) || 0);
-      return {
-        label: String(row.label).slice(0, 18),
-        value,
-        display: format(value),
-        height: Math.max(value > 0 ? 4 : 0, Math.round((value / peak) * 140)),
-        x: 36 + index * step,
-        width,
-      };
+      const label = String(row.label);
+      const bar = { label: label.slice(0, labelLimit) };
+      if (shortLimit) {
+        const shortSource = settings.shortFrom === 'label' ? label : String(row.short || row.label);
+        bar.short = shortSource.slice(0, shortLimit);
+      }
+      bar.value = value;
+      bar.display = format(value);
+      bar.height = Math.max(value > 0 ? 4 : 0, Math.round((value / peak) * 140));
+      bar.x = 36 + index * step;
+      bar.width = width;
+      return bar;
     }),
   };
 }

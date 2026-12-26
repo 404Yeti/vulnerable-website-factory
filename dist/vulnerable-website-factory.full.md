@@ -92,6 +92,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `17-ecommerce-fidelity.md` | Ecommerce reference shops: Lumen, Keel and Folio, with the same Playwright gate |
 | `18-healthcare-fidelity.md` | Healthcare reference workspaces: Meridian, Aster and Helix, with the same Playwright gate |
 | `19-module-registry.md` | Module registry format and descriptions of the nine existing applications |
+| `20-shared-utilities.md` | Shared chassis helpers for lifecycle, scheduling, documents, charts, search and pagination |
 
 ## Artifact and state model
 
@@ -3454,7 +3455,8 @@ existing applications. It does not generate labs. `new_lab.py`, the one-click pa
 ## Module contract
 
 Each module declares an id, version, required modules, configuration fields, tables, routes,
-views and functional test names.
+views and functional test names. A module may also name the shared implementation file that
+holds its helper.
 
 - A table scope is `shared`, `workspace` or `runtime`. A table without one of those scopes is
   rejected.
@@ -3479,8 +3481,9 @@ and challenge route. `generation` is `overlay`, which means the current family o
 writes the lab.
 
 One-click generation still calls `new_lab.generate` with class, industry and difficulty, and
-still defaults to Northgate, Lumen and Meridian. The registry sits outside `assets/chassis`,
-so the chassis image hash stays the same.
+still defaults to Northgate, Lumen and Meridian. The registry sits outside `assets/chassis`.
+Shared helper files live in the chassis library, and `references/20-shared-utilities.md`
+describes that extraction.
 
 Banking serves notifications for every banking variant, including Marrow. Healthcare
 notifications are a Meridian page and have no mark-read route. Document list pages stay
@@ -3489,8 +3492,60 @@ current overlays.
 
 ## Out of scope
 
-This milestone does not extract helpers, compose Reed Workshop, or start logistics or another
-family.
+The registry itself does not generate labs, compose Reed Workshop, or start logistics or
+another family. Helper extraction is described in `references/20-shared-utilities.md`.
+
+---
+
+<!-- source: references/20-shared-utilities.md — Shared utilities -->
+
+# 20 — Shared utilities
+
+Milestone 2 of the composable application work. Reusable helpers now live in the chassis
+library. The nine applications still come from the family overlays. Family queries, business
+rules and visual layouts stay in those overlays.
+
+## Files
+
+| Path | Role |
+|---|---|
+| `assets/chassis/lib/lifecycle.js` | Status machines and allowed transitions |
+| `assets/chassis/lib/schedule.js` | Active-appointment slot conflicts |
+| `assets/chassis/lib/documents.js` | Text document rendering |
+| `assets/chassis/lib/chart.js` | Bar-chart model, parameterized by family presentation |
+| `assets/chassis/lib/query.js` | Search text, LIKE escaping, page number, page count and list model |
+| `assets/chassis/<family>/src/shared.js` | Loads a chassis helper from the source tree, or from `/chassis/lib` in the image |
+
+Healthcare `lifecycle.js`, `schedule.js` and `documents.js` re-export the shared modules.
+Each family `chart.js` calls the shared chart with that family's fill, label length and
+short-label rule. Each family `app.js` uses `query.js` for search and pagination and keeps
+its own SQL.
+
+## Runtime load
+
+A generated lab copies only `src/` and `public/`. The helper files are part of the chassis
+image, so `shared.js` uses the repository path when the chassis tree is present and
+`/chassis/lib` otherwise. Rebuilding the chassis is required after these library files change.
+
+## Registry
+
+`scripts/module_registry.py` checks the registry against
+`schemas/module-registry.schema.json` with the same dependency-free shape validator used for
+publication artifacts, then applies the semantic checks. Listing, chart, lifecycle,
+scheduling and documents name their shared implementation path.
+
+## Unchanged
+
+One-click generation still defaults to Northgate, Lumen and Meridian. `generation` remains
+`overlay`. Deploy controls, slots, flags and the validation gates are unchanged. This
+milestone does not compose applications, start Reed Workshop, or add a family.
+
+## Known limitations
+
+- Lab generation does not read the registry or assemble an application from modules.
+- Family SQL, workflow rules and page layouts are still duplicated inside each overlay.
+- Chart labels and fills stay family-specific so the current report pages do not change.
+- A lab process started outside the chassis image cannot load `/chassis/lib`.
 
 ---
 
@@ -5953,7 +6008,8 @@ its intended difficulty. You are not being scored for the final campaign.
           }
         },
         "views": {"type": "array", "items": {"type": "string"}},
-        "tests": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+        "tests": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+        "implementation": {"type": "string", "minLength": 1}
       }
     },
     "application": {
@@ -6066,7 +6122,8 @@ its intended difficulty. You are not being scored for the final campaign.
       "views": [],
       "tests": [
         "family-list-pages"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/query.js"
     },
     {
       "id": "chart",
@@ -6080,7 +6137,8 @@ its intended difficulty. You are not being scored for the final campaign.
       ],
       "tests": [
         "family-report-chart"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/chart.js"
     },
     {
       "id": "settings",
@@ -6754,7 +6812,8 @@ its intended difficulty. You are not being scored for the final campaign.
       "views": [],
       "tests": [
         "tests/test_healthcare.py"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/lifecycle.js"
     },
     {
       "id": "scheduling",
@@ -6808,7 +6867,8 @@ its intended difficulty. You are not being scored for the final campaign.
       "tests": [
         "tests/test_healthcare.py",
         "fidelity-meridian"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/schedule.js"
     },
     {
       "id": "records",
@@ -6884,7 +6944,8 @@ its intended difficulty. You are not being scored for the final campaign.
       ],
       "tests": [
         "fidelity-meridian-documents"
-      ]
+      ],
+      "implementation": "assets/chassis/lib/documents.js"
     },
     {
       "id": "billing",

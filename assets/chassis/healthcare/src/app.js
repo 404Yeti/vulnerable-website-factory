@@ -5,6 +5,7 @@
 
 const PAGE = 8;
 const { barChart } = require('./chart');
+const query = require('./query');
 const { canTransition, nextStatuses } = require('./lifecycle');
 const { openSlots, slotTaken } = require('./schedule');
 const { documentText } = require('./documents');
@@ -45,15 +46,6 @@ const NAV = {
 function parseId(raw) {
   const id = Number.parseInt(raw, 10);
   return Number.isInteger(id) && String(id) === String(raw) ? id : null;
-}
-
-function like(value) {
-  return '%' + String(value || '').replace(/[%_]/g, '') + '%';
-}
-
-function pageOf(raw) {
-  const page = Number.parseInt(raw, 10);
-  return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
 function nowStamp() {
@@ -451,10 +443,12 @@ module.exports = {
     }
 
     function listModel(req, sqlCount, sqlRows, args) {
-      const page = pageOf(req.query.page);
+      const page = query.pageOf(req.query.page);
       const total = db.prepare(sqlCount).get(...args).n;
-      const rows = db.prepare(sqlRows).all(...args, PAGE, (page - 1) * PAGE);
-      return { rows, page, pages: Math.max(1, Math.ceil(total / PAGE)), total };
+      const rows = db.prepare(sqlRows).all(...args, PAGE, query.offset(page, PAGE));
+      const model = query.listModel(rows, page, total, PAGE);
+      model.pages = query.pageCount(total, PAGE);
+      return model;
     }
 
     router.get('/', (req, res) => res.render('landing'));
@@ -608,13 +602,13 @@ module.exports = {
 
     router.get('/patients', requireAuth, requireVariant(['aster']), (req, res) => {
       workspace(req);
-      const q = String(req.query.q || '').trim().slice(0, 80);
+      const q = query.searchText(req.query.q);
       const department = String(req.query.department || '').trim().slice(0, 40);
       const args = [];
       let clause = '1 = 1';
       if (q) {
         clause += ' AND (p.name LIKE ? OR p.mrn LIKE ?)';
-        args.push(like(q), like(q));
+        args.push(query.like(q), query.like(q));
       }
       if (department) {
         clause += ' AND p.department_slug = ?';
@@ -668,8 +662,8 @@ module.exports = {
 
     router.get('/visit-notes', requireAuth, (req, res) => {
       const orgId = workspace(req);
-      const q = String(req.query.q || '').trim().slice(0, 80);
-      const args = q ? [orgId, like(q)] : [orgId];
+      const q = query.searchText(req.query.q);
+      const args = q ? [orgId, query.like(q)] : [orgId];
       const clause = q ? 'org_id = ? AND title LIKE ?' : 'org_id = ?';
       const model = listModel(
         req,
@@ -795,13 +789,13 @@ module.exports = {
 
     router.get('/lab-orders', requireAuth, requireVariant(['helix']), (req, res) => {
       const orgId = workspace(req);
-      const q = String(req.query.q || '').trim().slice(0, 80);
+      const q = query.searchText(req.query.q);
       const status = String(req.query.status || '').trim().slice(0, 40);
       const args = [orgId];
       let clause = 'o.org_id = ?';
       if (q) {
         clause += ' AND (o.title LIKE ? OR o.accession LIKE ?)';
-        args.push(like(q), like(q));
+        args.push(query.like(q), query.like(q));
       }
       if (status) {
         clause += ' AND o.status = ?';

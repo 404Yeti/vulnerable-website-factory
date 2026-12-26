@@ -4,6 +4,13 @@
 
 ### Added
 
+- Shared chassis utilities. Lifecycle transitions, appointment slot conflicts, text documents,
+  bar charts, search parsing and pagination now live in `assets/chassis/lib/`. Family overlays
+  keep their queries, rules and layouts, and the nine applications are unchanged in behavior.
+  The module registry validator checks the JSON Schema shape and points the shared modules at
+  those library files. One-click defaults, deploy controls and the validation gates stay the
+  same. Application composition is left for a later milestone.
+
 - Module registry. `assets/modules/registry.json` describes reusable module contracts and the
   nine existing applications. The validator rejects a missing dependency, a conflicting route,
   invalid configuration and an undeclared table scope. Lab generation, the one-click panel,

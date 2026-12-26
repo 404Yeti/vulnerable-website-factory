@@ -81,6 +81,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `17-ecommerce-fidelity.md` | Ecommerce reference shops: Lumen, Keel and Folio, with the same Playwright gate |
 | `18-healthcare-fidelity.md` | Healthcare reference workspaces: Meridian, Aster and Helix, with the same Playwright gate |
 | `19-module-registry.md` | Module registry format and descriptions of the nine existing applications |
+| `20-shared-utilities.md` | Shared chassis helpers for lifecycle, scheduling, documents, charts, search and pagination |
 
 ## Artifact and state model
 

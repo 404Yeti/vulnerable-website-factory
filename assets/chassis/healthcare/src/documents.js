@@ -1,15 +1,5 @@
 'use strict';
 
-// Text documents only. Binary downloads stay outside this slice.
-function documentText(doc) {
-  return [
-    doc.title,
-    'Reference ' + doc.reference,
-    'Issued ' + doc.issued_at,
-    '',
-    doc.body,
-    '',
-  ].join('\n');
-}
+const shared = require('./shared');
 
-module.exports = { documentText };
+module.exports = shared('documents.js');

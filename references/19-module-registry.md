@@ -15,7 +15,8 @@ existing applications. It does not generate labs. `new_lab.py`, the one-click pa
 ## Module contract
 
 Each module declares an id, version, required modules, configuration fields, tables, routes,
-views and functional test names.
+views and functional test names. A module may also name the shared implementation file that
+holds its helper.
 
 - A table scope is `shared`, `workspace` or `runtime`. A table without one of those scopes is
   rejected.
@@ -40,8 +41,9 @@ and challenge route. `generation` is `overlay`, which means the current family o
 writes the lab.
 
 One-click generation still calls `new_lab.generate` with class, industry and difficulty, and
-still defaults to Northgate, Lumen and Meridian. The registry sits outside `assets/chassis`,
-so the chassis image hash stays the same.
+still defaults to Northgate, Lumen and Meridian. The registry sits outside `assets/chassis`.
+Shared helper files live in the chassis library, and `references/20-shared-utilities.md`
+describes that extraction.
 
 Banking serves notifications for every banking variant, including Marrow. Healthcare
 notifications are a Meridian page and have no mark-read route. Document list pages stay
@@ -50,5 +52,5 @@ current overlays.
 
 ## Out of scope
 
-This milestone does not extract helpers, compose Reed Workshop, or start logistics or another
-family.
+The registry itself does not generate labs, compose Reed Workshop, or start logistics or
+another family. Helper extraction is described in `references/20-shared-utilities.md`.

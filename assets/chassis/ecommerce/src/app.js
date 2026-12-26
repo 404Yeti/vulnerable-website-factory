@@ -5,6 +5,7 @@
 
 const PAGE = 8;
 const { barChart } = require('./chart');
+const query = require('./query');
 const { catalogFor } = require('./catalog');
 
 const VARIANT = '{{variant}}';
@@ -41,15 +42,6 @@ const NAV = {
 function parseId(raw) {
   const id = Number.parseInt(raw, 10);
   return Number.isInteger(id) && String(id) === String(raw) ? id : null;
-}
-
-function like(value) {
-  return '%' + String(value || '').replace(/[%_]/g, '') + '%';
-}
-
-function pageOf(raw) {
-  const page = Number.parseInt(raw, 10);
-  return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
 function nowStamp() {
@@ -337,14 +329,14 @@ module.exports = {
     }
 
     function catalogModel(req) {
-      const q = String(req.query.q || '').trim().slice(0, 80);
+      const q = query.searchText(req.query.q);
       const category = String(req.query.category || '').trim().slice(0, 40);
-      const page = pageOf(req.query.page);
+      const page = query.pageOf(req.query.page);
       const args = [];
       let clause = '1 = 1';
       if (q) {
         clause += ' AND (p.name LIKE ? OR p.summary LIKE ?)';
-        args.push(like(q), like(q));
+        args.push(query.like(q), query.like(q));
       }
       if (category) {
         clause += ' AND c.slug = ?';
@@ -358,7 +350,7 @@ module.exports = {
          FROM products p JOIN categories c ON c.id = p.category_id
          WHERE ${clause}
          ORDER BY p.name LIMIT ? OFFSET ?`
-      ).all(...args, PAGE, (page - 1) * PAGE).map((row) => ({
+      ).all(...args, PAGE, query.offset(page, PAGE)).map((row) => ({
         ...row,
         variants: variantsFor(row.id),
         tiers: tiersFor(row.id),
@@ -369,7 +361,7 @@ module.exports = {
         q,
         category,
         page,
-        pages: Math.max(1, Math.ceil(total / PAGE)),
+        pages: query.pageCount(total, PAGE),
         total,
         categories: db.prepare('SELECT slug, name, blurb FROM categories ORDER BY name').all(),
         path: HOME,
@@ -570,15 +562,15 @@ module.exports = {
 
     router.get('/orders', requireAuth, (req, res) => {
       const orgId = customer(req);
-      const q = String(req.query.q || '').trim().slice(0, 80);
-      const page = pageOf(req.query.page);
-      const args = q ? [orgId, like(q)] : [orgId];
+      const q = query.searchText(req.query.q);
+      const page = query.pageOf(req.query.page);
+      const args = q ? [orgId, query.like(q)] : [orgId];
       const clause = q ? 'org_id = ? AND title LIKE ?' : 'org_id = ?';
       const total = db.prepare('SELECT COUNT(*) AS n FROM orders WHERE ' + clause).get(...args).n;
       const rows = db.prepare(
         'SELECT id, title, amount_cents, status, reference, placed_at FROM orders WHERE ' + clause + ' ORDER BY id DESC LIMIT ? OFFSET ?'
-      ).all(...args, PAGE, (page - 1) * PAGE);
-      res.render('orders', { rows, q, page, pages: Math.max(1, Math.ceil(total / PAGE)), total });
+      ).all(...args, PAGE, query.offset(page, PAGE));
+      res.render('orders', { rows, q, page, pages: query.pageCount(total, PAGE), total });
     });
 
     router.get('/orders/:id', requireAuth, (req, res) => {
