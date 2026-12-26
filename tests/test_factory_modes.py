@@ -252,6 +252,26 @@ class ComposedModeTests(unittest.TestCase):
             self.assertFalse(record["deployed"])
             self.assertTrue(record["deployment_disabled"])
 
+    def test_successful_composed_run_does_not_deploy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workdir = root / "runs"
+            payload = {"status": "planned", "limitations": [], "spec": shop_spec()}
+            command = write_agent(root, f"""
+                import json, sys
+                from pathlib import Path
+                work = Path(sys.argv[1])
+                (work / "plan.json").write_text({json.dumps(json.dumps(payload))}, encoding="utf-8")
+            """)
+            with mock.patch.object(plan_app, "plan") as plan:
+                rc = bc.main([
+                    "--workdir", str(workdir), "--mode", "composed",
+                    "--requirement", "Sell bicycle parts and keep rider orders private.",
+                    "--agent-cmd", command, "--deploy", "--protocol", "http2",
+                ])
+            self.assertEqual(rc, 2)
+            plan.assert_not_called()
+
 
 class FactoryModeTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -297,6 +317,7 @@ class FactoryModeTests(unittest.TestCase):
         self.assertIn("composed", cmd)
         self.assertIn("--requirement", cmd)
         self.assertNotIn("--deploy", cmd)
+        self.assertNotIn("--protocol", cmd)
         self.assertNotIn("--register", cmd)
 
     def test_page_keeps_standard_as_the_default_choice(self) -> None:

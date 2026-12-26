@@ -101,6 +101,7 @@ class BankingSpecTests(unittest.TestCase):
         self.assertIn("already a complete banking product", prompt)
         self.assertIn("Do not edit Dockerfile", prompt)
         self.assertIn("check_fidelity.py", prompt)
+        self.assertIn("Do not rerun those gates", prompt)
         self.assertNotIn("Rewrite the landing copy", prompt)
 
 

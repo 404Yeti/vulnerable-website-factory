@@ -2,8 +2,8 @@
 """Generate a composed application from an explicit business requirement.
 
 Planning, specification validation, composition, the image build and the
-functional check run in that order. A failed stage stops the run. Composed
-deployment stays disabled.
+functional check run in that order. A failed stage stops the run. Public
+deployment stays disabled until acceptance testing.
 """
 
 from __future__ import annotations
@@ -34,13 +34,12 @@ def run(args: argparse.Namespace) -> int:
     if not requirement:
         print("error: composed mode requires --requirement or --requirement-file", file=sys.stderr)
         return 2
-    if args.deploy:
+    if args.deploy and not COMPOSED_DEPLOY_ENABLED:
         print(
             "error: composed application deployment is disabled until acceptance testing",
             file=sys.stderr,
         )
         return 2
-
     workdir = args.workdir
     workdir.mkdir(parents=True, exist_ok=True)
     record = _blank_record(requirement)
@@ -57,6 +56,7 @@ def run(args: argparse.Namespace) -> int:
         return 0
 
     agent_cmd = args.agent_cmd
+    started = time.monotonic()
     print("mode    : composed", flush=True)
     print("stage   : planning", flush=True)
     try:
@@ -127,10 +127,12 @@ def run(args: argparse.Namespace) -> int:
         return _fail(workdir, record, f"image build failed: {error}")
 
     print("stage   : functional testing", flush=True)
+    functional_started = time.monotonic()
     try:
         ok, output = functional_check(lab, spec_path, image, workdir / "functional")
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         return _fail(workdir, record, f"functional gate failed: {error}")
+    record["functional_seconds"] = round(time.monotonic() - functional_started, 3)
     record["functional_output"] = output[-2000:]
     if not ok:
         return _fail(workdir, record, "functional gate failed")
@@ -138,7 +140,17 @@ def run(args: argparse.Namespace) -> int:
     record["status"] = "accepted"
     record["registered"] = False
     record["deployed"] = False
-    record["deployment_disabled"] = True
+    record["deployment_disabled"] = not COMPOSED_DEPLOY_ENABLED
+    record["total_seconds"] = round(time.monotonic() - started, 3)
+    print(
+        "timing  : "
+        f"planner {record.get('ai_seconds') or 0:.1f}s, "
+        f"compose {record.get('composition_seconds') or 0:.1f}s, "
+        f"image {record.get('image_build_seconds') or 0:.1f}s, "
+        f"functional {record.get('functional_seconds') or 0:.1f}s, "
+        f"total {record['total_seconds']:.1f}s",
+        flush=True,
+    )
     _write_record(workdir, record)
     if args.register:
         print("registry: composed applications stay out of the challenge coverage registry")

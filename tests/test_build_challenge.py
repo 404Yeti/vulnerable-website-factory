@@ -463,6 +463,33 @@ class VerifyOnlyTest(unittest.TestCase):
                 ])
                 self.assertEqual(rc, 2)
 
+    def test_changed_files_summarize_agent_edits(self) -> None:
+        with TemporaryDirectory() as d:
+            lab = Path(d) / "lab"
+            lab.mkdir()
+            (lab / "keep.txt").write_text("same\n", encoding="utf-8")
+            (lab / "edit.txt").write_text("before\n", encoding="utf-8")
+            before = bc._lab_snapshot(lab)
+            (lab / "edit.txt").write_text("after\n", encoding="utf-8")
+            (lab / "new.txt").write_text("added\n", encoding="utf-8")
+            (lab / "keep.txt").unlink()
+            changed = bc._changed_files(before, bc._lab_snapshot(lab))
+            self.assertEqual(changed["added"], ["new.txt"])
+            self.assertEqual(changed["modified"], ["edit.txt"])
+            self.assertEqual(changed["removed"], ["keep.txt"])
+
+    def test_agent_prompt_leaves_mandatory_gates_to_the_factory(self) -> None:
+        with TemporaryDirectory() as d:
+            lab = Path(d) / "lumen-v04-easy"
+            import new_lab
+            new_lab.generate(lab, "V04", "ecommerce", "easy")
+            prompt = new_lab.agent_prompt(lab)
+            self.assertIn("check_fidelity.py", prompt)
+            self.assertIn("Do not rerun those gates", prompt)
+            self.assertIn("temporary Python environment", prompt)
+            self.assertIn(bc.fidelity_python(), prompt)
+            self.assertNotIn("python3 ", prompt)
+
     def test_fidelity_python_skips_a_missing_interpreter(self) -> None:
         real_run = subprocess.run
 
