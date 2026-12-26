@@ -250,6 +250,17 @@ def banking_lab(lab_dir: Path) -> bool:
     return data.get("family") == "banking"
 
 
+def fidelity_lab(lab_dir: Path) -> bool:
+    spec = lab_dir / "artifacts" / "app-spec.json"
+    if not spec.is_file():
+        return False
+    try:
+        data = json.loads(spec.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return False
+    return data.get("family") in {"banking", "ecommerce"}
+
+
 def fidelity_python() -> str:
     candidates = [sys.executable, "/tmp/pw/bin/python", shutil.which("python3") or ""]
     for python in candidates:
@@ -270,7 +281,7 @@ def run_fidelity(lab_dir: Path) -> tuple[bool, str]:
     python = fidelity_python()
     probe = subprocess.run([python, "-c", "import playwright"], capture_output=True, text=True)
     if probe.returncode != 0:
-        return False, "ERROR  playwright is required for banking functional validation"
+        return False, "ERROR  playwright is required for functional validation"
 
     docker = verify_lab._docker()
     slug = verify_lab._NAME_RE.sub("-", lab_dir.name.lower()).strip("-.") or "lab"
@@ -315,8 +326,8 @@ def run_fidelity(lab_dir: Path) -> tuple[bool, str]:
         text = (checked.stdout + checked.stderr).replace(flag, "FLAG{redacted}")
         notes.append(text.strip() or "fidelity check produced no output")
         if checked.returncode != 0:
-            return False, "ERROR  banking functional validation failed\n" + "\n".join(notes)
-        notes.append("OK     banking functional validation")
+            return False, "ERROR  functional validation failed\n" + "\n".join(notes)
+        notes.append("OK     functional validation")
         return True, "\n".join(notes)
     finally:
         subprocess.run([*docker, "rm", "-f", "--", name], capture_output=True)
@@ -366,7 +377,7 @@ def verify(lab_dir: Path) -> tuple[bool, str]:
         text=True,
     )
     combined = static_out + (dyn.stdout + dyn.stderr)
-    if dyn.returncode != 0 or not banking_lab(lab_dir):
+    if dyn.returncode != 0 or not fidelity_lab(lab_dir):
         return dyn.returncode == 0, combined
     fidelity_ok, fidelity_out = run_fidelity(lab_dir)
     return fidelity_ok, combined + "\n" + fidelity_out

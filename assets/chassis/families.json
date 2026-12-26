@@ -64,12 +64,20 @@
     {
       "id": "ecommerce",
       "label": "E-commerce",
-      "implemented": false,
-      "layouts": ["catalog"],
-      "nav": ["catalog"],
-      "typography": ["retail"],
-      "density": ["comfortable"],
-      "personality": ["merchant"]
+      "implemented": true,
+      "layouts": ["storefront", "trade", "gallery"],
+      "nav": ["storefront", "trade", "gallery"],
+      "typography": ["editorial", "industrial", "library"],
+      "density": ["comfortable", "compact", "gallery"],
+      "personality": ["atelier", "trade", "library"],
+      "defaults": {
+        "layout": "storefront",
+        "nav": "storefront",
+        "typography": "editorial",
+        "density": "comfortable",
+        "personality": "atelier"
+      },
+      "variants": ["lumen", "keel", "folio"]
     },
     {
       "id": "legacy",

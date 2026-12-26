@@ -1,0 +1,27 @@
+<%- include('partials/head', { title: 'Orders' }) %>
+<h1><%= brand.variant === 'keel' ? 'Invoices' : 'Orders' %></h1>
+<p class="shop-kicker"><%= total %> orders on this account.</p>
+<form class="shop-toolbar" method="get" action="/orders">
+  <label>Search <input name="q" value="<%= q %>" maxlength="80"></label>
+  <button class="btn btn--primary" type="submit">Apply</button>
+</form>
+<table class="shop-table">
+  <thead><tr><th>Order</th><th>Reference</th><th>Status</th><th>Placed</th><th class="numeric">Total</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><a href="/orders/<%= row.id %>"><%= row.title %></a></td>
+        <td><%= row.reference %></td>
+        <td><%= row.status %></td>
+        <td><%= row.placed_at %></td>
+        <td class="numeric"><%= money(row.amount_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<p class="shop-pager">
+  <% if (page > 1) { %><a href="/orders?q=<%= encodeURIComponent(q) %>&page=<%= page - 1 %>">Previous</a><% } %>
+  <span>Page <%= page %> of <%= pages %></span>
+  <% if (page < pages) { %><a href="/orders?q=<%= encodeURIComponent(q) %>&page=<%= page + 1 %>">Next</a><% } %>
+</p>
+<%- include('partials/foot') %>

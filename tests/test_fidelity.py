@@ -23,11 +23,11 @@ BANKING_PAGES = (
 
 
 class FamilyRegistryTests(unittest.TestCase):
-    def test_six_families_are_declared_and_only_banking_is_implemented(self) -> None:
+    def test_six_families_are_declared_and_banking_and_ecommerce_are_implemented(self) -> None:
         ids = [item["id"] for item in FAMILIES["families"]]
         self.assertEqual(ids, ["saas", "banking", "healthcare", "logistics", "ecommerce", "legacy"])
         implemented = [item["id"] for item in FAMILIES["families"] if item["implemented"]]
-        self.assertEqual(implemented, ["banking"])
+        self.assertEqual(implemented, ["banking", "ecommerce"])
         banking = next(item for item in FAMILIES["families"] if item["id"] == "banking")
         for key in ("layouts", "nav", "typography", "density", "personality"):
             self.assertGreaterEqual(len(banking[key]), 1, key)
@@ -68,7 +68,9 @@ class BankingSpecTests(unittest.TestCase):
         lab = self.tmp / "carebridge-v04-easy"
         new_lab.generate(lab, "V04", "healthcare", "easy")
         self.assertFalse((lab / "artifacts" / "app-spec.json").exists())
-        self.assertNotIn("family: 'banking'", (lab / "src" / "app.js").read_text(encoding="utf-8"))
+        app = (lab / "src" / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("family: 'banking'", app)
+        self.assertNotIn("family: 'ecommerce'", app)
         spec = json.loads((lab / "artifacts" / "lab.json").read_text(encoding="utf-8"))
         self.assertEqual(spec["route"], "/visit-notes")
 

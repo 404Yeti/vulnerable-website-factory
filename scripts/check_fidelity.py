@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Playwright functional check and screenshots for a generated banking lab.
+"""Playwright functional check and screenshots for a generated banking or ecommerce lab.
 
 The lab must already be running. This gate does not replace check_lab.py or verify_lab.py.
 
@@ -46,9 +46,15 @@ def load_spec(lab: Path | None) -> dict:
 
 
 def run(url: str, out: Path, lab: Path | None = None) -> dict:
+    spec = load_spec(lab)
+    if spec.get("family") == "ecommerce":
+        return run_ecommerce(url, out, spec)
+    return run_banking(url, out, spec)
+
+
+def run_banking(url: str, out: Path, spec: dict) -> dict:
     from playwright.sync_api import sync_playwright
 
-    spec = load_spec(lab)
     home = spec.get("fidelity", {}).get("home", "/overview")
     variant = spec.get("variant", "northgate")
     pages = list(spec.get("fidelity", {}).get("pages") or PAGES)
@@ -200,6 +206,194 @@ def run(url: str, out: Path, lab: Path | None = None) -> dict:
         login_wall = anonymous.goto(url.rstrip("/") + "/statements/1000", wait_until="networkidle")
         check("anonymous statement read redirects to sign-in", "/login" in anonymous.url)
         check("anonymous statement read is not a server error", login_wall is not None and login_wall.status < 500)
+
+        browser.close()
+
+    report = {
+        "passed": not failures,
+        "failures": failures,
+        "variant": variant,
+        "home": home,
+        "seconds": round(time.monotonic() - started, 2),
+        "screenshots": sorted(p.name for p in shots.glob("*.png")),
+    }
+    (out / "fidelity.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return report
+
+
+def run_ecommerce(url: str, out: Path, spec: dict) -> dict:
+    from playwright.sync_api import sync_playwright
+
+    home = spec.get("fidelity", {}).get("home", "/shop")
+    variant = spec.get("variant", "lumen")
+    pages = list(spec.get("fidelity", {}).get("pages") or [home, "/cart", "/orders", "/reports", "/settings"])
+    catalog = {
+        "lumen": {"path": "/shop", "query": "Harbour wax jacket", "category": "outerwear", "other": "Oat cable sweater"},
+        "keel": {"path": "/catalog", "query": "Harbour crate liner", "category": "packaging", "other": "Shelf bracket case"},
+        "folio": {"path": "/discover", "query": "Harbour tide tables", "category": "guides", "other": "Harbour nocturne"},
+    }[variant]
+
+    out.mkdir(parents=True, exist_ok=True)
+    shots = out / "screenshots"
+    shots.mkdir(exist_ok=True)
+    failures: list[str] = []
+    started = time.monotonic()
+
+    def check(name: str, ok: bool) -> None:
+        if not ok:
+            failures.append(name)
+
+    launch = {"headless": True}
+    chrome = chrome_path()
+    if chrome:
+        launch["executable_path"] = chrome
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(**launch)
+        desktop = browser.new_page(viewport={"width": 1280, "height": 800})
+        mobile = browser.new_page(viewport={"width": 390, "height": 844})
+
+        def visit(page, path: str) -> str:
+            response = page.goto(url.rstrip("/") + path, wait_until="networkidle")
+            check(f"{path} responds", response is not None and response.ok)
+            return page.content()
+
+        visit(desktop, "/")
+        desktop.screenshot(path=str(shots / "landing-desktop.png"), full_page=True)
+        visit(mobile, "/")
+        mobile.screenshot(path=str(shots / "landing-mobile.png"), full_page=True)
+
+        stamp = int(time.time())
+        email = f"fidelity-{stamp}@example.test"
+        desktop.goto(url.rstrip("/") + "/register", wait_until="networkidle")
+        desktop.fill("#email", email)
+        desktop.fill("#password", "fidelity-pass-1")
+        desktop.fill("input[name=company]", "Fidelity Shop")
+        desktop.fill("input[name=name]", "Avery Chen")
+        desktop.click("button[type=submit]")
+        desktop.wait_for_url(f"**{home}")
+        mobile.goto(url.rstrip("/") + "/login", wait_until="networkidle")
+        mobile.fill("#email", email)
+        mobile.fill("#password", "fidelity-pass-1")
+        mobile.click("button[type=submit]")
+        mobile.wait_for_url(f"**{home}")
+
+        for path in pages:
+            body = visit(desktop, path)
+            check(f"{path} has a heading", "<h1>" in body)
+            check(f"{path} has no placeholder", "lorem" not in body.lower() and "TODO" not in body)
+            check(f"{path} does not expose a flag", "FLAG{" not in body)
+            desktop.screenshot(path=str(shots / (path.strip("/").replace("/", "-") + "-desktop.png")), full_page=True)
+            visit(mobile, path)
+            mobile.screenshot(path=str(shots / (path.strip("/").replace("/", "-") + "-mobile.png")), full_page=True)
+            overflow = mobile.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 1")
+            check(f"{path} fits the mobile viewport", not overflow)
+
+        desktop.goto(url.rstrip("/") + catalog["path"] + "?q=" + catalog["query"].replace(" ", "+"), wait_until="networkidle")
+        found = desktop.content()
+        check("catalog search finds the named item", catalog["query"] in found and catalog["other"] not in found)
+        desktop.goto(url.rstrip("/") + catalog["path"] + "?category=" + catalog["category"], wait_until="networkidle")
+        filtered = desktop.content()
+        check("category filter keeps the matching item", catalog["query"] in filtered and catalog["other"] not in filtered)
+        desktop.goto(url.rstrip("/") + catalog["path"] + "?page=2", wait_until="networkidle")
+        check("catalog pagination reaches page 2", "Page 2 of" in desktop.content())
+
+        if variant == "lumen":
+            desktop.goto(url.rstrip("/") + "/products/harbour-wax-jacket", wait_until="networkidle")
+            check("product page shows inventory", "available" in desktop.content())
+            desktop.select_option("select[name=variant]", label=desktop.locator("select[name=variant] option").nth(1).inner_text())
+            desktop.fill("input[name=qty]", "1")
+            desktop.click("form.shop-form button[type=submit]")
+            desktop.wait_for_url("**/cart")
+            check("cart lists the chosen variant", "Harbour wax jacket" in desktop.content() and "Medium" in desktop.content())
+            desktop.goto(url.rstrip("/") + "/products/oat-cable-sweater", wait_until="networkidle")
+            desktop.click("button:has-text('Save to wishlist')")
+            desktop.wait_for_url("**/wishlist")
+            check("wishlist keeps the saved piece", "Oat cable sweater" in desktop.content())
+            desktop.screenshot(path=str(shots / "wishlist-after-save-desktop.png"), full_page=True)
+            desktop.goto(url.rstrip("/") + "/cart", wait_until="networkidle")
+            desktop.click("a:has-text('Checkout')")
+            desktop.wait_for_url("**/checkout")
+            desktop.fill("input[name=recipient]", "Avery Chen")
+            desktop.click("form.shop-form button[type=submit]")
+            desktop.wait_for_url("**/orders/**")
+            check("checkout writes an order", "Harbour wax jacket" in desktop.content() and "Medium" in desktop.content())
+            desktop.screenshot(path=str(shots / "order-after-checkout-desktop.png"), full_page=True)
+        elif variant == "keel":
+            desktop.goto(url.rstrip("/") + "/products/harbour-crate-liner", wait_until="networkidle")
+            moq = int(desktop.locator("input[name=qty]").input_value())
+            desktop.fill("input[name=qty]", "1")
+            desktop.click("form.shop-form button[type=submit]")
+            desktop.wait_for_load_state("networkidle")
+            check("quantity below the minimum is refused", "Order at least" in desktop.content())
+            desktop.fill("input[name=qty]", str(moq))
+            desktop.click("form.shop-form button[type=submit]")
+            desktop.wait_for_url("**/cart")
+            check("order pad lists the case quantity", "Harbour crate liner" in desktop.content())
+            desktop.click("a:has-text('Checkout')")
+            desktop.wait_for_url("**/checkout")
+            desktop.fill("input[name=po_number]", "PO-FIDELITY")
+            desktop.click("form.shop-form button[type=submit]")
+            desktop.wait_for_url("**/purchase-orders")
+            check("purchase order is submitted", "PO-FIDELITY" in desktop.content() and "submitted" in desktop.content())
+            desktop.locator("button:has-text('Confirm')").first.click()
+            desktop.wait_for_url("**/purchase-orders")
+            check("purchase order can be confirmed", "PO-FIDELITY" in desktop.content() and "confirmed" in desktop.content())
+            desktop.screenshot(path=str(shots / "purchase-order-confirmed-desktop.png"), full_page=True)
+        else:
+            desktop.goto(url.rstrip("/") + "/products/harbour-tide-tables", wait_until="networkidle")
+            desktop.fill("input[name=qty]", "1")
+            desktop.click("form.shop-form button[type=submit]")
+            desktop.wait_for_url("**/cart")
+            desktop.click("a:has-text('Checkout')")
+            desktop.wait_for_url("**/checkout")
+            desktop.fill("input[name=recipient]", "Avery Chen")
+            desktop.click("form.shop-form button[type=submit]")
+            desktop.wait_for_url("**/library")
+            check("library lists the licensed title", "Harbour tide tables" in desktop.content())
+            desktop.locator("a:has-text('Harbour tide tables')").first.click()
+            desktop.wait_for_selector("h1")
+            with desktop.expect_download() as pending:
+                desktop.click("a:has-text('Download title')")
+            download = pending.value
+            check("license download returns a file", download.suggested_filename.endswith(".txt"))
+            desktop.goto(url.rstrip("/") + "/downloads", wait_until="networkidle")
+            check("download history records the title", "Harbour tide tables" in desktop.content())
+            desktop.screenshot(path=str(shots / "downloads-after-checkout-desktop.png"), full_page=True)
+            desktop.goto(url.rstrip("/") + "/library", wait_until="networkidle")
+            desktop.screenshot(path=str(shots / "library-after-checkout-desktop.png"), full_page=True)
+
+        reports = visit(desktop, "/reports")
+        check("reports render a local bar chart", 'class="bar-chart"' in reports or "class='bar-chart'" in reports)
+        check("reports chart has no inline style", "style=" not in desktop.locator("svg.bar-chart").evaluate("el => el.outerHTML"))
+        check("reports chart draws bars from application data", desktop.locator("svg.bar-chart rect").count() >= 1)
+        table_text = desktop.locator(".bank-chart table").inner_text()
+        check("reports table lists chart values", any(ch.isdigit() for ch in table_text))
+
+        desktop.goto(url.rstrip("/") + "/settings", wait_until="networkidle")
+        desktop.fill("input[name=display_name]", "Fidelity Buyer")
+        desktop.click("form.shop-form button[type=submit]")
+        desktop.wait_for_url("**/settings?saved=1")
+        desktop.goto(url.rstrip("/") + "/dashboard", wait_until="networkidle")
+        check("account name persists on the overview", "Fidelity Buyer" in desktop.content())
+
+        other = browser.new_page(viewport={"width": 1280, "height": 800})
+        other.goto(url.rstrip("/") + "/register", wait_until="networkidle")
+        other.fill("#email", f"other-{stamp}@example.test")
+        other.fill("#password", "fidelity-pass-1")
+        other.fill("input[name=company]", "Other Shop")
+        other.fill("input[name=name]", "Blair Ng")
+        other.click("button[type=submit]")
+        other.wait_for_url(f"**{home}")
+        other.goto(url.rstrip("/") + "/orders?q=Harbour", wait_until="networkidle")
+        check("another account cannot see the new order", "PO-FIDELITY" not in other.content() and "Store order" not in other.content())
+        if variant == "lumen":
+            other.goto(url.rstrip("/") + "/wishlist", wait_until="networkidle")
+            check("another account cannot see the wishlist", "Oat cable sweater" not in other.content())
+        anonymous = browser.new_page()
+        login_wall = anonymous.goto(url.rstrip("/") + "/orders/1000", wait_until="networkidle")
+        check("anonymous order read redirects to sign-in", "/login" in anonymous.url)
+        check("anonymous order read is not a server error", login_wall is not None and login_wall.status < 500)
 
         browser.close()
 

@@ -1,0 +1,361 @@
+/* Three storefronts share the commerce theme tokens and then diverge. */
+body.family-ecommerce .topbar__nav > a {
+  display: none;
+}
+
+body.family-ecommerce .shop-main {
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 28px 0 48px;
+}
+
+body.family-ecommerce .shop-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 12px 24px;
+}
+
+body.family-ecommerce .shop-nav a {
+  text-decoration: none;
+}
+
+body.family-ecommerce .shop-kicker,
+body.family-ecommerce .shop-stock {
+  color: #5c534c;
+}
+
+body.family-ecommerce .shop-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 24px;
+}
+
+body.family-ecommerce .shop-metrics article {
+  padding: 14px 16px;
+}
+
+body.family-ecommerce .shop-metrics strong {
+  display: block;
+  font-size: 28px;
+}
+
+body.family-ecommerce .shop-toolbar,
+body.family-ecommerce .shop-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  margin: 16px 0;
+}
+
+body.family-ecommerce .shop-form {
+  display: grid;
+  max-width: 28rem;
+}
+
+body.family-ecommerce table.shop-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+body.family-ecommerce table.shop-table th,
+body.family-ecommerce table.shop-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid #ddd4c8;
+}
+
+body.family-ecommerce .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+body.family-ecommerce .shop-pager {
+  display: flex;
+  gap: 16px;
+  margin-top: 18px;
+}
+
+body.family-ecommerce .shop-hero {
+  width: min(980px, calc(100% - 32px));
+  margin: 24px auto 48px;
+}
+
+body.family-ecommerce .shop-hero__banner {
+  width: 100%;
+  height: auto;
+  margin: 16px 0;
+}
+
+body.family-ecommerce .shop-featured {
+  width: min(1120px, calc(100% - 32px));
+  margin: 0 auto 48px;
+}
+
+body.family-ecommerce .trade-hero,
+body.family-ecommerce .trade-terms,
+body.family-ecommerce .shelf-hero,
+body.family-ecommerce .shelf-collections {
+  width: min(1120px, calc(100% - 32px));
+  margin: 28px auto;
+}
+
+body.family-ecommerce .trade-terms {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+body.family-ecommerce .trade-terms article {
+  background: #fff;
+  border-top: 4px solid #1f4e5f;
+  padding: 16px;
+}
+
+body.family-ecommerce .shelf-collections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+body.family-ecommerce .shelf-collections a {
+  display: grid;
+  gap: 6px;
+  background: #221f2b;
+  padding: 16px;
+  text-decoration: none;
+}
+
+body.family-ecommerce .shop-product {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 28px;
+}
+
+body.family-ecommerce .bank-chart {
+  margin-top: 12px;
+}
+
+body.family-ecommerce .bank-chart svg {
+  width: 100%;
+  height: auto;
+}
+
+/* Lumen: a premium consumer storefront. */
+body.family-ecommerce.variant-lumen,
+body.family-ecommerce.personality-atelier {
+  background: #f7f1e8;
+  color: #2b241c;
+  font-family: "Liberation Sans", "Segoe UI", sans-serif;
+}
+
+body.family-ecommerce.variant-lumen h1,
+body.family-ecommerce.variant-lumen h2,
+body.family-ecommerce.variant-lumen .brand,
+body.family-ecommerce.variant-lumen .shop-hero h1 {
+  font-family: "Liberation Serif", Georgia, serif;
+  font-weight: 500;
+}
+
+body.family-ecommerce.variant-lumen .topbar {
+  background: #fffaf4;
+  border-bottom: 1px solid #e4d8c8;
+}
+
+body.family-ecommerce.variant-lumen .shop-nav {
+  justify-content: center;
+  background: #fffaf4;
+  border-bottom: 1px solid #e4d8c8;
+}
+
+body.family-ecommerce.variant-lumen .shop-nav a {
+  color: #2b241c;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+
+body.family-ecommerce.variant-lumen .shop-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0 8px;
+}
+
+body.family-ecommerce.variant-lumen .shop-categories a {
+  color: #6a4a32;
+}
+
+body.family-ecommerce.variant-lumen .shop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+body.family-ecommerce.variant-lumen .shop-card {
+  background: #fffaf4;
+  padding: 12px;
+}
+
+body.family-ecommerce.variant-lumen .shop-card h2 {
+  font-size: 22px;
+  margin: 10px 0 4px;
+}
+
+body.family-ecommerce.variant-lumen .shop-metrics article {
+  background: #fffaf4;
+  border-top: 3px solid #8c4a32;
+}
+
+body.family-ecommerce.variant-lumen .shop-price {
+  font-family: "Liberation Serif", Georgia, serif;
+  font-size: 28px;
+}
+
+/* Keel: a wholesale purchasing desk. */
+body.family-ecommerce.variant-keel,
+body.family-ecommerce.personality-trade {
+  background: #eef3f5;
+  color: #142028;
+  font-family: "Liberation Sans", "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+body.family-ecommerce.variant-keel .topbar {
+  background: #1f4e5f;
+  color: #f4f7f8;
+  border-bottom: 0;
+}
+
+body.family-ecommerce.variant-keel .brand,
+body.family-ecommerce.variant-keel .topbar__who,
+body.family-ecommerce.variant-keel .btn--ghost {
+  color: #f4f7f8;
+}
+
+body.family-ecommerce.variant-keel .shop-nav {
+  background: #163844;
+}
+
+body.family-ecommerce.variant-keel .shop-nav a {
+  color: #f4f7f8;
+  font-size: 13px;
+}
+
+body.family-ecommerce.variant-keel .shop-main {
+  width: min(1180px, calc(100% - 24px));
+  padding-top: 18px;
+}
+
+body.family-ecommerce.variant-keel h1 {
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+body.family-ecommerce.variant-keel table.shop-table th {
+  background: #d5e2e8;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+body.family-ecommerce.variant-keel .shop-metrics article {
+  background: #fff;
+  border-left: 4px solid #1f4e5f;
+}
+
+/* Folio: a dark digital marketplace and library. */
+body.family-ecommerce.variant-folio,
+body.family-ecommerce.personality-library {
+  background: #16141c;
+  color: #f4efe6;
+  font-family: "Liberation Sans", "Segoe UI", sans-serif;
+}
+
+body.family-ecommerce.variant-folio a {
+  color: #e4c49a;
+}
+
+body.family-ecommerce.variant-folio .topbar,
+body.family-ecommerce.variant-folio .shop-nav {
+  background: #221f2b;
+  border-bottom: 1px solid #3a3448;
+}
+
+body.family-ecommerce.variant-folio .brand,
+body.family-ecommerce.variant-folio .topbar__who,
+body.family-ecommerce.variant-folio .btn--ghost,
+body.family-ecommerce.variant-folio .shop-nav a {
+  color: #f4efe6;
+}
+
+body.family-ecommerce.variant-folio .shop-kicker,
+body.family-ecommerce.variant-folio .shop-stock {
+  color: #cbbba6;
+}
+
+body.family-ecommerce.variant-folio h1,
+body.family-ecommerce.variant-folio h2 {
+  font-family: "Liberation Serif", Georgia, serif;
+  font-weight: 500;
+}
+
+body.family-ecommerce.variant-folio .folio-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+body.family-ecommerce.variant-folio .folio-card {
+  background: #221f2b;
+  padding: 10px;
+}
+
+body.family-ecommerce.variant-folio .folio-card h2 {
+  font-size: 18px;
+  margin: 8px 0 4px;
+}
+
+body.family-ecommerce.variant-folio table.shop-table th,
+body.family-ecommerce.variant-folio table.shop-table td {
+  border-bottom-color: #3a3448;
+}
+
+body.family-ecommerce.variant-folio .shop-metrics article {
+  background: #221f2b;
+}
+
+body.family-ecommerce.variant-folio .bank-chart text {
+  fill: #f4efe6;
+}
+
+body.family-ecommerce.variant-folio input,
+body.family-ecommerce.variant-folio select {
+  background: #221f2b;
+  color: #f4efe6;
+  border: 1px solid #3a3448;
+}
+
+@media (max-width: 800px) {
+  body.family-ecommerce .shop-main,
+  body.family-ecommerce .shop-hero {
+    width: calc(100% - 24px);
+    box-sizing: border-box;
+  }
+
+  body.family-ecommerce .shop-product,
+  body.family-ecommerce .shop-metrics,
+  body.family-ecommerce .trade-terms,
+  body.family-ecommerce .shelf-collections,
+  body.family-ecommerce.variant-lumen .shop-grid,
+  body.family-ecommerce.variant-folio .folio-grid {
+    grid-template-columns: 1fr;
+  }
+
+  body.family-ecommerce table.shop-table {
+    display: block;
+    overflow-x: auto;
+  }
+}

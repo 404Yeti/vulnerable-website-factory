@@ -223,6 +223,18 @@ class ChassisDockerEndToEnd(unittest.TestCase):
             ok, out = build_challenge.run_fidelity(lab)
             self.assertTrue(ok, out)
 
+    def test_ecommerce_lab_passes_the_fidelity_gate(self) -> None:
+        import build_challenge
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = Path(tmp) / "lumen-v04-easy"
+            new_lab.generate(lab, "V04", "ecommerce", "easy", variant="lumen")
+            finish_v04(lab)
+            verified = verify_lab.verify(lab)
+            self.assertTrue(verified["passed"], verified)
+            ok, out = build_challenge.run_fidelity(lab)
+            self.assertTrue(ok, out)
+
 
 if __name__ == "__main__":
     unittest.main()

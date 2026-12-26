@@ -89,6 +89,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `14-enterprise-profile.md` | Building an enterprise-grade target on `assets/enterprise-base/` (multi-tenant React + TypeScript API + Postgres): slot catalogue, adding variants, flag placement, build-time slot pruning, CSP and rate-limit constraints |
 | `15-chassis-lab.md` | Fast path for single-container labs: the pre-built chassis image, `new_lab.py` generator, app/slot contract, design bar and the `check_lab.py` + `verify_lab.py` gate |
 | `16-banking-fidelity.md` | Banking reference applications: variants, local report charts, and the mandatory Playwright gate |
+| `17-ecommerce-fidelity.md` | Ecommerce reference shops: Lumen, Keel and Folio, with the same Playwright gate |
 
 ## Artifact and state model
 
@@ -3299,7 +3300,8 @@ The generated product is a clean, themed starting point. To make it believable:
 
 # 16 — Banking fidelity reference
 
-The banking industry is the fidelity slice. Other industries still generate the previous
+The banking industry is one fidelity slice. Ecommerce is described in
+`references/17-ecommerce-fidelity.md`. Other industries still generate the previous
 chassis scaffold. Challenge difficulty stays in `lab.json` and the lab card. The application
 spec is separate, in `artifacts/app-spec.json`.
 
@@ -3347,6 +3349,46 @@ The build prompt tells the agent to keep the generated product and to leave the 
 chassis, deployment and validation scripts alone.
 
 `scripts/benchmark_banking.py` times chassis, generation, the agent stage when
+`FACTORY_AGENT_CMD` is set, both oracles, Playwright and local deployment.
+
+---
+
+<!-- source: references/17-ecommerce-fidelity.md — Ecommerce fidelity reference -->
+
+# 17 — Ecommerce fidelity reference
+
+`scripts/new_lab.py --industry ecommerce` writes one of three shops on the chassis.
+`--ecommerce-variant` selects the product. Challenge difficulty stays in `lab.json`.
+The application spec is `artifacts/app-spec.json`.
+
+| Variant | Product | Layout | Home | Primary workflow |
+|---|---|---|---|---|
+| `lumen` | Lumen Atelier | storefront, editorial, comfortable | `/shop` | Variant, wishlist, cart and simulated checkout |
+| `keel` | Keel Trade | trade desk, industrial, compact | `/catalog` | Case minimum, bulk price, purchase order |
+| `folio` | Folio Market | gallery, library type | `/discover` | License, library and download history |
+
+Lumen opens as a consumer collection, Keel as a trade desk, and Folio as a shelf of licensed
+files. The signed-in overview follows the same split: saved pieces, purchase orders, or library
+licenses and downloads. Dashboard figures are counted from those stored records.
+
+Each shop has a catalog of 36 synthetic products, search, category filters and pagination.
+Cart, orders, profile and reports are stored in SQLite. Report charts are server-rendered SVG.
+Bar values come from order lines for that account. Visual assets are original SVG files copied
+as text by the generator. The generator still reads overlay files as UTF-8. Locally bundled
+WebP photographs are a later enhancement and need a byte-copy path; this slice does not add one.
+
+The flag still lives only in order 1000 of the internal organisation. `GET /dashboard` renders
+the signed-in overview. Anonymous `GET /orders/1000` redirects to login. Procurement stays on
+the previous scaffold.
+
+## Gates
+
+An ecommerce build must pass `check_lab.py`, `verify_lab.py` and `check_fidelity.py`.
+`scripts/build_challenge.py` runs the Playwright gate after the dual oracle and does not deploy
+if that gate fails. A finished lab's static check reports 0 warnings when the generated
+Dockerfile still has its `HEALTHCHECK`.
+
+`scripts/benchmark_ecommerce.py` times chassis, generation, the agent stage when
 `FACTORY_AGENT_CMD` is set, both oracles, Playwright and local deployment.
 
 ---
