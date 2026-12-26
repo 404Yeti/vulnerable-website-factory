@@ -99,7 +99,7 @@ module.exports = function composeRuntime(spec) {
         const featured = db.prepare(
           `SELECT p.slug, p.name, p.summary, p.price_cents, p.image, c.name AS category_name
            FROM products p JOIN categories c ON c.id = p.category_id
-           ORDER BY p.name LIMIT 3`
+           ORDER BY p.name LIMIT 6`
         ).all();
         const categories = db.prepare('SELECT slug, name, blurb FROM categories ORDER BY name').all();
         return res.render('landing', { featured, categories });

@@ -4,6 +4,18 @@
 
 ### Added
 
+- Custom storefront presentation. A commerce catalog needs four categories and
+  24 to 36 products. Header and shop navigation keep readable contrast against
+  the reference family stylesheet. The landing hero uses the application
+  wordmark, category list and featured products instead of an empty banner.
+  Product art follows the category when a matching reference image is absent.
+  The catalog toolbar follows the reference storefront, and the first page
+  shows eight products. The functional check rejects low header contrast, an
+  empty hero banner, identical featured images, and a sparse catalog page.
+  Risk: a planner that returns a thin catalog is asked to correct it, and a
+  catalog outside 24 to 36 products is not composed. Tests: presentation
+  acceptance and the planning fixture catalog.
+
 - Custom presentation acceptance. A commerce catalog needs at least three
   categories and six products, with descriptions, summaries, and distinct
   product images. A reference product image is reused only when its name

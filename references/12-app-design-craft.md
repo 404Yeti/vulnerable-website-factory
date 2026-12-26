@@ -32,6 +32,9 @@ The app is presentation-acceptable only when all of these hold on the exact buil
   focus, keyboard operability, and sufficient contrast;
 - **polish**: aligned grids, consistent iconography, no broken images, no console errors, no
   default-framework "it works" pages, favicon and page titles set.
+- **retail density**: a catalog storefront shows 24 to 36 products across at
+  least four categories, category-specific product art, a readable header and
+  navigation, and a hero that names the shop instead of an empty banner.
 
 None of this weakens isolation: the baseline is still secure, vulnerabilities still live only
 in declared slots, and no design element may expose a flag.

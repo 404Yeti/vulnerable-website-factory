@@ -20,6 +20,48 @@ FACTORY_WEB = ROOT / "scripts" / "factory_web.py"
 NEW_LAB = ROOT / "scripts" / "new_lab.py"
 
 
+def _shop_products() -> list[dict]:
+    rows = [
+        ("drivetrain", "chain-11", "Eleven speed chain", "Road chain for an eleven speed cassette.", "A nickel chain sized for the shop road group.", 2400, 3),
+        ("drivetrain", "cassette-11", "Eleven speed cassette", "Road cassette with a wide climbing range.", "A steel cassette for the same eleven speed group.", 6800, 2),
+        ("drivetrain", "chain-12", "Twelve speed chain", "Road chain for a twelve speed cassette.", "A narrow chain for the shop twelve speed group.", 2900, 4),
+        ("drivetrain", "cassette-12", "Twelve speed cassette", "Twelve speed cassette for steep climbs.", "A steel cassette with a bailout climbing cog.", 8200, 2),
+        ("drivetrain", "chainring-50", "Fifty tooth chainring", "Outer chainring for a compact crank.", "An aluminium chainring for steady road cadence.", 3600, 5),
+        ("drivetrain", "quick-link", "Chain quick link", "Reusable link for an eleven speed chain.", "A steel quick link for trailside chain repairs.", 700, 12),
+        ("brakes", "pad-road", "Road brake pad", "Replacement pad for a road caliper.", "A resin pad pair for dry road descents.", 1800, 8),
+        ("brakes", "rotor-160", "One sixty rotor", "Six bolt rotor for a road disc.", "A steel rotor sized for the shop disc frames.", 3200, 4),
+        ("brakes", "pad-wet", "Wet weather brake pad", "Pad compound for rainy road descents.", "A metallic pad pair for wet braking.", 2100, 7),
+        ("brakes", "rotor-140", "One forty rotor", "Smaller rotor for a lighter front wheel.", "A steel rotor for frames that clear one forty.", 2800, 3),
+        ("brakes", "cable-brake", "Road brake cable", "Stainless cable for a road caliper.", "A coated brake cable with a sealed housing end.", 1100, 9),
+        ("brakes", "housing-brake", "Brake cable housing", "Compressionless housing for road brakes.", "A length of housing cut for the shop road frames.", 1400, 6),
+        ("wheels", "tire-28", "Twenty eight tire", "Clincher tire for a daily road wheel.", "A puncture resistant tire for mixed city roads.", 4100, 6),
+        ("wheels", "tube-28", "Road inner tube", "Spare tube for a twenty eight tire.", "A butyl tube with a removable valve core.", 900, 10),
+        ("wheels", "tire-25", "Twenty five tire", "Narrow clincher for a fast road wheel.", "A supple tire for dry training roads.", 4500, 4),
+        ("wheels", "rim-tape", "Tubeless rim tape", "Tape for a tubeless ready road rim.", "A roll of tape sized for the shop road rims.", 1200, 8),
+        ("wheels", "spoke-kit", "Replacement spoke kit", "Spokes and nipples for a road wheel.", "A spoke kit for rebuilding a loose road wheel.", 1600, 5),
+        ("wheels", "valve-ext", "Valve extender", "Extender for a deep section road rim.", "A threaded extender for the shop deep rims.", 800, 11),
+        ("cockpit", "bar-tape", "Cork bar tape", "Tape for a drop handlebar.", "A cork tape pair for the shop road bars.", 1900, 7),
+        ("cockpit", "stem-100", "One hundred stem", "Stem for a road handlebar.", "An aluminium stem for the shop endurance frames.", 3400, 3),
+        ("cockpit", "saddle-road", "Road endurance saddle", "Saddle for longer training rides.", "A padded saddle for the shop endurance builds.", 5200, 4),
+        ("cockpit", "grip-bar", "Bar end plugs", "Plugs for a drop handlebar.", "A pair of plugs for finished road bar tape.", 400, 14),
+        ("cockpit", "pedal-road", "Road clipless pedal", "Pedal for a three bolt road shoe.", "A clipless pedal pair for the shop road bikes.", 6100, 2),
+        ("cockpit", "seatpost-27", "Twenty seven seatpost", "Seatpost for the shop road frames.", "An aluminium seatpost for the endurance frames.", 2700, 5),
+    ]
+    return [
+        {
+            "category": category,
+            "slug": slug,
+            "name": name,
+            "summary": summary,
+            "description": description,
+            "price_cents": price,
+            "stock": stock,
+            "image": "/mark.svg",
+        }
+        for category, slug, name, summary, description, price, stock in rows
+    ]
+
+
 def shop_spec() -> dict:
     return {
         "id": "northline-bikes",
@@ -76,15 +118,9 @@ def shop_spec() -> dict:
                 {"slug": "drivetrain", "name": "Drivetrain", "blurb": "Chains and cassettes."},
                 {"slug": "brakes", "name": "Brakes", "blurb": "Pads and rotors."},
                 {"slug": "wheels", "name": "Wheels", "blurb": "Rims and tires."},
+                {"slug": "cockpit", "name": "Cockpit", "blurb": "Bars, stems and contact points."},
             ],
-            "products": [
-                {"category": "drivetrain", "slug": "chain-11", "name": "Eleven speed chain", "summary": "Road chain for an eleven speed cassette.", "description": "A nickel chain sized for the shop road group.", "price_cents": 2400, "stock": 3, "image": "/mark.svg"},
-                {"category": "drivetrain", "slug": "cassette-11", "name": "Eleven speed cassette", "summary": "Road cassette with a wide climbing range.", "description": "A steel cassette for the same eleven speed group.", "price_cents": 6800, "stock": 2, "image": "/mark.svg"},
-                {"category": "brakes", "slug": "pad-road", "name": "Road brake pad", "summary": "Replacement pad for a road caliper.", "description": "A resin pad pair for dry road descents.", "price_cents": 1800, "stock": 8, "image": "/mark.svg"},
-                {"category": "brakes", "slug": "rotor-160", "name": "One sixty rotor", "summary": "Six bolt rotor for a road disc.", "description": "A steel rotor sized for the shop disc frames.", "price_cents": 3200, "stock": 4, "image": "/mark.svg"},
-                {"category": "wheels", "slug": "tire-28", "name": "Twenty eight tire", "summary": "Clincher tire for a daily road wheel.", "description": "A puncture resistant tire for mixed city roads.", "price_cents": 4100, "stock": 6, "image": "/mark.svg"},
-                {"category": "wheels", "slug": "tube-28", "name": "Road inner tube", "summary": "Spare tube for a twenty eight tire.", "description": "A butyl tube with a removable valve core.", "price_cents": 900, "stock": 10, "image": "/mark.svg"},
-            ],
+            "products": _shop_products(),
         },
     }
 
@@ -289,6 +325,12 @@ class PlanningLoopTests(unittest.TestCase):
             self.assertTrue(image.startswith("/media/"))
             self.assertNotEqual(image, "/mark.svg")
             self.assertTrue((presentation / "public" / image.lstrip("/")).is_file())
+            illustration = (presentation / "public" / image.lstrip("/")).read_text(encoding="utf-8")
+            self.assertNotIn('r="78"', illustration)
+            self.assertIn("data-motif=", illustration)
+            stylesheet = (presentation / "public" / "styles.css").read_text(encoding="utf-8")
+            self.assertIn("variant-lumen .brand", stylesheet)
+            self.assertNotIn("shop-hero img{width:100%", stylesheet)
             matched = plan_app.apply_reference({
                 **shop_spec(),
                 "dataset": {
@@ -296,7 +338,7 @@ class PlanningLoopTests(unittest.TestCase):
                     "products": [{
                         **shop_spec()["dataset"]["products"][0],
                         "name": "Ash serving board",
-                        "slug": "ash-board",
+                        "slug": "ash-serving-board",
                         "image": "/mark.svg",
                     }, *shop_spec()["dataset"]["products"][1:]],
                 },
@@ -309,8 +351,11 @@ class PlanningLoopTests(unittest.TestCase):
         spec["dataset"]["categories"] = spec["dataset"]["categories"][:1]
         spec["dataset"]["products"] = spec["dataset"]["products"][:1]
         errors = plan_app.presentation_errors(spec)
-        self.assertTrue(any("3 categories" in item for item in errors))
-        self.assertTrue(any("6 products" in item for item in errors))
+        self.assertTrue(any("4 categories" in item for item in errors))
+        self.assertTrue(any("24 products" in item for item in errors))
+        sparse = shop_spec()
+        sparse["dataset"]["products"] = sparse["dataset"]["products"][:6]
+        self.assertTrue(any("24 products" in item for item in plan_app.presentation_errors(sparse)))
         rich = plan_app.apply_reference(shop_spec())
         self.assertEqual(plan_app.presentation_errors(rich), [])
         self.assertEqual(plan_app.presentation_errors(studio_spec()), [])
