@@ -3,25 +3,62 @@
 
 The lab must already be running. This gate does not replace check_lab.py or verify_lab.py.
 
-  python3 scripts/check_fidelity.py --url http://127.0.0.1:3000 --out artifacts/fidelity
+  python3 scripts/check_fidelity.py --url http://127.0.0.1:3000 --out artifacts/fidelity --lab <lab>
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
 import sys
 import time
 from pathlib import Path
 
 PAGES = [
     "/overview", "/accounts", "/payees", "/transfers", "/statements",
-    "/activity", "/notifications", "/settings",
+    "/activity", "/notifications", "/settings", "/reports",
 ]
 
 
-def run(url: str, out: Path) -> dict:
+def chrome_path() -> str | None:
+    configured = os.environ.get("CHROME_PATH")
+    for candidate in (
+        configured,
+        "/usr/local/bin/google-chrome",
+        shutil.which("google-chrome"),
+        shutil.which("chromium"),
+        shutil.which("chromium-browser"),
+    ):
+        if candidate and Path(candidate).exists():
+            return candidate
+    return None
+
+
+def load_spec(lab: Path | None) -> dict:
+    if lab is None:
+        return {}
+    spec_path = lab / "artifacts" / "app-spec.json"
+    if not spec_path.is_file():
+        return {}
+    return json.loads(spec_path.read_text(encoding="utf-8"))
+
+
+def run(url: str, out: Path, lab: Path | None = None) -> dict:
     from playwright.sync_api import sync_playwright
+
+    spec = load_spec(lab)
+    home = spec.get("fidelity", {}).get("home", "/overview")
+    variant = spec.get("variant", "northgate")
+    pages = list(spec.get("fidelity", {}).get("pages") or PAGES)
+    for extra in (home, "/reports"):
+        if extra not in pages:
+            pages.append(extra)
+    if variant == "harbourline" and "/payments" not in pages:
+        pages.append("/payments")
+    if variant == "marrow" and "/facilities" not in pages:
+        pages.append("/facilities")
 
     out.mkdir(parents=True, exist_ok=True)
     shots = out / "screenshots"
@@ -33,8 +70,13 @@ def run(url: str, out: Path) -> dict:
         if not ok:
             failures.append(name)
 
+    launch = {"headless": True}
+    chrome = chrome_path()
+    if chrome:
+        launch["executable_path"] = chrome
+
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path="/usr/local/bin/google-chrome", headless=True)
+        browser = playwright.chromium.launch(**launch)
         desktop = browser.new_page(viewport={"width": 1280, "height": 800})
         mobile = browser.new_page(viewport={"width": 390, "height": 844})
 
@@ -48,29 +90,39 @@ def run(url: str, out: Path) -> dict:
         visit(mobile, "/")
         mobile.screenshot(path=str(shots / "landing-mobile.png"), full_page=True)
 
-        email = f"fidelity-{int(time.time())}@example.test"
+        stamp = int(time.time())
+        email = f"fidelity-{stamp}@example.test"
         desktop.goto(url.rstrip("/") + "/register", wait_until="networkidle")
         desktop.fill("#email", email)
         desktop.fill("#password", "fidelity-pass-1")
         desktop.fill("input[name=company]", "Fidelity Workshop")
         desktop.fill("input[name=name]", "Avery Chen")
         desktop.click("button[type=submit]")
-        desktop.wait_for_url("**/overview")
+        desktop.wait_for_url(f"**{home}")
         mobile.goto(url.rstrip("/") + "/login", wait_until="networkidle")
         mobile.fill("#email", email)
         mobile.fill("#password", "fidelity-pass-1")
         mobile.click("button[type=submit]")
-        mobile.wait_for_url("**/overview")
+        mobile.wait_for_url(f"**{home}")
 
-        for path in PAGES:
+        for path in pages:
             body = visit(desktop, path)
             check(f"{path} has a heading", "<h1>" in body)
             check(f"{path} has no placeholder", "lorem" not in body.lower() and "TODO" not in body)
-            desktop.screenshot(path=str(shots / (path.strip("/") + "-desktop.png")), full_page=True)
+            check(f"{path} does not expose a flag", "FLAG{" not in body)
+            desktop.screenshot(path=str(shots / (path.strip("/").replace("/", "-") + "-desktop.png")), full_page=True)
             visit(mobile, path)
-            mobile.screenshot(path=str(shots / (path.strip("/") + "-mobile.png")), full_page=True)
+            mobile.screenshot(path=str(shots / (path.strip("/").replace("/", "-") + "-mobile.png")), full_page=True)
             overflow = mobile.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 1")
             check(f"{path} fits the mobile viewport", not overflow)
+
+        reports = visit(desktop, "/reports")
+        check("reports render a local bar chart", 'class="bar-chart"' in reports or "class='bar-chart'" in reports)
+        check("reports chart has no inline style", "style=" not in desktop.locator("svg.bar-chart").evaluate("el => el.outerHTML"))
+        chart_values = desktop.locator("svg.bar-chart rect").count()
+        check("reports chart draws bars from application data", chart_values >= 1)
+        table_text = desktop.locator(".bank-chart table").inner_text()
+        check("reports table lists chart values", any(ch.isdigit() for ch in table_text))
 
         desktop.goto(url.rstrip("/") + "/accounts?q=Payroll", wait_until="networkidle")
         check("account search finds Payroll", "Payroll" in desktop.content() and "Operating" not in desktop.locator("table").inner_text())
@@ -107,6 +159,21 @@ def run(url: str, out: Path) -> dict:
         check("overview balance changes after settlement", before != after)
         check("settlement appears in activity", "Settled a transfer" in desktop.goto(url.rstrip("/") + "/activity").text())
 
+        if variant == "harbourline":
+            desktop.goto(url.rstrip("/") + "/payments", wait_until="networkidle")
+            check("payments desk lists the settled payment", "Northwharf Chandlery" in desktop.content() and "settled" in desktop.content())
+            desktop.locator("a:has-text('Receipt')").first.click()
+            desktop.wait_for_selector("h1")
+            check("receipt shows the settled amount", "25.00" in desktop.content() or "$25.00" in desktop.content())
+
+        if variant == "marrow":
+            desktop.goto(url.rstrip("/") + "/facilities", wait_until="networkidle")
+            before_drawn = desktop.locator("table").inner_text()
+            desktop.locator("form.bank-inline input[name=amount]").first.fill("100.00")
+            desktop.locator("form.bank-inline button[type=submit]").first.click()
+            desktop.wait_for_url("**/facilities")
+            check("facility drawdown changes the drawn balance", desktop.locator("table").inner_text() != before_drawn)
+
         desktop.goto(url.rstrip("/") + "/settings", wait_until="networkidle")
         desktop.fill("input[name=display_name]", "Fidelity Treasury")
         desktop.click("form.bank-form button[type=submit]")
@@ -119,11 +186,28 @@ def run(url: str, out: Path) -> dict:
         desktop.wait_for_selector("h1")
         check("account detail shows ledger lines", "Card settlement" in desktop.content() or "Supplier payment" in desktop.content())
 
+        other = browser.new_page(viewport={"width": 1280, "height": 800})
+        other.goto(url.rstrip("/") + "/register", wait_until="networkidle")
+        other.fill("#email", f"other-{stamp}@example.test")
+        other.fill("#password", "fidelity-pass-1")
+        other.fill("input[name=company]", "Other Workshop")
+        other.fill("input[name=name]", "Blair Ng")
+        other.click("button[type=submit]")
+        other.wait_for_url(f"**{home}")
+        other.goto(url.rstrip("/") + "/payees?q=Chandlery", wait_until="networkidle")
+        check("another workspace cannot see the new payee", "Northwharf Chandlery" not in other.content())
+        anonymous = browser.new_page()
+        login_wall = anonymous.goto(url.rstrip("/") + "/statements/1000", wait_until="networkidle")
+        check("anonymous statement read redirects to sign-in", "/login" in anonymous.url)
+        check("anonymous statement read is not a server error", login_wall is not None and login_wall.status < 500)
+
         browser.close()
 
     report = {
         "passed": not failures,
         "failures": failures,
+        "variant": variant,
+        "home": home,
         "seconds": round(time.monotonic() - started, 2),
         "screenshots": sorted(p.name for p in shots.glob("*.png")),
     }
@@ -135,10 +219,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--lab", type=Path, help="accepted so the build prompt can name the lab; the URL is required")
+    parser.add_argument("--lab", type=Path, help="lab folder whose app spec selects the banking variant")
     args = parser.parse_args(argv)
     try:
-        report = run(args.url, args.out)
+        report = run(args.url, args.out, args.lab)
     except ImportError:
         print("error: playwright is not installed", file=sys.stderr)
         return 2

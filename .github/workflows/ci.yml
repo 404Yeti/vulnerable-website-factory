@@ -80,6 +80,11 @@ jobs:
       - name: Build the chassis image
         run: python scripts/chassis.py ensure
 
+      - name: Install Playwright for the banking fidelity gate
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+
       - name: Generated lab verifies both ways
         env:
           VWF_DOCKER_TESTS: "1"

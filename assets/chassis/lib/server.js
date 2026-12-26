@@ -54,6 +54,8 @@ function createApp(lab, labDir) {
   brand.layout = brand.layout || '';
   brand.density = brand.density || '';
   brand.navStyle = brand.navStyle || '';
+  brand.typography = brand.typography || '';
+  brand.personality = brand.personality || '';
   const familyCss = brand.family && fs.existsSync(path.join(KIT, 'families', `${brand.family}.css`))
     ? `/kit/families/${brand.family}.css` : '';
   const nav = Array.isArray(lab.nav) ? lab.nav : [];

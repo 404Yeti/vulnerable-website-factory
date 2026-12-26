@@ -211,6 +211,18 @@ class ChassisDockerEndToEnd(unittest.TestCase):
             for variant in ("vulnerable", "secure"):
                 self.assertTrue(result["passes"][variant]["logs_flag_free"])
 
+    def test_banking_lab_passes_the_fidelity_gate(self) -> None:
+        import build_challenge
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = Path(tmp) / "northgate-v04-easy"
+            new_lab.generate(lab, "V04", "banking", "easy", variant="northgate")
+            finish_v04(lab)
+            verified = verify_lab.verify(lab)
+            self.assertTrue(verified["passed"], verified)
+            ok, out = build_challenge.run_fidelity(lab)
+            self.assertTrue(ok, out)
+
 
 if __name__ == "__main__":
     unittest.main()

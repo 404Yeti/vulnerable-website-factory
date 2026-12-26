@@ -1,0 +1,23 @@
+<%#
+  Reusable bar chart. The caller supplies chart.bars: { label, value, display, height }.
+  Heights are precomputed from application data. No inline CSS and no chart library.
+%>
+<figure class="bank-chart">
+  <figcaption><%= chart.title %></figcaption>
+  <svg class="bar-chart" viewBox="0 0 640 228" role="img" aria-label="<%= chart.title %>">
+    <line x1="28" y1="188" x2="624" y2="188" stroke="#8aa0ad" stroke-width="1"></line>
+    <% chart.bars.forEach(function (bar) { %>
+      <rect x="<%= bar.x %>" y="<%= 188 - bar.height %>" width="<%= bar.width %>" height="<%= bar.height %>" fill="<%= chart.fill %>"></rect>
+      <text x="<%= bar.x %>" y="208" font-size="11" fill="#1c2430"><%= bar.short || bar.label %></text>
+      <text x="<%= bar.x %>" y="<%= 180 - bar.height %>" font-size="11" fill="#1c2430"><%= bar.display %></text>
+    <% }) %>
+  </svg>
+  <table class="bank-table">
+    <thead><tr><th><%= chart.column %></th><th class="numeric">Value</th></tr></thead>
+    <tbody>
+      <% chart.bars.forEach(function (bar) { %>
+        <tr><td><%= bar.label %></td><td class="numeric"><%= bar.display %></td></tr>
+      <% }) %>
+    </tbody>
+  </table>
+</figure>

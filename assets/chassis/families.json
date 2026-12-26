@@ -27,18 +27,19 @@
       "id": "banking",
       "label": "Banking and fintech",
       "implemented": true,
-      "layouts": ["rail"],
-      "nav": ["rail"],
-      "typography": ["institutional"],
-      "density": ["compact"],
-      "personality": ["reserved"],
+      "layouts": ["rail", "top", "mast"],
+      "nav": ["rail", "top", "mast"],
+      "typography": ["institutional", "grotesk", "ledger"],
+      "density": ["compact", "comfortable", "dense"],
+      "personality": ["reserved", "open", "formal"],
       "defaults": {
         "layout": "rail",
         "nav": "rail",
         "typography": "institutional",
         "density": "compact",
         "personality": "reserved"
-      }
+      },
+      "variants": ["northgate", "harbourline", "marrow"]
     },
     {
       "id": "healthcare",

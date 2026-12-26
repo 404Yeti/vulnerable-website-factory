@@ -32,6 +32,9 @@
 | Self-register | GET/POST /register | Chassis sign-up |
 | Login / logout | GET/POST /login, POST /logout | Chassis session |
 | Overview | GET /overview, GET /dashboard | Metrics summed from account rows |
+| Reports | GET /reports | Bar chart and table from workspace queries |
+| Payments | GET /payments, GET /payments/{id}/receipt | Harbourline payments desk and receipts |
+| Facilities | GET /facilities, POST /facilities/{id}/draw | Marrow facility drawdown |
 | Accounts | GET /accounts, GET /accounts/{id} | Search, type filter, pagination |
 | Payees | GET/POST /payees | Search and pagination |
 | Transfers | GET/POST /transfers, POST /transfers/{id}/confirm | Simulated settlement |
