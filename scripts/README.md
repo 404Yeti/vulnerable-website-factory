@@ -271,6 +271,10 @@ scripts/build_challenge.py --verify-only runs/education-v05 \
   --class V05 --industry education --difficulty easy --register --deploy
 ```
 
+Omitting `--mode` keeps standard generation. `--mode variant --variant harbourline` builds
+that reference application. `--mode composed --requirement-file brief.txt` plans and
+functionally tests a composed lab. Composed mode does not deploy.
+
 ## `factory-build.sh`
 
 One-command shell wrapper around `build_challenge.py` that reads `FACTORY_AGENT_CMD` (or
@@ -289,3 +293,5 @@ Supports `--status`, `--print`, `--install`, and `--no-install`.
 Local web console ("the button") for previewing the coverage matrix, triggering builds via
 `factory-build.sh`, monitoring live tunnel readiness, and tearing down running labs. Binds to
 `127.0.0.1:8099` by default; set `FACTORY_WEB_TOKEN` before binding to a non-loopback host.
+Standard generation is the default. Reference-variant and AI-composed modes are explicit
+choices. Composed mode does not deploy.

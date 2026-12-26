@@ -5,9 +5,10 @@ requirement into a composition specification. The planner selects modules that t
 registry already describes. It does not write application source, and it does not
 compose a lab. Composition stays a separate deterministic step.
 
-The planner is a local command. One-click generation, `new_lab.py` and the factory
-interface do not call it. Reed Workshop, Atlas Equipment, Haven Studios, the nine
-overlay applications and one-click defaults are unchanged.
+The planner is a local command. `new_lab.py` does not call it. Factory
+integration is described in `references/25-factory-integration.md`. Reed
+Workshop, Atlas Equipment, Haven Studios, the nine overlay applications and
+one-click defaults stay on the standard path unless composed mode is selected.
 
 ## Files
 
@@ -80,24 +81,22 @@ python3 scripts/compose_app.py --spec runs/planned/example/spec.json --out runs/
 python3 scripts/evaluate_planning.py --agent-cmd 'python3 planner.py {workdir}' --out runs/planning-eval
 ```
 
-## One-click integration
+## Factory integration
 
-A later change can call the planner before composition, using the same agent
-command, and compose only a specification that has passed validation. That
-step should stay optional until this milestone is reviewed. One-click defaults
-remain Northgate, Lumen and Meridian. The factory interface should keep
-calling the existing generator until that later change is approved.
+`references/25-factory-integration.md` calls the planner only for explicit
+composed mode. One-click defaults remain Northgate, Lumen and Meridian.
+Composed deployment stays disabled.
 
 ## Known limitations
 
 - The planner selects existing modules. It does not add billing, card payments,
   subscription renewal, bank transfers or healthcare records.
-- The local evaluation model often keeps the example dataset shape and changes
-  the business names. A stronger configured model can replace more of that data.
+- The planner prompt now uses a placeholder shape. Record names are invented
+  from the requirement, and a copied demonstration record is rejected.
 - Dependency completion, route completion and removal of undeclared
   configuration keys happen before validation. A declared value that the
   registry rejects, such as an unknown pricing mode, is still rejected.
 - Catalog units and reservable windows stay separate records.
-- Planning is local. It is not offered in the factory interface, and it does
-  not change public deployment or the secure chassis path.
+- Planning stays local. Composed mode can call it. Standard generation and the
+  secure chassis path are unchanged. Composed deployment stays disabled.
 - Token counts are available only when the agent command writes `usage.json`.

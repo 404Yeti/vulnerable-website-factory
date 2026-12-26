@@ -37,6 +37,7 @@ SECTIONS = [
     ("references/22-composition-poc.md", "Composition proof of concept"),
     ("references/23-composition-generalizability.md", "Composition generalizability"),
     ("references/24-application-planning.md", "Application planning"),
+    ("references/25-factory-integration.md", "Factory integration"),
 ]
 
 TEMPLATE_FILES = [

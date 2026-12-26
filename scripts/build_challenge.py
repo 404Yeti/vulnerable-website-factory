@@ -419,11 +419,23 @@ def run_agent(rendered: str, workdir: Path, env: dict) -> int:
     return proc.wait()
 
 
-def chassis_prompt_preview(selection: dict, target: Path) -> str:
+def _variant_industry(variant: str | None) -> str | None:
+    if variant in new_lab.BANKING_VARIANTS:
+        return "banking"
+    if variant in new_lab.ECOMMERCE_VARIANTS:
+        return "ecommerce"
+    if variant in new_lab.HEALTHCARE_VARIANTS:
+        return "healthcare"
+    return None
+
+
+def chassis_prompt_preview(selection: dict, target: Path, variant: str | None = None) -> str:
     """Render the chassis prompt without touching the workdir (dry run)."""
     with tempfile.TemporaryDirectory() as tmp:
         lab = Path(tmp) / target.name
-        new_lab.generate(lab, selection["class"], selection["industry"], selection["difficulty"])
+        new_lab.generate(
+            lab, selection["class"], selection["industry"], selection["difficulty"], variant=variant,
+        )
         return new_lab.agent_prompt(lab).replace(str(lab.resolve()), str(target.resolve()))
 
 
@@ -541,7 +553,31 @@ def main(argv: list[str] | None = None) -> int:
         choices=VALID_PROTOCOLS,
         help="cloudflared transport for --deploy (quic|http2|auto)",
     )
+    ap.add_argument(
+        "--mode",
+        choices=("standard", "variant", "composed"),
+        default="standard",
+        help="standard keeps the current generator; variant and composed must be selected explicitly",
+    )
+    ap.add_argument("--variant", help="reference application variant for --mode variant")
+    ap.add_argument("--requirement", help="business requirement for --mode composed")
+    ap.add_argument("--requirement-file", type=Path, help="business requirement file for --mode composed")
+    ap.add_argument("--corrections", type=int, default=2, help="bounded planner corrections for composed mode")
+    ap.add_argument("--plan-timeout", type=int, default=300, help="planner timeout in seconds for composed mode")
     args = ap.parse_args(argv)
+
+    if args.mode == "composed":
+        import composed_generate
+        return composed_generate.run(args)
+    if args.mode == "standard" and (args.variant or args.requirement or args.requirement_file):
+        print("error: standard mode does not take --variant or a business requirement", file=sys.stderr)
+        return 2
+    if args.mode == "variant" and not args.variant:
+        print("error: variant mode requires --variant", file=sys.stderr)
+        return 2
+    if args.mode == "variant" and (args.requirement or args.requirement_file):
+        print("error: variant mode does not take a business requirement", file=sys.stderr)
+        return 2
 
     taxonomy = sc._load(args.taxonomy)
 
@@ -593,8 +629,18 @@ def main(argv: list[str] | None = None) -> int:
 
     # Stages 1-3: select a cell, generate the chassis lab, emit the prompt.
     registry = sc._load(args.registry)
+    industry = args.industry
+    if args.mode == "variant":
+        family = _variant_industry(args.variant)
+        if family is None:
+            print(f"error: unknown reference variant {args.variant!r}", file=sys.stderr)
+            return 2
+        if industry and industry != family:
+            print(f"error: variant {args.variant} belongs to {family}, not {industry}", file=sys.stderr)
+            return 2
+        industry = family
     try:
-        selection = sc.select(taxonomy, registry, industry=args.industry,
+        selection = sc.select(taxonomy, registry, industry=industry,
                               vuln_class=args.vuln_class, difficulty=args.difficulty, seed=args.seed)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -605,15 +651,34 @@ def main(argv: list[str] | None = None) -> int:
                         workdir=args.workdir)
     target_lab_dir = args.workdir / slug
     use_chassis = not args.no_chassis and selection["difficulty"] != "expert"
+    variant = None
+    if args.mode == "variant":
+        variant = args.variant
+        family = _variant_industry(variant)
+        if family is None:
+            print(f"error: unknown reference variant {variant!r}", file=sys.stderr)
+            return 2
+        if selection["industry"] != family:
+            print(
+                f"error: variant {variant} belongs to {family}, not {selection['industry']}",
+                file=sys.stderr,
+            )
+            return 2
+        if not use_chassis:
+            print("error: reference variants require the chassis path", file=sys.stderr)
+            return 2
+        print(f"mode    : variant ({variant})")
     print(f"selected: {selection['class']} / {selection['industry']} / {selection['difficulty']}")
     print(f"slug    : {slug}")
 
     args.workdir.mkdir(parents=True, exist_ok=True)
     if use_chassis and args.dry_run:
-        prompt = chassis_prompt_preview(selection, target_lab_dir)
+        prompt = chassis_prompt_preview(selection, target_lab_dir, variant)
         print("path    : chassis (fast) — the lab would be generated, then finished by the agent")
     elif use_chassis:
-        files = new_lab.generate(target_lab_dir, selection["class"], selection["industry"], selection["difficulty"])
+        files = new_lab.generate(
+            target_lab_dir, selection["class"], selection["industry"], selection["difficulty"], variant=variant,
+        )
         prompt = new_lab.agent_prompt(target_lab_dir)
         print(f"generate: {target_lab_dir} ({len(files)} files on {new_lab.chassis.image_tag()}) "
               f"in {time.monotonic() - started:.1f}s", flush=True)

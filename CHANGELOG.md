@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.14.0 — 2026-12-26
+
+### Added
+
+- Factory integration. Standard generation stays the default. Reference-variant
+  mode builds one existing application. AI-composed mode plans, validates,
+  composes, builds and functionally tests a lab from a business requirement.
+  The console keeps advanced composition options collapsed until they are
+  selected. Composed runs print each stage, stay out of the coverage registry,
+  and do not deploy. An unsupported requirement, an invalid specification, a
+  planner timeout or a failed functional check stops the run and does not
+  substitute another application. The planner prompt uses a placeholder shape
+  and rejects copied demonstration records. Local planning, fidelity and
+  failure-gate results are in `references/25-factory-integration.md`.
+  Risk: composed deployment stays disabled, and a failed plan, validation,
+  image build or functional check stops the run without registering a lab.
+  Tests: `python3 -m unittest discover -s tests -q` ran 421 tests with 4
+  skipped; ruff passed; the nine reference fidelity suites passed.
+
 ## 1.13.0 — 2026-12-26
 
 ### Added

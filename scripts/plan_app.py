@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Plan an application specification from a business requirement.
 
-The planner selects existing modules. It does not compose a lab and it is not
-called by one-click generation or the factory interface.
+The planner selects existing modules. It does not compose a lab. The factory
+calls it only when composed mode is selected explicitly.
 
   scripts/plan_app.py --requirement-file brief.txt --out runs/planned/example
 """
@@ -106,7 +106,11 @@ def expand_spec(spec: dict) -> dict:
     chosen = [module for module in completed.get("modules") or [] if isinstance(module, str)]
     modules = _with_dependencies(chosen)
     completed["modules"] = modules
-    workflow = completed.get("workflow") if isinstance(completed.get("workflow"), dict) else {}
+    workflow = dict(completed.get("workflow") if isinstance(completed.get("workflow"), dict) else {})
+    machine_value = workflow.get("lifecycle_machine")
+    if machine_value and machine_value not in compose_app.LIFECYCLE_MACHINES:
+        workflow.pop("lifecycle_machine", None)
+    completed["workflow"] = workflow
     machine = workflow.get("lifecycle_machine") or "job"
     expose_lifecycle = workflow.get("lifecycle_machine") in compose_app.LIFECYCLE_MACHINES
     routes = []
@@ -698,9 +702,23 @@ def plan(
             parsed["spec"] = spec
         errors = validate_plan(spec, registry)
         errors.extend(requirement_errors(requirement, spec if isinstance(spec, dict) else {}))
-        errors.extend(unsupported_errors(requirement))
+        unsupported = unsupported_errors(requirement)
+        errors.extend(unsupported)
+        if isinstance(spec, dict):
+            errors.extend(diversity_errors(spec))
         validation_seconds += time.monotonic() - started
         previous = parsed
+        if unsupported:
+            result = {
+                "status": "unsupported",
+                "limitations": unsupported,
+                "attempts": attempts,
+                "ai_seconds": round(ai_seconds, 3),
+                "validation_seconds": round(validation_seconds, 4),
+                "usage": usage,
+            }
+            _write_result(out, result)
+            return result
         if errors:
             continue
         assert isinstance(spec, dict)
@@ -750,12 +768,24 @@ def _prompt(requirement: str, context: dict, errors: list[str], previous: dict |
         "You plan a local application specification. You do not write application source.",
         "Return one JSON object with status planned or unsupported.",
         "A planned result contains spec with purpose, identity, branding, modules, config, workflow, dataset and acceptance.",
+        "workflow is an object, not a module. Do not put workflow in modules. lifecycle_machine is only job or rental, and only when that page is required.",
         "identity is an object with product, tagline, cookie and home /dashboard.",
+        "cookie is a short token such as shop.sid. layout is a short lowercase slug. mark is one letter.",
         "branding has theme, layout and mark. theme is one of: " + ", ".join(context["themes"]) + ".",
+        "dataset uses categories and products for a catalog, resources and slots for reservations, and documents for papers.",
+        "Do not invent dataset keys. A catalog product image is /mark.svg.",
         "modules is a list of ids. Include every required dependency.",
         "Composable modules: " + modules + ".",
         "Unavailable modules: " + unavailable + ".",
-        "If catalog is selected, dataset needs categories and products. Each product needs category, slug, name, summary, description, price_cents, stock and image /mark.svg.",
+        "acceptance is a list of strings.",
+        "If catalog is selected, dataset needs categories and products. Each category needs slug, name and blurb. product.category is that slug.",
+        "Each product needs category, slug, name, summary, description, price_cents, stock and image /mark.svg.",
+        "If the requirement mentions orders, select the orders module. If it mentions stock, select inventory.",
+        "If the requirement mentions a profile, select settings.",
+        "config.pricing is {\"mode\": \"variant\"} or {\"mode\": \"tier\"}. config.catalog.pricing_mode matches pricing.mode. config.inventory is {\"mode\": \"product\"}.",
+        "Use this shape and replace every VALUE. Do not leave the word VALUE in the result.",
+        "Drop any module the requirement excludes. Add any module the requirement needs.",
+        json.dumps(_shape_for(requirement), separators=(",", ":")),
         "If scheduling is selected, dataset needs resources and slots. Each resource needs name, kind and location. Each slot names a resource and has starts_at and ends_at.",
         "If documents are selected, each document needs title, reference, issued_at and body.",
         "Use pricing mode variant or tier. Tier pricing needs catalog pricing_mode tier and product tiers with min_qty and unit_cents. Use inventory mode product.",
@@ -766,90 +796,99 @@ def _prompt(requirement: str, context: dict, errors: list[str], previous: dict |
         "If the requirement needs monthly fees, card payments, subscription renewal, bank transfers or healthcare records, return status unsupported and name that limitation.",
         "Config may use only keys declared for that module. A module with no declared keys is omitted from config.",
         "Each route is owned by the module that serves it. Settings routes belong to settings. Document routes belong to documents.",
-        "Use synthetic local data only. Follow this shape, and replace every example name, product, room and document:",
-        json.dumps(_example_for(requirement), indent=2),
+        "Use synthetic local data only. Invent the product, tagline, navigation labels and every dataset record from this requirement.",
+        "Do not copy a demonstration product, room, tool or document name.",
+        "Give each selected workflow its own records. A catalog product is not a reservation window.",
+        "Return JSON with status and spec. Omit routes and navigation; those fields are filled after the plan.",
         "",
         "Business requirement:",
         requirement.strip(),
     ]
     if errors:
-        lines = [
+        lines.extend([
             "The previous specification failed validation. Return a corrected JSON object.",
             "Correct every listed problem. Do not add a module the requirement excludes.",
             "Select every module the requirement needs. Omit config keys that are not declared.",
-            "Own each route with the module that serves it.",
-            "Business requirement:",
-            requirement.strip(),
             "Validation errors:",
             *errors,
             "Previous result:",
             json.dumps(previous or {}, indent=2),
             "Required shape:",
-            json.dumps(_example_for(requirement), indent=2),
-        ]
+            json.dumps(_shape_for(requirement), separators=(",", ":")),
+        ])
     lines.append("")
     return "\n".join(lines)
 
 
-def _example_for(requirement: str) -> dict:
+def _shape_for(requirement: str) -> dict:
+    """Return a placeholder specification shape for this requirement.
+
+    Names stay as VALUE so the planner has to invent records from the
+    requirement. The shape only shows modules and dataset keys.
+    """
     text = requirement.lower()
     excluded = _excluded_terms(text)
     if "catalog" in excluded or ("reserve" in text and "catalog" not in text and "sells" not in text):
-        return _studio_example()
+        return _studio_shape()
     if "rental" in text and "rental" not in excluded:
-        return _yard_example()
+        return _yard_shape()
     if "job" in text and "catalog" not in excluded:
-        return _print_example()
-    return _example_plan()
+        return _print_shape()
+    return _shop_shape()
 
 
-def _studio_example() -> dict:
+def _shop_shape() -> dict:
     return {
         "status": "planned",
-        "limitations": [],
         "spec": {
-            "id": "quiet-lane",
-            "purpose": "Reserve practice rooms and keep member papers on the account.",
-            "identity": {
-                "product": "Quiet Lane",
-                "tagline": "Practice rooms and member papers",
-                "cookie": "quietlane.sid",
-                "home": "/dashboard",
-            },
-            "branding": {"theme": "saas", "layout": "folio", "mark": "Q"},
+            "purpose": "VALUE",
+            "identity": {"product": "VALUE", "tagline": "VALUE", "cookie": "app.sid", "home": "/dashboard"},
+            "branding": {"theme": "commerce", "layout": "VALUE", "mark": "A"},
             "modules": [
-                "auth", "chart", "settings", "scheduling", "lifecycle", "documents",
-                "activity", "notifications", "reports",
+                "auth", "listing", "chart", "settings", "catalog", "pricing", "inventory",
+                "cart", "checkout", "orders", "activity", "notifications", "reports",
             ],
-            "config": {},
-            "workflow": {"copy": {"report_title": "Room sessions"}},
+            "config": {
+                "listing": {"page_size": 4},
+                "catalog": {"pricing_mode": "variant", "stock_mode": "product"},
+                "pricing": {"mode": "variant"},
+                "inventory": {"mode": "product"},
+            },
+            "workflow": {},
             "dataset": {
-                "resources": [{"name": "Lane room", "kind": "studio", "location": "Lane"}],
-                "slots": [{"resource": "Lane room", "starts_at": "2026-07-02 10:00", "ends_at": "2026-07-02 12:00"}],
-                "documents": [{
-                    "title": "Room rules",
-                    "reference": "QL-RULES",
-                    "issued_at": "2026-06-01 09:00",
-                    "body": "Leave the room as you found it.",
+                "categories": [{"slug": "VALUE", "name": "VALUE", "blurb": "VALUE"}],
+                "products": [{
+                    "category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE",
+                    "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg",
                 }],
             },
-            "acceptance": ["A reserved room stays closed", "A member paper stays on its account"],
+            "acceptance": ["VALUE"],
         },
     }
 
 
-def _yard_example() -> dict:
-    example = _example_plan()
-    spec = example["spec"]
-    spec["id"] = "north-yard"
-    spec["purpose"] = "Rent yard equipment, reserve a unit window and keep rental papers."
-    spec["identity"] = {
-        "product": "North Yard",
-        "tagline": "Fleet stock, yard windows and rental records",
-        "cookie": "northyard.sid",
-        "home": "/dashboard",
+def _studio_shape() -> dict:
+    shape = _shop_shape()
+    spec = shape["spec"]
+    spec["branding"] = {"theme": "saas", "layout": "VALUE", "mark": "A"}
+    spec["modules"] = [
+        "auth", "chart", "settings", "scheduling", "lifecycle", "documents",
+        "activity", "notifications", "reports",
+    ]
+    spec["config"] = {}
+    spec["dataset"] = {
+        "resources": [{"name": "VALUE", "kind": "VALUE", "location": "VALUE"}],
+        "slots": [{"resource": "VALUE", "starts_at": "2026-07-02 10:00", "ends_at": "2026-07-02 12:00"}],
+        "documents": [{
+            "title": "VALUE", "reference": "VALUE", "issued_at": "2026-06-01 09:00", "body": "VALUE",
+        }],
     }
-    spec["branding"] = {"theme": "finance", "layout": "yard", "mark": "C"}
+    return shape
+
+
+def _yard_shape() -> dict:
+    shape = _shop_shape()
+    spec = shape["spec"]
     spec["modules"] = [
         "auth", "listing", "chart", "settings", "catalog", "pricing", "inventory",
         "cart", "checkout", "orders", "scheduling", "lifecycle", "documents",
@@ -861,96 +900,86 @@ def _yard_example() -> dict:
         "pricing": {"mode": "tier"},
         "inventory": {"mode": "product"},
     }
-    spec["workflow"] = {"lifecycle_machine": "rental", "copy": {"report_title": "Yard spend"}}
-    spec["dataset"]["categories"] = [{"slug": "power", "name": "Power", "blurb": "Site generators."}]
-    spec["dataset"]["products"] = [{
-        "category": "power",
-        "slug": "site-generator",
-        "name": "Site generator",
-        "summary": "Yard generator for a short hire.",
-        "description": "A towable generator kept on the yard.",
-        "price_cents": 18000,
-        "stock": 2,
-        "image": "/mark.svg",
-        "tiers": [{"min_qty": 2, "unit_cents": 15000}],
-    }]
-    spec["dataset"]["resources"] = [{"name": "North bay", "kind": "bay", "location": "Gate"}]
-    spec["dataset"]["slots"] = [{"resource": "North bay", "starts_at": "2026-07-02 08:00", "ends_at": "2026-07-02 12:00"}]
+    spec["workflow"] = {"lifecycle_machine": "rental"}
+    spec["dataset"]["products"][0]["tiers"] = [{"min_qty": 2, "unit_cents": 80}]
+    spec["dataset"]["resources"] = [{"name": "VALUE", "kind": "VALUE", "location": "VALUE"}]
+    spec["dataset"]["slots"] = [{"resource": "VALUE", "starts_at": "2026-07-02 08:00", "ends_at": "2026-07-02 12:00"}]
     spec["dataset"]["documents"] = [{
-        "title": "Yard rules",
-        "reference": "CY-RULES",
-        "issued_at": "2026-06-01 09:00",
-        "body": "Return each unit to the bay.",
+        "title": "VALUE", "reference": "VALUE", "issued_at": "2026-06-01 09:00", "body": "VALUE",
     }]
-    spec["acceptance"] = ["A rental can move from requested to confirmed", "A yard window stays closed while reserved"]
-    return example
+    return shape
 
 
-def _print_example() -> dict:
-    example = _example_plan()
-    spec = example["spec"]
-    spec["id"] = "quay-press"
-    spec["purpose"] = "Sell paper and ink, reserve a press and open a print job."
-    spec["identity"] = {
-        "product": "Quay Press",
-        "tagline": "Paper, press time and print jobs",
-        "cookie": "quaypress.sid",
-        "home": "/dashboard",
-    }
-    spec["branding"] = {"theme": "civic", "layout": "studio", "mark": "Q"}
+def _print_shape() -> dict:
+    shape = _shop_shape()
+    spec = shape["spec"]
     spec["modules"] = [
         "auth", "listing", "chart", "settings", "catalog", "pricing", "inventory",
         "cart", "checkout", "orders", "scheduling", "lifecycle", "activity",
         "notifications", "reports",
     ]
-    spec["workflow"] = {"lifecycle_machine": "job", "copy": {"report_title": "Print spend"}}
-    spec["dataset"]["resources"] = [{"name": "Platen press", "kind": "press", "location": "Quay"}]
-    spec["dataset"]["slots"] = [{"resource": "Platen press", "starts_at": "2026-07-02 10:00", "ends_at": "2026-07-02 12:00"}]
-    spec["acceptance"] = ["A buyer can place a simulated order", "A job can move from queued to in progress"]
-    return example
+    spec["workflow"] = {"lifecycle_machine": "job"}
+    spec["dataset"]["resources"] = [{"name": "VALUE", "kind": "VALUE", "location": "VALUE"}]
+    spec["dataset"]["slots"] = [{"resource": "VALUE", "starts_at": "2026-07-02 10:00", "ends_at": "2026-07-02 12:00"}]
+    return shape
 
 
-def _example_plan() -> dict:
+EXAMPLE_NAMES = {
+    "Harbor Tools",
+    "Bench chisel",
+    "Hand tools",
+    "Quiet study",
+    "Practice room",
+}
+
+
+def diversity_errors(spec: dict) -> list[str]:
+    """Reject a plan that copies demonstration record names."""
+    names = _record_names(spec)
+    copied = sorted(name for name in names if name in EXAMPLE_NAMES)
+    if not copied:
+        return []
+    return ["dataset reuses an example record: " + ", ".join(copied)]
+
+
+def structural_signature(spec: dict) -> dict:
+    """Describe workflow structure separately from the application name."""
+    routes = []
+    for route in spec.get("routes") or []:
+        if isinstance(route, dict) and route.get("path"):
+            routes.append(str(route["path"]))
+    navigation = []
+    for item in spec.get("navigation") or []:
+        if isinstance(item, dict) and item.get("href"):
+            navigation.append(str(item["href"]))
+    branding = spec.get("branding") if isinstance(spec.get("branding"), dict) else {}
     return {
-        "status": "planned",
-        "limitations": [],
-        "spec": {
-            "id": "harbor-tools",
-            "purpose": "Sell hand tools and keep each buyer order private.",
-            "identity": {
-                "product": "Harbor Tools",
-                "tagline": "Hand tools and buyer orders",
-                "cookie": "harbor.sid",
-                "home": "/dashboard",
-            },
-            "branding": {"theme": "commerce", "layout": "counter", "mark": "H"},
-            "modules": [
-                "auth", "listing", "chart", "settings", "catalog", "pricing", "inventory",
-                "cart", "checkout", "orders", "activity", "notifications", "reports",
-            ],
-            "config": {
-                "listing": {"page_size": 4},
-                "catalog": {"pricing_mode": "variant", "stock_mode": "product"},
-                "pricing": {"mode": "variant"},
-                "inventory": {"mode": "product"},
-            },
-            "workflow": {"copy": {"report_title": "Buyer spend"}},
-            "dataset": {
-                "categories": [{"slug": "hand", "name": "Hand tools", "blurb": "Saws and chisels."}],
-                "products": [{
-                    "category": "hand",
-                    "slug": "bench-chisel",
-                    "name": "Bench chisel",
-                    "summary": "Half inch bench chisel.",
-                    "description": "A bevel edge chisel for bench fitting.",
-                    "price_cents": 1800,
-                    "stock": 4,
-                    "image": "/mark.svg",
-                }],
-            },
-            "acceptance": ["A buyer can place a simulated order", "Another account cannot read that order"],
-        },
+        "modules": sorted(str(module) for module in (spec.get("modules") or [])),
+        "routes": sorted(set(routes)),
+        "navigation": navigation,
+        "records": _record_names(spec),
+        "theme": branding.get("theme"),
+        "layout": branding.get("layout"),
+        "lifecycle": (spec.get("workflow") or {}).get("lifecycle_machine") if isinstance(spec.get("workflow"), dict) else None,
     }
+
+
+def _record_names(spec: dict) -> list[str]:
+    names: list[str] = []
+    identity = spec.get("identity") if isinstance(spec.get("identity"), dict) else {}
+    if isinstance(identity.get("product"), str):
+        names.append(identity["product"])
+    dataset = spec.get("dataset") if isinstance(spec.get("dataset"), dict) else {}
+    for key in ("categories", "products", "resources", "documents"):
+        for item in dataset.get(key) or []:
+            if not isinstance(item, dict):
+                continue
+            for field in ("name", "title"):
+                value = item.get(field)
+                if isinstance(value, str) and value:
+                    names.append(value)
+    return names
+
 
 
 def _run_agent(command: str, work: Path, out: Path, timeout: int) -> None:

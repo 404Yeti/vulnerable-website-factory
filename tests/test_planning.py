@@ -162,8 +162,9 @@ class PlanningContextTests(unittest.TestCase):
         self.assertEqual(set(context["lifecycle_machines"]), {"job", "rental"})
         self.assertTrue(any("billing" in limit for limit in context["limitations"]))
 
-    def test_factory_interface_does_not_call_the_planner(self) -> None:
-        self.assertNotIn("plan_app", FACTORY_WEB.read_text(encoding="utf-8"))
+    def test_factory_interface_calls_the_planner_only_for_composed_mode(self) -> None:
+        factory = FACTORY_WEB.read_text(encoding="utf-8")
+        self.assertIn('mode == "composed"', factory)
         self.assertNotIn("plan_app", NEW_LAB.read_text(encoding="utf-8"))
         self.assertNotIn("compose_app", NEW_LAB.read_text(encoding="utf-8"))
 
@@ -213,6 +214,17 @@ class PlanningValidationTests(unittest.TestCase):
         spec["navigation"].append({"href": "/billing", "label": "Bills"})
         errors = plan_app.validate_plan(spec, self.registry)
         self.assertTrue(any("navigation" in error for error in errors), errors)
+
+    def test_expand_drops_an_unsupported_lifecycle_machine(self) -> None:
+        spec = shop_spec()
+        spec["workflow"] = {"lifecycle_machine": "checkout"}
+        expanded = plan_app.expand_spec(spec)
+        self.assertNotEqual((expanded.get("workflow") or {}).get("lifecycle_machine"), "checkout")
+        self.assertEqual(plan_app.validate_plan(expanded, self.registry), [])
+        self.assertTrue(any(
+            "lifecycle machine" in error
+            for error in plan_app.validate_plan(spec, self.registry)
+        ))
 
     def test_existing_composition_specs_still_validate(self) -> None:
         reed = json.loads((ROOT / "assets/applications/reed-workshop/spec.json").read_text(encoding="utf-8"))
@@ -266,6 +278,26 @@ class PlanningLoopTests(unittest.TestCase):
             )
             self.assertEqual(result["status"], "unsupported")
             self.assertTrue(any("billing" in item.lower() for item in result["limitations"]))
+            self.assertFalse((root / "out" / "spec.json").exists())
+
+    def test_planned_answer_for_an_unsupported_requirement_stays_unsupported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = {"status": "planned", "limitations": [], "spec": shop_spec()}
+            command = write_agent(root, f"""
+                import json, sys
+                from pathlib import Path
+                work = Path(sys.argv[1])
+                (work / "plan.json").write_text({json.dumps(json.dumps(payload))}, encoding="utf-8")
+            """)
+            result = plan_app.plan(
+                "Lantern Desk charges members a monthly fee and renews each subscription.",
+                root / "out",
+                agent_cmd=command,
+                corrections=0,
+            )
+            self.assertEqual(result["status"], "unsupported")
+            self.assertTrue(result["limitations"])
             self.assertFalse((root / "out" / "spec.json").exists())
 
     def test_invalid_plan_is_corrected_once(self) -> None:
@@ -435,8 +467,9 @@ class PlanningLoopTests(unittest.TestCase):
                 agent_cmd=command,
                 corrections=0,
             )
-            self.assertEqual(result["status"], "rejected")
-            self.assertTrue(any("unsupported" in error for error in result["errors"]), result)
+            self.assertEqual(result["status"], "unsupported")
+            self.assertTrue(any("unsupported" in item for item in result["limitations"]), result)
+            self.assertFalse((root / "out" / "spec.json").exists())
 
     def test_unknown_slot_resource_is_rejected(self) -> None:
         spec = studio_spec()

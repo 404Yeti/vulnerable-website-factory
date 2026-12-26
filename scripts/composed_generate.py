@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""Generate a composed application from an explicit business requirement.
+
+Planning, specification validation, composition, the image build and the
+functional check run in that order. A failed stage stops the run. Composed
+deployment stays disabled.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import compose_app  # noqa: E402
+import plan_app  # noqa: E402
+
+COMPOSED_DEPLOY_ENABLED = False
+
+
+def run(args: argparse.Namespace) -> int:
+    requirement = _requirement(args)
+    if not requirement:
+        print("error: composed mode requires --requirement or --requirement-file", file=sys.stderr)
+        return 2
+    if args.deploy:
+        print(
+            "error: composed application deployment is disabled until acceptance testing",
+            file=sys.stderr,
+        )
+        return 2
+
+    workdir = args.workdir
+    workdir.mkdir(parents=True, exist_ok=True)
+    record = _blank_record(requirement)
+    if args.dry_run:
+        print("mode    : composed")
+        print("stage   : planning")
+        print("stage   : specification validation")
+        print("stage   : composition")
+        print("stage   : image building")
+        print("stage   : functional testing")
+        print("deploy  : disabled")
+        record["status"] = "dry-run"
+        _write_record(workdir, record)
+        return 0
+
+    agent_cmd = args.agent_cmd
+    print("mode    : composed", flush=True)
+    print("stage   : planning", flush=True)
+    try:
+        planned = plan_app.plan(
+            requirement,
+            workdir / "planned",
+            agent_cmd=agent_cmd,
+            corrections=args.corrections,
+            timeout=args.plan_timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return _fail(workdir, record, "planner timed out")
+    except (OSError, ValueError, RuntimeError) as error:
+        return _fail(workdir, record, str(error))
+
+    record["attempts"] = planned.get("attempts")
+    record["ai_seconds"] = planned.get("ai_seconds")
+    record["validation_seconds"] = planned.get("validation_seconds")
+    record["usage"] = planned.get("usage") or {}
+    record["limitations"] = planned.get("limitations") or []
+    record["errors"] = planned.get("errors") or []
+
+    print("stage   : specification validation", flush=True)
+    if planned.get("status") == "unsupported":
+        record["status"] = "unsupported"
+        _write_record(workdir, record)
+        for item in record["limitations"]:
+            print(f"unsupported: {item}")
+        print("error: requirement is unsupported; no application was composed", file=sys.stderr)
+        return 1
+    if planned.get("status") != "planned":
+        errors = planned.get("errors") or []
+        record["status"] = "unsupported" if any("unsupported" in str(item) for item in errors) else "rejected"
+        _write_record(workdir, record)
+        for item in record["errors"]:
+            print(f"rejected: {item}")
+        print("error: specification failed validation; no application was composed", file=sys.stderr)
+        return 1
+
+    spec_path = Path(planned["spec"])
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    errors = plan_app.validate_plan(spec, compose_app.load_registry())
+    errors.extend(compose_app.validate_spec(spec, compose_app.load_registry()))
+    errors.extend(plan_app.diversity_errors(spec))
+    if errors:
+        record["status"] = "rejected"
+        record["errors"] = errors
+        _write_record(workdir, record)
+        print("error: specification failed validation; no application was composed", file=sys.stderr)
+        return 1
+
+    print("stage   : composition", flush=True)
+    started = time.monotonic()
+    try:
+        lab = compose_lab(spec_path, workdir / "lab")
+    except (OSError, ValueError) as error:
+        return _fail(workdir, record, f"composition failed: {error}")
+    record["composition_seconds"] = round(time.monotonic() - started, 4)
+    record["lab"] = str(lab)
+    record["modules"] = spec.get("modules") or []
+    record["signature"] = plan_app.structural_signature(spec)
+
+    print("stage   : image building", flush=True)
+    image = "vwf-composed-" + (spec.get("id") or "app")
+    try:
+        record["image_build_seconds"] = build_image(lab, image)
+    except (OSError, subprocess.CalledProcessError, RuntimeError) as error:
+        return _fail(workdir, record, f"image build failed: {error}")
+
+    print("stage   : functional testing", flush=True)
+    try:
+        ok, output = functional_check(lab, spec_path, image, workdir / "functional")
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        return _fail(workdir, record, f"functional gate failed: {error}")
+    record["functional_output"] = output[-2000:]
+    if not ok:
+        return _fail(workdir, record, "functional gate failed")
+
+    record["status"] = "accepted"
+    record["registered"] = False
+    record["deployed"] = False
+    record["deployment_disabled"] = True
+    _write_record(workdir, record)
+    if args.register:
+        print("registry: composed applications stay out of the challenge coverage registry")
+    print("deploy  : disabled until acceptance testing")
+    print(f"accepted: {lab}")
+    return 0
+
+
+def compose_lab(spec_path: Path, lab: Path) -> Path:
+    return compose_app.compose(spec_path, lab, force=True)
+
+
+def build_image(lab: Path, image: str) -> float:
+    if shutil.which("docker") is None:
+        raise RuntimeError("docker was not found")
+    started = time.monotonic()
+    subprocess.run(
+        ["docker", "build", "-t", image, str(lab)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return round(time.monotonic() - started, 2)
+
+
+def functional_check(lab: Path, spec_path: Path, image: str, out: Path) -> tuple[bool, str]:
+    python = _playwright_python()
+    port = _free_port()
+    name = image.replace(":", "-")
+    subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True)
+    subprocess.run(
+        ["docker", "run", "-d", "--name", name, "-p", f"127.0.0.1:{port}:3000", image],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    try:
+        _wait(port)
+        completed = subprocess.run(
+            [
+                python, str(SCRIPTS / "check_planned.py"),
+                "--url", f"http://127.0.0.1:{port}",
+                "--spec", str(spec_path),
+                "--out", str(out),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        output = (completed.stdout or "") + (completed.stderr or "")
+        return completed.returncode == 0, output
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True)
+
+
+def _requirement(args: argparse.Namespace) -> str:
+    if getattr(args, "requirement_file", None):
+        return Path(args.requirement_file).read_text(encoding="utf-8").strip()
+    return str(getattr(args, "requirement", "") or "").strip()
+
+
+def _blank_record(requirement: str) -> dict:
+    return {
+        "mode": "composed",
+        "requirement": requirement,
+        "status": "failed",
+        "registered": False,
+        "deployed": False,
+        "deployment_disabled": not COMPOSED_DEPLOY_ENABLED,
+        "error": "",
+    }
+
+
+def _fail(workdir: Path, record: dict, error: str) -> int:
+    record["status"] = "failed"
+    record["error"] = error
+    record["registered"] = False
+    record["deployed"] = False
+    _write_record(workdir, record)
+    print(f"error: {error}", file=sys.stderr)
+    return 1
+
+
+def _write_record(workdir: Path, record: dict) -> None:
+    workdir.mkdir(parents=True, exist_ok=True)
+    (workdir / "generation.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+
+
+def _playwright_python() -> str:
+    for candidate in (sys.executable, "/tmp/pw/bin/python"):
+        probe = subprocess.run(
+            [candidate, "-c", "import playwright"],
+            capture_output=True,
+            text=True,
+        )
+        if probe.returncode == 0:
+            return candidate
+    raise RuntimeError("playwright is required for functional validation")
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _wait(port: int) -> None:
+    deadline = time.monotonic() + 30
+    url = f"http://127.0.0.1:{port}/healthz"
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as response:
+                if response.status == 200:
+                    return
+        except OSError:
+            time.sleep(0.4)
+    raise RuntimeError(f"lab on port {port} did not become healthy")

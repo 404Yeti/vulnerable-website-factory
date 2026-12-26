@@ -1,6 +1,6 @@
 # Vulnerable Website Factory — single-file bundle
 
-Version 1.13.0. Generated from the canonical skill folder. Do not edit by hand; regenerate with `python3 scripts/build_bundle.py`.
+Version 1.14.0. Generated from the canonical skill folder. Do not edit by hand; regenerate with `python3 scripts/build_bundle.py`.
 
 This file contains the main instructions, all references, templates, role cards and JSON Schemas for a harness that cannot load sibling files. When the harness supports Agent Skills, prefer `SKILL.md` and progressive disclosure. Paths referenced in the text correspond to the canonical folder; the matching content is reproduced in order below. Scripts are in `scripts/` in the canonical folder, and their behavior is described in the main instructions.
 
@@ -14,7 +14,7 @@ name: vulnerable-website-factory
 description: Design, build, verify, deploy, and benchmark intentionally vulnerable web applications in an isolated sandbox or an explicitly authorized, time-boxed internet lab. Covers realistic app generation, easy-to-expert difficulty, exploit chains, synthetic zero-day-like scenarios, per-run flags, dual secure/vulnerable oracles, independent QA-subagent loops, black-box scoring, retrospective white-box learning, and local or public deployment. Use for vulnerable websites, pentest labs, CTF-style benchmarks, security training targets, or evaluating and improving agentic pentesters.
 compatibility: Agent Skills format with progressive disclosure. No vendor-specific tools are required; any harness with an isolated execution sandbox, filesystem, HTTP access, and ideally a fresh-context QA subagent can run it. Temporary internet-lab exposure uses an HTTPS tunnel or platform and explicit time-boxed authorization. Capability fallbacks are defined in references/07-harness-portability.md.
 metadata:
-  version: "1.13.0"
+  version: "1.14.0"
 ---
 
 # Vulnerable Website Factory
@@ -97,6 +97,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `22-composition-poc.md` | Specification-driven composition and the Reed Workshop proof of concept |
 | `23-composition-generalizability.md` | Atlas Equipment and Haven Studios composed from separate specifications |
 | `24-application-planning.md` | Local planner that turns a business requirement into a composition specification |
+| `25-factory-integration.md` | Standard, reference-variant and AI-composed generation in the factory |
 
 ## Artifact and state model
 
@@ -3909,9 +3910,10 @@ requirement into a composition specification. The planner selects modules that t
 registry already describes. It does not write application source, and it does not
 compose a lab. Composition stays a separate deterministic step.
 
-The planner is a local command. One-click generation, `new_lab.py` and the factory
-interface do not call it. Reed Workshop, Atlas Equipment, Haven Studios, the nine
-overlay applications and one-click defaults are unchanged.
+The planner is a local command. `new_lab.py` does not call it. Factory
+integration is described in `references/25-factory-integration.md`. Reed
+Workshop, Atlas Equipment, Haven Studios, the nine overlay applications and
+one-click defaults stay on the standard path unless composed mode is selected.
 
 ## Files
 
@@ -3984,27 +3986,168 @@ python3 scripts/compose_app.py --spec runs/planned/example/spec.json --out runs/
 python3 scripts/evaluate_planning.py --agent-cmd 'python3 planner.py {workdir}' --out runs/planning-eval
 ```
 
-## One-click integration
+## Factory integration
 
-A later change can call the planner before composition, using the same agent
-command, and compose only a specification that has passed validation. That
-step should stay optional until this milestone is reviewed. One-click defaults
-remain Northgate, Lumen and Meridian. The factory interface should keep
-calling the existing generator until that later change is approved.
+`references/25-factory-integration.md` calls the planner only for explicit
+composed mode. One-click defaults remain Northgate, Lumen and Meridian.
+Composed deployment stays disabled.
 
 ## Known limitations
 
 - The planner selects existing modules. It does not add billing, card payments,
   subscription renewal, bank transfers or healthcare records.
-- The local evaluation model often keeps the example dataset shape and changes
-  the business names. A stronger configured model can replace more of that data.
+- The planner prompt now uses a placeholder shape. Record names are invented
+  from the requirement, and a copied demonstration record is rejected.
 - Dependency completion, route completion and removal of undeclared
   configuration keys happen before validation. A declared value that the
   registry rejects, such as an unknown pricing mode, is still rejected.
 - Catalog units and reservable windows stay separate records.
-- Planning is local. It is not offered in the factory interface, and it does
-  not change public deployment or the secure chassis path.
+- Planning stays local. Composed mode can call it. Standard generation and the
+  secure chassis path are unchanged. Composed deployment stays disabled.
 - Token counts are available only when the agent command writes `usage.json`.
+
+---
+
+<!-- source: references/25-factory-integration.md — Factory integration -->
+
+# 25 — Factory integration
+
+Milestone 7 of the composable application work. The factory interface and
+`scripts/build_challenge.py` can generate an application in one of three modes.
+Standard generation stays the default. Reference-variant and AI-composed
+generation run only when selected explicitly.
+
+A composed application is a functional chassis lab. It is not a coverage-matrix
+challenge cell. Successful composed runs stay out of `coverage/registry.json`.
+Composed deployment stays disabled until end-to-end acceptance testing and an
+explicit approval.
+
+## Modes
+
+| Mode | How it is selected | What it builds |
+|---|---|---|
+| Standard | Default. Omit `--mode`, or pass `--mode standard`. | The existing coverage-cell generator. Banking, ecommerce and healthcare defaults stay Northgate, Lumen and Meridian. |
+| Reference variant | `--mode variant --variant harbourline` and the matching family. | One existing reference application on the chassis path. |
+| AI composed | `--mode composed` with `--requirement` or `--requirement-file`. | A planned specification, then a composed lab, image and functional check. |
+
+Standard mode rejects `--variant` and a business requirement. Variant mode
+requires a known variant and rejects a variant from another industry. Composed
+mode requires a requirement. `--deploy` in composed mode exits before planning.
+
+The console keeps the same default button. Generation starts on Standard.
+Advanced composition options stay collapsed until variant or composed mode is
+selected. Composed mode asks for a business requirement, hides the challenge
+selectors, and labels the button **Build composed app**. The activity log prints
+planning, specification validation, composition, image building and functional
+testing.
+
+## Fail-closed gates
+
+Every composed specification is validated before composition. The planner may
+ask for a bounded correction. A copied demonstration record name is rejected.
+An unsupported requirement, including monthly fees, stored cards or subscription
+renewal, is recorded as unsupported and is not composed. A planner timeout, an
+invalid specification, a failed image build or a failed functional check stops
+the run. The run writes `generation.json` with `registered` and `deployed` set
+to false. Composition failure does not substitute another application.
+
+```bash
+scripts/build_challenge.py --workdir runs --dry-run
+scripts/build_challenge.py --workdir runs --mode variant --variant harbourline --industry banking --class V01 --difficulty easy
+scripts/build_challenge.py --workdir runs --mode composed --requirement-file brief.txt --agent-cmd 'python3 planner.py {workdir}'
+```
+
+Omitting `--mode` keeps the previous command line, including register and deploy
+when those flags are passed.
+
+## Planning cost and diversity
+
+The planner prompt no longer pastes a demonstration dataset. It gives field
+rules and a placeholder shape whose names are `VALUE`. The planner must invent
+product, record and document names from the requirement. A plan that reuses
+Harbor Tools, Bench chisel, Hand tools, Quiet study or Practice room is rejected.
+
+Measured on this machine with the local Qwen2.5-7B-Instruct Q3_K_M model behind
+the agent command. The product planner stays provider-agnostic. Token counts
+are the sum across attempts. Image builds used the cached chassis image.
+Validation, composition, image build and the functional check were timed
+separately from the model call.
+
+| Requirement | Result | Attempts | AI | Validation | Composition | Image build | Functional check |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Northline Bikes | Planned, commerce, no reservations | 1 | 114.68 s | 0.0008 s | 0.0030 s | 0.52 s | 21.94 s |
+| Quiet Rooms | Planned, reservations, papers and profile, no catalog | 1 | 132.29 s | 0.0008 s | 0.0020 s | 0.53 s | 18.20 s |
+| Cedar Yard | Planned, tier pricing, reservations, rentals | 3 | 549.33 s | 0.0022 s | 0.0034 s | 0.55 s | 29.25 s |
+| Quay Print Studio | Planned, commerce, press reservations, jobs | 1 | 174.35 s | 0.0019 s | 0.0031 s | 0.51 s | 27.76 s |
+| Lantern Desk | Unsupported, no specification written | 1 | 73.16 s | 0.0008 s | — | — | — |
+
+| Requirement | Prompt characters | Prompt tokens | Completion tokens |
+|---|---:|---:|---:|
+| Northline Bikes | 4918 | 1014 | 447 |
+| Quiet Rooms | 4691 | 1003 | 514 |
+| Cedar Yard | 5310 | 7364 | 2020 |
+| Quay Print Studio | 5078 | 1077 | 720 |
+| Lantern Desk | 4820 | 994 | 308 |
+
+Milestone 6 planned Northline Bikes in 101.33 s with 1003 prompt tokens. The
+first-attempt prompt is longer because it now carries field rules and a
+placeholder shape, and the Northline token count stayed close to that earlier
+run. The model call is still the slow stage. Validation stayed under 0.003 s.
+Composition stayed under 0.004 s. The cached image build stayed near 0.5 s.
+The functional check took 18 to 29 s. Cedar Yard needed two corrections, which
+is why its AI time and token count are higher. Validation was not relaxed to
+shorten that run.
+
+The four planned applications differ in modules, routes and records, not only
+in product name. Quiet Rooms has 7 routes and no catalog. Northline Bikes has
+14 routes and catalog checkout. Quay Print Studio adds reservations and jobs.
+Cedar Yard adds tier pricing, reservations, rentals and yard papers, for 23
+routes. Quiet Rooms records include Practice Room 1 and Membership Agreement.
+Northline records include Carbon Fibre Wheels. Cedar Yard records include
+Backhoe and Rental Agreement.
+
+## Local checks
+
+Standard dry-run still selects a coverage cell and writes the existing prompt.
+Variant mode generated Harbourline. A composed dry-run printed the five stages
+and did not deploy. A composed run with a fixed planner response composed,
+built and passed the functional check, and stayed unregistered. Unsupported,
+invalid, timeout and failed functional cases did not register or deploy.
+
+The nine reference fidelity suites passed on secure builds: Northgate,
+Harbourline, Marrow, Lumen, Keel, Folio, Meridian, Aster and Helix.
+
+## Known limitations
+
+- Composed deployment stays disabled. A composed lab is not registered as a
+  challenge and is not opened on a tunnel by this milestone.
+- The local evaluation model still needs a placeholder shape. It invents record
+  names, and Cedar Yard needed corrections before orders were selected.
+- Quiet Rooms, Northline Bikes and Cedar Yard used the layout slug `dashboard`.
+  Quay Print Studio used `quay`. Branding variation is narrower than workflow
+  variation on this model.
+- Composed landing pages still use the generic presentation. The factory console
+  change does not redesign those pages. On the Quiet Rooms build, the account
+  button used a dark fill and the label was hard to read.
+- The planner still cannot add billing, card payments, subscription renewal,
+  bank transfers or healthcare records.
+- Token counts are available only when the agent command writes `usage.json`.
+
+## Alpha acceptance testing
+
+Do not enable composed deployment during this review. After this milestone is
+reviewed, an acceptance pass should:
+
+1. Run standard generation with the existing defaults and confirm Northgate,
+   Lumen and Meridian are unchanged.
+2. Generate one reference variant from the console and from the command line.
+3. Compose one supported requirement with the configured agent command and
+   confirm the functional check passes.
+4. Submit an unsupported requirement and confirm no lab is registered or
+   deployed.
+5. Confirm `--deploy` in composed mode exits before planning.
+6. Re-run the nine reference fidelity suites.
+7. Leave composed deployment disabled unless that acceptance pass is approved.
 
 ---
 
