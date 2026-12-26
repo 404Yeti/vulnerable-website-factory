@@ -176,6 +176,9 @@ if [ -n "$COMPOSE_FILE" ]; then
     if [ "$DO_BUILD" -eq 1 ]; then docker compose -p "$NAME" up --build -d; else docker compose -p "$NAME" up -d; fi )
 else
   [ -f "$LAB_DIR/Dockerfile" ] || die "no compose file and no Dockerfile in $LAB_DIR"
+  if [ "$DO_BUILD" -eq 1 ] && grep -q 'vwf-chassis' "$LAB_DIR/Dockerfile"; then
+    python3 "$(dirname "$0")/chassis.py" ensure || die "could not build the lab chassis image"
+  fi
   if [ "$DO_BUILD" -eq 1 ]; then ( cd "$LAB_DIR" && docker build -t "$NAME" . ); fi
   docker rm -f -- "$NAME" >/dev/null 2>&1 || true
   LAB_FLAG="$FLAG" docker run -d --name "$NAME" --label "vwf.lab=$NAME" -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" -e LAB_FLAG "$NAME" >/dev/null

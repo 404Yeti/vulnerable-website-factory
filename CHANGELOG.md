@@ -4,6 +4,19 @@
 
 ### Added
 
+- **Lab chassis** for fast single-container labs. `assets/chassis` is a pre-built Node runtime
+  (Express, EJS, HTMX, SQLite, sign-up/sign-in, bounded sessions, CSP and security headers, error
+  pages, design-kit themes, build-time slot selection) shipped as one base image,
+  `vwf-chassis:<version>`. `scripts/chassis.py ensure` builds it once and rebuilds only when its
+  content hash changes; `start.sh` and `run-lab.sh` call it automatically.
+- `scripts/new_lab.py --class --industry --difficulty --out`: generates a themed, seeded, runnable
+  lab on the chassis for any taxonomy cell, with everything except the vulnerability. The
+  vulnerable slot variant, the oracle's `exploit()` and the lab card's `<FILL_...>` fields are left
+  for the agent, and `check_lab.py` / `verify_lab.py` fail until they are written.
+- `scripts/verify_lab.py <lab>`: one-command dynamic gate. Builds both variants, runs each with a
+  fresh flag, runs the dual oracle, checks container logs for the flag, tears down and writes
+  `artifacts/evidence/verify.json`. A generated lab verifies in about 15 seconds.
+- CI job `chassis`: builds the image, generates a lab, finishes it and verifies it in Docker.
 - Console **Running labs** panel: lists every deployed lab (local/public URL, uptime, running or
   stopped) with per-lab **Stop** (closes the Cloudflare tunnel, removes the container) and
   **Delete** (also removes the image and, for labs under `runs/` only, the generated files), plus

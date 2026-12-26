@@ -140,11 +140,33 @@ deployment record, TTL and teardown that a longer-lived internet lab still requi
 network that blocks UDP/7844 (some cloud VMs), the default QUIC tunnel dial times out — add
 `--protocol http2` to route the tunnel over TCP/443 instead.
 
+## Fast labs on the chassis
+
+Most of a lab is the same every time: server, sign-up, sessions, security headers, error pages,
+dependencies, Dockerfile, runbook and the generic half of the oracle. The **chassis** is that part,
+pre-built once as a Docker image (`vwf-chassis:<version>`, from `assets/chassis` + the design kit),
+so the AI only writes what makes a lab worth having: the product's look and story, and the
+vulnerability.
+
+```bash
+scripts/chassis.py ensure      # build the base image once (start.sh does this); rebuilds only after changes
+scripts/new_lab.py --class V04 --industry insurance --difficulty easy --out runs/insurance-v04-easy
+#   -> a themed, runnable product with seeded data and the flag in one restricted record
+#   -> left to finish: the vulnerable slot variant, exploit() in the oracle, the lab card
+scripts/check_lab.py runs/insurance-v04-easy     # static gate: fails until those are done
+scripts/verify_lab.py runs/insurance-v04-easy    # builds both variants, runs the dual oracle, tears down
+scripts/run-lab.sh runs/insurance-v04-easy --tunnel
+```
+
+On a warm machine `new_lab.py` takes well under a second, and `verify_lab.py` builds both
+variants and runs both oracle passes in about 15 seconds. There's no `apt` or `npm install` per lab.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request: the Python unit + package suite and a
-validation pass over every bundled example manifest, plus the enterprise-base API and slot
-oracle tests against a Postgres service.
+validation pass over every bundled example manifest, the enterprise-base API and slot oracle
+tests against a Postgres service, and a chassis job that builds the base image, generates a lab,
+finishes it and verifies both variants in Docker.
 
 ## Choose the next challenge automatically
 
@@ -295,6 +317,8 @@ scripts/build_challenge.py --verify-only runs/education-v05 \
 | `scripts/select_challenge.py` | Deterministic least-covered coverage-cell selector and build-prompt generator |
 | `scripts/build_challenge.py`, `scripts/factory-build.sh` | End-to-end build orchestrator (select → prompt → coding agent → verify → register → deploy) and one-button shell wrapper |
 | `scripts/factory_setup.py`, `scripts/factory_web.py` | Interactive connect-your-AI onboarding wizard and local web console ("the button") |
+| `scripts/chassis.py`, `scripts/new_lab.py`, `scripts/verify_lab.py` | Pre-built lab base image, lab generator (everything but the vulnerability) and one-command dynamic gate (both builds + dual oracle) |
+| `assets/chassis/` | The chassis: Node runtime, auth, sessions, security headers, views, slot selector and the lab scaffold `new_lab.py` renders |
 | `assets/design-kit/` | Framework-free starting UI: tokens, themes, components, script, icons and reference screens |
 | `assets/enterprise-base/` | Keystone Procure: multi-tenant procurement platform (React SPA + TypeScript API + Postgres) with eight secure slots, deterministic seed, security test suite, Dockerfile with build-time slot pruning and compose stack |
 | `examples/dashboard-demo/` | Seeded synthetic campaign (three apps, two agent versions, provisional and excluded runs) for the dashboard |
