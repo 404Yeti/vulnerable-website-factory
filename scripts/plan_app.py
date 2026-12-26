@@ -766,6 +766,7 @@ def _prompt(requirement: str, context: dict, errors: list[str], previous: dict |
     unavailable = ", ".join(item["id"] for item in context["unavailable_modules"])
     lines = [
         "You plan a local application specification. You do not write application source.",
+        "Write one JSON object to plan.json in the current directory. Do not wrap it in markdown.",
         "Return one JSON object with status planned or unsupported.",
         "A planned result contains spec with purpose, identity, branding, modules, config, workflow, dataset and acceptance.",
         "workflow is an object, not a module. Do not put workflow in modules. lifecycle_machine is only job or rental, and only when that page is required.",
@@ -1007,7 +1008,10 @@ def _run_agent(command: str, work: Path, out: Path, timeout: int) -> None:
 
 def _read_plan(work: Path) -> tuple[dict | None, list[str]]:
     path = work / "plan.json"
-    raw = path.read_text(encoding="utf-8") if path.is_file() else (work / "agent.stdout").read_text(encoding="utf-8")
+    if path.is_file():
+        raw = path.read_text(encoding="utf-8")
+    else:
+        raw = _agent_text((work / "agent.stdout").read_text(encoding="utf-8"))
     text = _extract_json(raw)
     if not text:
         return None, ["invalid configuration: planner did not return JSON"]
@@ -1020,6 +1024,38 @@ def _read_plan(work: Path) -> tuple[dict | None, list[str]]:
     if not isinstance(parsed, dict) or parsed.get("status") not in {"planned", "unsupported"}:
         return parsed if isinstance(parsed, dict) else None, ["invalid configuration: planner status must be planned or unsupported"]
     return parsed, []
+
+
+def _agent_text(raw: str) -> str:
+    """Return planner text from plain stdout or Claude stream-json events."""
+    events: list[dict] = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if not line.startswith("{"):
+            return raw
+        try:
+            parsed = json.loads(line)
+        except json.JSONDecodeError:
+            return raw
+        if not isinstance(parsed, dict) or "type" not in parsed:
+            return raw
+        events.append(parsed)
+    if not events:
+        return raw
+    for event in reversed(events):
+        if event.get("type") == "result" and isinstance(event.get("result"), str) and event["result"].strip():
+            return event["result"]
+    texts: list[str] = []
+    for event in events:
+        if event.get("type") != "assistant":
+            continue
+        message = event.get("message") if isinstance(event.get("message"), dict) else {}
+        for block in message.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
+                texts.append(block["text"])
+    return "\n".join(texts) if texts else raw
 
 
 def _extract_json(raw: str) -> str:

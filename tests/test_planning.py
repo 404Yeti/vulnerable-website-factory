@@ -232,6 +232,25 @@ class PlanningValidationTests(unittest.TestCase):
 
 
 class PlanningLoopTests(unittest.TestCase):
+    def test_claude_stream_json_result_is_read_as_the_plan(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = {"status": "planned", "limitations": [], "spec": shop_spec()}
+            command = write_agent(root, f"""
+                import json
+                print(json.dumps({{"type": "system", "subtype": "init"}}))
+                print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": "Planning the shop."}}]}}}}))
+                print(json.dumps({{"type": "result", "subtype": "success", "result": json.dumps({json.dumps(payload)})}}))
+            """)
+            result = plan_app.plan(
+                "A bicycle parts counter with orders and no room booking.",
+                root / "out",
+                agent_cmd=command,
+                corrections=0,
+            )
+            self.assertEqual(result["status"], "planned", result)
+            self.assertFalse((root / "out" / "planning" / "plan.json").exists())
+
     def test_planner_writes_a_valid_spec_and_presentation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
