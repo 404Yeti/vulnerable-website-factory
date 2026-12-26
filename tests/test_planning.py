@@ -274,7 +274,27 @@ class PlanningLoopTests(unittest.TestCase):
                 presentation = ROOT / presentation
             self.assertTrue((presentation / "views" / "catalog.ejs").is_file())
             self.assertTrue((presentation / "public" / "styles.css").is_file())
+            self.assertEqual(spec["branding"]["family"], "ecommerce")
+            self.assertEqual(spec["branding"]["variant"], "lumen")
+            catalog = (presentation / "views" / "catalog.ejs").read_text(encoding="utf-8")
+            landing = (presentation / "views" / "landing.ejs").read_text(encoding="utf-8")
+            self.assertIn("shop-card", catalog)
+            self.assertIn("shop-featured", landing)
+            self.assertTrue((presentation / "public" / "media" / "lumen-banner.svg").is_file())
+            image = spec["dataset"]["products"][0]["image"]
+            self.assertTrue(image.startswith("/media/lumen-"))
+            self.assertNotEqual(image, "/mark.svg")
             self.assertEqual(compose_app.validate_spec(spec, compose_app.load_registry()), [])
+
+    def test_reference_selection_follows_the_closest_family(self) -> None:
+        shop = shop_spec()
+        self.assertEqual(plan_app.select_reference(shop), {"family": "ecommerce", "variant": "lumen"})
+        shop["config"]["pricing"]["mode"] = "tier"
+        shop["config"]["catalog"]["pricing_mode"] = "tier"
+        self.assertEqual(plan_app.select_reference(shop)["variant"], "keel")
+        studio = studio_spec()
+        studio["branding"]["theme"] = "health"
+        self.assertEqual(plan_app.select_reference(studio), {"family": "healthcare", "variant": "meridian"})
 
     def test_unsupported_requirement_is_recorded_without_inventing_a_module(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
