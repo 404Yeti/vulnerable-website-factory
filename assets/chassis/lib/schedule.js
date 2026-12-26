@@ -4,16 +4,16 @@
 // no active appointment still holds it.
 const ACTIVE = new Set(['scheduled', 'checked-in']);
 
-function isActive(status) {
-  return ACTIVE.has(status);
+function isActive(status, statuses) {
+  return (statuses ? new Set(statuses) : ACTIVE).has(status);
 }
 
-function slotTaken(appointments, slotId) {
-  return appointments.some((row) => row.slot_id === slotId && isActive(row.status));
+function slotTaken(appointments, slotId, statuses) {
+  return appointments.some((row) => row.slot_id === slotId && isActive(row.status, statuses));
 }
 
-function openSlots(slots, appointments) {
-  return slots.filter((slot) => !slotTaken(appointments, slot.id));
+function openSlots(slots, appointments, statuses) {
+  return slots.filter((slot) => !slotTaken(appointments, slot.id, statuses));
 }
 
 module.exports = { ACTIVE, isActive, slotTaken, openSlots };

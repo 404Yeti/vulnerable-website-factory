@@ -1,0 +1,42 @@
+<%- include('partials/head', { title: 'Supplies' }) %>
+<p class="workshop-kicker">Supplies</p>
+<h1>Workshop supplies</h1>
+<p>Search the shared cupboard. Stock is the quantity still available to every account.</p>
+<form class="workshop-filters" method="get" action="/catalog">
+  <div class="field">
+    <label for="q">Search</label>
+    <input class="input" id="q" name="q" value="<%= q %>" maxlength="80">
+  </div>
+  <div class="field">
+    <label for="category">Category</label>
+    <select class="input" id="category" name="category">
+      <option value="">All categories</option>
+      <% categories.forEach(function (item) { %>
+        <option value="<%= item.slug %>" <%= category === item.slug ? 'selected' : '' %>><%= item.name %></option>
+      <% }) %>
+    </select>
+  </div>
+  <button class="btn btn--secondary" type="submit">Filter</button>
+</form>
+<% if (!rows.length) { %>
+  <p class="workshop-empty">No supplies match that search.</p>
+<% } else { %>
+  <div class="table-wrap">
+    <table class="workshop-table">
+      <thead><tr><th>Supply</th><th>Category</th><th class="numeric">Stock</th><th class="numeric">Price</th></tr></thead>
+      <tbody>
+        <% rows.forEach(function (row) { %>
+          <tr>
+            <td><a href="/catalog/<%= row.slug %>"><%= row.name %></a><div><%= row.summary %></div></td>
+            <td><%= row.category_name %></td>
+            <td class="numeric"><%= row.stock %></td>
+            <td class="numeric"><%= row.price %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <p>Page <%= page %> of <%= pages %></p>
+  <% if (page < pages) { %><a href="/catalog?page=<%= page + 1 %><%= q ? '&q=' + encodeURIComponent(q) : '' %><%= category ? '&category=' + category : '' %>">Next page</a><% } %>
+<% } %>
+<%- include('partials/foot') %>

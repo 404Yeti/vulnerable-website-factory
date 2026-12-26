@@ -32,6 +32,13 @@ const MACHINES = {
     processing: ['resulted'],
     resulted: [],
   },
+  job: {
+    queued: ['in_progress', 'cancelled'],
+    in_progress: ['ready', 'cancelled'],
+    ready: ['collected'],
+    collected: [],
+    cancelled: [],
+  },
 };
 
 function nextStatuses(kind, from) {

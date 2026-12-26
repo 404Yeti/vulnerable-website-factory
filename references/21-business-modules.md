@@ -94,8 +94,8 @@ finished in under a second. Lab image builds still copy only `src/` and `public/
 ## Unchanged
 
 One-click generation still defaults to Northgate, Lumen and Meridian. Deploy controls, slots,
-flags and the validation gates are unchanged. This milestone does not compose applications,
-start Reed Workshop, or add logistics or another family.
+flags and the validation gates are unchanged. Application composition is described in
+`references/22-composition-poc.md`.
 
 ## Known limitations
 

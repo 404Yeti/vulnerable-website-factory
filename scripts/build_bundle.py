@@ -34,6 +34,7 @@ SECTIONS = [
     ("references/19-module-registry.md", "Module registry"),
     ("references/20-shared-utilities.md", "Shared utilities"),
     ("references/21-business-modules.md", "Business modules"),
+    ("references/22-composition-poc.md", "Composition proof of concept"),
 ]
 
 TEMPLATE_FILES = [

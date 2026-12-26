@@ -4,6 +4,14 @@
 
 ### Added
 
+- Composition proof of concept. `scripts/compose_app.py` validates an application
+  specification against the module registry and writes a local chassis lab. The composer
+  rejects an unsupported module, a missing dependency, a conflicting route and an invalid
+  configuration. Reed Workshop is the reference application: bench reservations, supplies,
+  stock, cart, simulated checkout, jobs, job sheets, activity, inbox, reports and account
+  settings, all on synthetic local data. The nine overlay applications and one-click
+  defaults are unchanged. Composition is not offered in the factory interface.
+
 - Reusable business modules. Catalog lookups, pricing, inventory, carts, simulated checkout,
   activity history and notification inboxes now live in `assets/chassis/lib/`. Checkout writes
   the order, stock or license, purchase order and cart clear in one transaction, and a failed
