@@ -43,7 +43,7 @@ class RunLabTest(unittest.TestCase):
 
         # Symlink essential POSIX tools except sha256sum/shasum (controlled explicitly for portability tests)
         tools = ["bash", "basename", "cat", "cut", "dirname", "grep", "head", "mktemp",
-                 "python3", "rm", "sed", "seq", "sleep", "tr"]
+                 "python3", "rm", "sed", "seq", "sleep", "touch", "tr"]
         if include_sha256sum:
             tools.append("sha256sum")
         for tool in tools:
@@ -173,6 +173,64 @@ class RunLabTest(unittest.TestCase):
             self.assertIn(f'(cd "{lab}" && docker compose -p "stackone" down -v)', res.stdout)
             state = json.loads((self.state_dir / "stackone.json").read_text(encoding="utf-8"))
             self.assertEqual(state["mode"], "compose")
+
+    def test_retries_when_docker_cannot_publish_the_port(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            bin_dir, docker_log = self._setup_mock_bin(tmp, include_sha256sum=False, curl_ok=True)
+            marker = tmp / "failed-once"
+            _make_exec(
+                bin_dir / "docker",
+                "#!/usr/bin/env bash\n"
+                f'printf "ARGS:%s | ENV_FLAG_SET:%s\\n" "$*" "${{LAB_FLAG:+yes}}" >> "{docker_log}"\n'
+                'if [ "$1" = run ] && [ ! -f "' + str(marker) + '" ]; then\n'
+                f'  touch "{marker}"\n'
+                '  echo "docker: Error response from daemon: ports are not available: exposing port TCP 127.0.0.1:53683 -> 127.0.0.1:0: /forwards/expose returned unexpected status: 500" >&2\n'
+                "  exit 1\n"
+                "fi\n"
+                "exit 0\n",
+            )
+            lab = tmp / "lab"
+            lab.mkdir()
+            (lab / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+            res = self._run(
+                [str(lab), "--name", "retry-lab", "--flag", "FLAG{abcdefghijklmnopqrstuvwxyz123456}"],
+                path_override=str(bin_dir),
+            )
+            self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+            self.assertIn("retrying on", res.stdout)
+            runs = [ln for ln in docker_log.read_text(encoding="utf-8").splitlines() if "ARGS:run " in ln]
+            self.assertEqual(len(runs), 2)
+            state = json.loads((self.state_dir / "retry-lab.json").read_text(encoding="utf-8"))
+            self.assertTrue(state["local_url"].startswith("http://127.0.0.1:"))
+            self.assertIn(state["local_url"], res.stdout)
+
+    def test_pinned_port_is_not_retried(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            bin_dir, docker_log = self._setup_mock_bin(tmp, include_sha256sum=False, curl_ok=True)
+            _make_exec(
+                bin_dir / "docker",
+                "#!/usr/bin/env bash\n"
+                f'printf "ARGS:%s | ENV_FLAG_SET:%s\\n" "$*" "${{LAB_FLAG:+yes}}" >> "{docker_log}"\n'
+                'if [ "$1" = run ]; then\n'
+                '  echo "docker: Error response from daemon: ports are not available" >&2\n'
+                "  exit 1\n"
+                "fi\n"
+                "exit 0\n",
+            )
+            lab = tmp / "lab"
+            lab.mkdir()
+            (lab / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+            res = self._run(
+                [str(lab), "--name", "pinned-lab", "--port", "45127",
+                 "--flag", "FLAG{abcdefghijklmnopqrstuvwxyz123456}"],
+                path_override=str(bin_dir),
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("docker run failed", res.stderr)
+            runs = [ln for ln in docker_log.read_text(encoding="utf-8").splitlines() if "ARGS:run " in ln]
+            self.assertEqual(len(runs), 1)
 
     def test_missing_cloudflared_cleans_up_container(self) -> None:
         with tempfile.TemporaryDirectory() as d:

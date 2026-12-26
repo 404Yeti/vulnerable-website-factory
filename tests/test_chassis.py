@@ -180,6 +180,13 @@ class SelectVariantTests(unittest.TestCase):
 
 
 class VerifyLabTests(unittest.TestCase):
+    def test_port_publish_errors_are_recognised(self) -> None:
+        self.assertTrue(verify_lab.port_publish_failed(
+            "ports are not available: exposing port TCP 127.0.0.1:53683 -> 127.0.0.1:0: "
+            "/forwards/expose returned unexpected status: 500"))
+        self.assertTrue(verify_lab.port_publish_failed("Bind for 127.0.0.1:3000 failed: port is already allocated"))
+        self.assertFalse(verify_lab.port_publish_failed("Error: No such image: missing"))
+
     def test_lab_without_oracle_is_a_usage_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")

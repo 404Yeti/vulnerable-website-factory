@@ -39,6 +39,9 @@
 
 ### Fixed
 
+- Deploy retries on another free port when Docker refuses to publish one (`ports are not
+  available` / `/forwards/expose` 500, common with Docker Desktop on WSL). A pinned `--port`
+  still fails immediately. `verify_lab.py` retries the same way.
 - Console: Claude Code builds now stream progress into the Activity log (`--output-format stream-json`),
   a reloaded page reconnects to the current build, and a failed build is labelled as such.
   Existing setups: re-run `scripts/factory_setup.py` to pick up the new Claude command.

@@ -51,6 +51,20 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+_PORT_PUBLISH_MARKERS = (
+    "ports are not available",
+    "port is already allocated",
+    "address already in use",
+    "/forwards/expose",
+)
+
+
+def port_publish_failed(stderr: str) -> bool:
+    """True when Docker refused to publish a host port (often Docker Desktop on WSL)."""
+    text = (stderr or "").lower()
+    return any(marker in text for marker in _PORT_PUBLISH_MARKERS)
+
+
 def _wait_healthy(port: int, timeout: float = 60.0) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -111,14 +125,22 @@ def verify(lab: Path, *, keep: bool = False, quiet_build: bool = True) -> dict:
             result["build_seconds"] = round(time.monotonic() - started, 1)
 
             for variant, expect in variants:
-                port = _free_port()
                 name = f"vwf-verify-{slug}-{variant}"
-                _run([*docker, "rm", "-f", "--", name], capture_output=True)
-                run = _run([*docker, "run", "-d", "--name", name, "--label", "vwf.verify=1",
-                            "-p", f"127.0.0.1:{port}:3000", "--env-file", str(flag_file),
-                            f"vwf-verify-{slug}:{variant}"], capture_output=True)
-                if run.returncode != 0:
-                    result["error"] = f"docker run ({variant}) failed: {run.stderr.strip()[:300]}"
+                run = None
+                port = 0
+                for attempt in range(1, 6):
+                    port = _free_port()
+                    _run([*docker, "rm", "-f", "--", name], capture_output=True)
+                    run = _run([*docker, "run", "-d", "--name", name, "--label", "vwf.verify=1",
+                                "-p", f"127.0.0.1:{port}:3000", "--env-file", str(flag_file),
+                                f"vwf-verify-{slug}:{variant}"], capture_output=True)
+                    if run.returncode == 0:
+                        break
+                    if attempt < 5 and port_publish_failed(run.stderr or ""):
+                        print(f"verify: docker could not publish port {port}; retrying ({attempt}/5)",
+                              flush=True)
+                        continue
+                    result["error"] = f"docker run ({variant}) failed: {(run.stderr or '').strip()[:300]}"
                     return result
                 containers.append(name)
                 if not _wait_healthy(port):
