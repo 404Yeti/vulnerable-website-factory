@@ -17,8 +17,9 @@
 ### Fixed
 
 - Playwright lookup. A missing helper interpreter no longer crashes the
-  fidelity gate. `start.sh` now warns when Playwright is not installed for the
-  Python that runs the factory.
+  fidelity gate. `start.sh` creates `.venv`, activates it, installs Playwright
+  and Chromium, and starts the console with that environment. The only command
+  the operator runs is `./start.sh`.
 
 ## 1.14.0 — 2026-12-26
 

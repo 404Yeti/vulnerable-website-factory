@@ -3,9 +3,10 @@
 # individual scripts by hand. It:
 #
 #   1. checks the tools it needs (python3 3.10+ required; docker/cloudflared/node checked and explained),
-#   2. checks/builds the bundled skill doc so everything is generated and in place,
-#   3. runs the connect-your-AI wizard (pick Claude/Codex/Cursor/Gemini, install it, sign in), and
-#   4. starts the web console — open it in your browser to build & deploy labs.
+#   2. creates .venv, activates it, and installs Playwright plus its Chromium browser,
+#   3. checks/builds the bundled skill doc so everything is generated and in place,
+#   4. runs the connect-your-AI wizard (pick Claude/Codex/Cursor/Gemini, install it, sign in), and
+#   5. starts the web console — open it in your browser to build & deploy labs.
 #
 # Just run:
 #   ./start.sh
@@ -28,7 +29,7 @@ bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 ok()   { printf '  \033[32m\xe2\x9c\x93\033[0m %s\n' "$*"; }
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 NO_CONSOLE=0; SKIP_SETUP=0; RECONFIGURE=0; NO_BUILD=0; YES=0
 HOST="127.0.0.1"; PORT="8099"
@@ -46,27 +47,55 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-PY="${PYTHON:-python3}"
+BOOT_PY="${PYTHON:-python3}"
 
 bold "Vulnerable Website Factory — setup"
 
 # 1. Preflight. python3 3.10+ is required; the rest are explained, not fatal, so setup still completes.
 echo "Checking tools:"
-command -v "$PY" >/dev/null 2>&1 || die "python3 is required but not found. Install Python 3.10+ and re-run."
-PY_VER="$("$PY" -c 'import platform;print(platform.python_version())')"
-"$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
+command -v "$BOOT_PY" >/dev/null 2>&1 || die "python3 is required but not found. Install Python 3.10+ and re-run."
+PY_VER="$("$BOOT_PY" -c 'import platform;print(platform.python_version())')"
+"$BOOT_PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
   || die "Python 3.10+ is required (found ${PY_VER}). Install Python 3.10+ and re-run."
 ok "python3 (${PY_VER})"
 if command -v docker >/dev/null 2>&1; then ok "docker"; else warn "docker not found — needed to build & run labs. Install Docker to deploy."; fi
 if command -v cloudflared >/dev/null 2>&1; then ok "cloudflared"; else warn "cloudflared not found — needed only for a public URL. The console still runs labs locally without it."; fi
 if command -v npm >/dev/null 2>&1 || command -v node >/dev/null 2>&1; then ok "node/npm"; else warn "node/npm not found — needed only to install npm-based AI CLIs (Claude Code, Codex, Gemini)."; fi
-if "$PY" -c 'import playwright' >/dev/null 2>&1; then
-  ok "playwright"
-else
-  warn "playwright not found — needed to verify banking, ecommerce, healthcare and composed labs. Install it with: $PY -m pip install playwright && $PY -m playwright install chromium"
-fi
 
-# 2. Check / generate artifacts so everything is in place without dirtying tracked files unnecessarily.
+# 2. One environment for the console and every check it starts.
+VENV="$HERE/.venv"
+echo; echo "Preparing the factory environment:"
+if [ ! -x "$VENV/bin/python" ]; then
+  "$BOOT_PY" -m venv "$VENV" || die "Could not create .venv. Install the Python venv package, then re-run ./start.sh."
+  ok "created .venv"
+else
+  ok ".venv"
+fi
+# shellcheck disable=SC1091
+. "$VENV/bin/activate"
+PY="$VENV/bin/python"
+export VIRTUAL_ENV="$VENV"
+export PATH="$VENV/bin:$PATH"
+if ! "$PY" -c 'import playwright' >/dev/null 2>&1; then
+  echo "Installing Playwright into .venv:"
+  "$PY" -m pip install --disable-pip-version-check playwright \
+    || die "Could not install Playwright into .venv."
+fi
+ok "playwright"
+echo "Checking the Playwright browser:"
+"$PY" -m playwright install chromium || die "Could not install the Playwright Chromium browser."
+if ! "$PY" - <<'PY'
+from playwright.sync_api import sync_playwright
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch()
+    browser.close()
+PY
+then
+  die "Playwright Chromium could not start. On WSL or Ubuntu, install the browser libraries, then re-run ./start.sh."
+fi
+ok "chromium"
+
+# 3. Check / generate artifacts so everything is in place without dirtying tracked files unnecessarily.
 if [ "$NO_BUILD" -eq 0 ]; then
   echo; echo "Checking the bundled skill doc:"
   if "$PY" scripts/build_bundle.py --check >/dev/null 2>&1; then
@@ -80,7 +109,7 @@ if [ "$NO_BUILD" -eq 0 ]; then
   fi
 fi
 
-# 3. Connect the AI. Skip if already connected unless --reconfigure.
+# 4. Connect the AI. Skip if already connected unless --reconfigure.
 connected=0
 if [ -n "${FACTORY_AGENT_CMD:-}" ]; then connected=1; fi
 if "$PY" scripts/factory_setup.py --print >/dev/null 2>&1; then connected=1; fi
@@ -99,7 +128,7 @@ else
   "$PY" scripts/factory_setup.py || warn "AI setup did not complete — you can re-run it with 'scripts/factory_setup.py'."
 fi
 
-# 4. Start the console.
+# 5. Start the console.
 if [ "$NO_CONSOLE" -eq 1 ]; then
   echo; ok "Setup complete. Start the console any time with: scripts/factory_web.py"
   exit 0

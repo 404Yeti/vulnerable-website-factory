@@ -54,9 +54,19 @@ class StartScriptTest(unittest.TestCase):
 
     def test_preflight_only_completes(self) -> None:
         res = run(["--no-build", "--skip-setup", "--no-console"])
-        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
         self.assertIn("python3", res.stdout)
+        self.assertIn(".venv", res.stdout)
+        self.assertIn("playwright", res.stdout)
         self.assertIn("Setup complete", res.stdout)
+        venv_python = ROOT / ".venv" / "bin" / "python"
+        self.assertTrue(venv_python.is_file())
+        probe = subprocess.run(
+            [str(venv_python), "-c", "import playwright"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(probe.returncode, 0, probe.stderr)
 
     def test_connected_env_skips_wizard(self) -> None:
         res = run(
