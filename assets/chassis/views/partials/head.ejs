@@ -60,6 +60,21 @@
     <% }) %>
   </nav>
   <main class="shop-main" id="main">
+  <% } else if (brand.family === 'healthcare' && user && brand.navStyle === 'rail') { %>
+  <div class="care-shell">
+    <nav class="care-rail" aria-label="Clinic">
+      <% nav.forEach(function (item) { %>
+        <a href="<%= item.href %>"<% if (currentPath === item.href || (item.href !== home && currentPath.indexOf(item.href) === 0)) { %> aria-current="page"<% } %>><%= item.label %></a>
+      <% }) %>
+    </nav>
+    <main class="care-main" id="main">
+  <% } else if (brand.family === 'healthcare' && user) { %>
+  <nav class="care-nav" aria-label="Care">
+    <% nav.forEach(function (item) { %>
+      <a href="<%= item.href %>"<% if (currentPath === item.href || (item.href !== home && currentPath.indexOf(item.href) === 0)) { %> aria-current="page"<% } %>><%= item.label %></a>
+    <% }) %>
+  </nav>
+  <main class="care-main" id="main">
   <% } else { %>
   <main class="page" id="main">
   <% } %>

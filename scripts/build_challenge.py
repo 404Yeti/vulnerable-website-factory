@@ -258,7 +258,7 @@ def fidelity_lab(lab_dir: Path) -> bool:
         data = json.loads(spec.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         return False
-    return data.get("family") in {"banking", "ecommerce"}
+    return data.get("family") in {"banking", "ecommerce", "healthcare"}
 
 
 def fidelity_python() -> str:

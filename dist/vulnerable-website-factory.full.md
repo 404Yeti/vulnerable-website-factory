@@ -90,6 +90,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `15-chassis-lab.md` | Fast path for single-container labs: the pre-built chassis image, `new_lab.py` generator, app/slot contract, design bar and the `check_lab.py` + `verify_lab.py` gate |
 | `16-banking-fidelity.md` | Banking reference applications: variants, local report charts, and the mandatory Playwright gate |
 | `17-ecommerce-fidelity.md` | Ecommerce reference shops: Lumen, Keel and Folio, with the same Playwright gate |
+| `18-healthcare-fidelity.md` | Healthcare reference workspaces: Meridian, Aster and Helix, with the same Playwright gate |
 
 ## Artifact and state model
 
@@ -3301,8 +3302,8 @@ The generated product is a clean, themed starting point. To make it believable:
 # 16 — Banking fidelity reference
 
 The banking industry is one fidelity slice. Ecommerce is described in
-`references/17-ecommerce-fidelity.md`. Other industries still generate the previous
-chassis scaffold. Challenge difficulty stays in `lab.json` and the lab card. The application
+`references/17-ecommerce-fidelity.md` and `references/18-healthcare-fidelity.md`. Other
+industries still generate the previous chassis scaffold. Challenge difficulty stays in `lab.json` and the lab card. The application
 spec is separate, in `artifacts/app-spec.json`.
 
 ## What is generated
@@ -3379,7 +3380,7 @@ WebP photographs are a later enhancement and need a byte-copy path; this slice d
 
 The flag still lives only in order 1000 of the internal organisation. `GET /dashboard` renders
 the signed-in overview. Anonymous `GET /orders/1000` redirects to login. Procurement stays on
-the previous scaffold.
+the previous scaffold. Healthcare is described in `references/18-healthcare-fidelity.md`.
 
 ## Gates
 
@@ -3389,6 +3390,46 @@ if that gate fails. A finished lab's static check reports 0 warnings when the ge
 Dockerfile still has its `HEALTHCHECK`.
 
 `scripts/benchmark_ecommerce.py` times chassis, generation, the agent stage when
+`FACTORY_AGENT_CMD` is set, both oracles, Playwright and local deployment.
+
+---
+
+<!-- source: references/18-healthcare-fidelity.md — Healthcare fidelity reference -->
+
+# 18 — Healthcare fidelity reference
+
+`scripts/new_lab.py --industry healthcare` writes one of three workspaces on the chassis.
+`--healthcare-variant` selects the product. Challenge difficulty stays in `lab.json`.
+The application spec is `artifacts/app-spec.json`.
+
+| Variant | Product | Layout | Home | Primary workflow |
+|---|---|---|---|---|
+| `meridian` | Meridian Health | portal, clinical, comfortable | `/appointments` | Book, cancel and reschedule a visit, then download a document |
+| `aster` | Aster Clinical | clinic rail, compact, dense | `/patients` | Directory search, referral status and schedule |
+| `helix` | Helix Diagnostics | laboratory operations, compact | `/lab-orders` | Specimen status, result and released report |
+
+Meridian opens as a patient portal, Aster as a clinic desk, and Helix as a laboratory board.
+Dashboard figures are counted from stored records. Activity lines are written when a workflow
+changes those records.
+
+Scheduling availability comes from persisted appointments. A slot with a scheduled or checked-in
+visit cannot be booked again. Cancellation and rescheduling release the old slot. Status changes
+for appointments, referrals, laboratory orders and specimens go through `src/lifecycle.js`.
+A skipped or terminal transition is refused.
+
+The flag still lives only in visit note 1000 of the internal organisation. `GET /dashboard`
+renders the signed-in overview. Anonymous `GET /visit-notes/1000` redirects to login.
+Logistics stays on the previous scaffold. Documents are generated text files. The generator
+still copies overlay files as UTF-8, so binary downloads are a later enhancement.
+
+## Gates
+
+A healthcare build must pass `check_lab.py`, `verify_lab.py` and `check_fidelity.py`.
+`scripts/build_challenge.py` runs the Playwright gate after the dual oracle and does not deploy
+if that gate fails. A finished lab's static check reports 0 warnings when the generated
+Dockerfile still has its `HEALTHCHECK`.
+
+`scripts/benchmark_healthcare.py` times chassis, generation, the agent stage when
 `FACTORY_AGENT_CMD` is set, both oracles, Playwright and local deployment.
 
 ---

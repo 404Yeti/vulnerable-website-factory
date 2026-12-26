@@ -1,0 +1,50 @@
+<%- include('partials/head', { title: 'Appointments' }) %>
+<h1>Appointments</h1>
+<p class="care-kicker">Open times are the slots with no active booking.</p>
+<% if (notice) { %><p class="care-note"><%= notice %></p><% } %>
+<form class="care-form" method="post" action="/appointments">
+  <% if (brand.variant === 'aster') { %>
+    <label>Patient
+      <select name="patient_mrn">
+        <% patients.forEach(function (patient) { %>
+          <option value="<%= patient.mrn %>"><%= patient.name %></option>
+        <% }) %>
+      </select>
+    </label>
+  <% } %>
+  <label>Open time
+    <select name="slot_id">
+      <% slots.forEach(function (slot) { %>
+        <option value="<%= slot.id %>"><%= slot.starts_at %> · <%= slot.clinician_name %></option>
+      <% }) %>
+    </select>
+  </label>
+  <button class="btn btn--primary" type="submit">Book visit</button>
+</form>
+<table class="care-table">
+  <thead><tr><th>When</th><th>Patient</th><th>Clinician</th><th>Status</th><th>Change</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><%= row.starts_at %></td>
+        <td><%= row.patient_name %></td>
+        <td><%= row.clinician_name %></td>
+        <td><%= row.status %></td>
+        <td>
+          <% if (row.status === 'scheduled') { %>
+            <form method="post" action="/appointments/<%= row.id %>/cancel"><button class="btn btn--ghost" type="submit">Cancel</button></form>
+            <form class="care-form" method="post" action="/appointments/<%= row.id %>/reschedule">
+              <select name="slot_id">
+                <% slots.forEach(function (slot) { %>
+                  <option value="<%= slot.id %>"><%= slot.starts_at %> · <%= slot.clinician_name %></option>
+                <% }) %>
+              </select>
+              <button class="btn btn--secondary" type="submit">Reschedule</button>
+            </form>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

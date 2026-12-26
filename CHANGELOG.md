@@ -4,6 +4,14 @@
 
 ### Added
 
+- Healthcare fidelity slice. `new_lab.py --industry healthcare` writes Meridian Health, Aster
+  Clinical or Helix Diagnostics. The workspaces share scheduling, document and status-transition
+  modules. Appointment times cannot be double-booked, and cancelled or rescheduled visits release
+  the slot. Invalid appointment, referral, order and specimen transitions are refused. Dashboard
+  and report totals come from stored rows, and activity records the workflow that wrote them.
+  The Playwright gate covers those workflows and account isolation. Banking and ecommerce labs
+  are unchanged. Binary document downloads are left for a later slice.
+
 - Ecommerce fidelity slice. `new_lab.py --industry ecommerce` writes Lumen Atelier, Keel Trade
   or Folio Market. The shops share catalog, cart, checkout, orders, settings and reports, and
   each variant keeps its own layout, landing page, overview and workflow. Product art is

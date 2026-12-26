@@ -22,7 +22,7 @@ WebP photographs are a later enhancement and need a byte-copy path; this slice d
 
 The flag still lives only in order 1000 of the internal organisation. `GET /dashboard` renders
 the signed-in overview. Anonymous `GET /orders/1000` redirects to login. Procurement stays on
-the previous scaffold.
+the previous scaffold. Healthcare is described in `references/18-healthcare-fidelity.md`.
 
 ## Gates
 

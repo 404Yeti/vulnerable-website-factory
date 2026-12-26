@@ -27,7 +27,7 @@ class EcommerceRegistryTests(unittest.TestCase):
         self.assertGreaterEqual(len(ecommerce["layouts"]), 3)
         self.assertTrue((ROOT / "assets" / "chassis" / "kit" / "families" / "ecommerce.css").is_file())
         implemented = [item["id"] for item in FAMILIES["families"] if item["implemented"]]
-        self.assertEqual(implemented, ["banking", "ecommerce"])
+        self.assertEqual(implemented, ["banking", "healthcare", "ecommerce"])
 
 
 class EcommerceSpecTests(unittest.TestCase):
@@ -84,15 +84,15 @@ class EcommerceSpecTests(unittest.TestCase):
             self.assertTrue((lab / "public" / "media" / "logo.svg").is_file())
         self.assertEqual(len(set(seen)), 3)
 
-    def test_procurement_and_healthcare_stay_on_the_scaffold(self) -> None:
-        for industry, route in (("procurement", "/purchase-requests"), ("healthcare", "/visit-notes")):
-            lab = self.tmp / f"{industry}-v04-easy"
-            new_lab.generate(lab, "V04", industry, "easy")
-            self.assertFalse((lab / "artifacts" / "app-spec.json").exists())
-            app = (lab / "src" / "app.js").read_text(encoding="utf-8")
-            self.assertNotIn("family: 'ecommerce'", app)
-            meta = json.loads((lab / "artifacts" / "lab.json").read_text(encoding="utf-8"))
-            self.assertEqual(meta["route"], route)
+    def test_procurement_stays_on_the_scaffold(self) -> None:
+        lab = self.tmp / "procurement-v04-easy"
+        new_lab.generate(lab, "V04", "procurement", "easy")
+        self.assertFalse((lab / "artifacts" / "app-spec.json").exists())
+        app = (lab / "src" / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("family: 'ecommerce'", app)
+        self.assertNotIn("family: 'healthcare'", app)
+        meta = json.loads((lab / "artifacts" / "lab.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["route"], "/purchase-requests")
 
     def test_unknown_ecommerce_variant_is_rejected(self) -> None:
         with self.assertRaises(ValueError):

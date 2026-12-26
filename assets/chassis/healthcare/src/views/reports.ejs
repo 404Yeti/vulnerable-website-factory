@@ -1,0 +1,13 @@
+<%- include('partials/head', { title: 'Reports' }) %>
+<h1>Reports</h1>
+<p class="care-kicker"><%= reportLead %></p>
+<%- include('partials/bar-chart', { chart }) %>
+<% if (reports.length) { %>
+  <h2>Released reports</h2>
+  <ul>
+    <% reports.forEach(function (row) { %>
+      <li><a href="/documents/<%= row.id %>"><%= row.title %></a> · <%= row.reference %> · <%= row.issued_at %></li>
+    <% }) %>
+  </ul>
+<% } %>
+<%- include('partials/foot') %>

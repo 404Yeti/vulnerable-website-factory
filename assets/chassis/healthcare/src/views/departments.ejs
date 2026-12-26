@@ -1,0 +1,16 @@
+<%- include('partials/head', { title: 'Departments' }) %>
+<h1>Departments</h1>
+<table class="care-table">
+  <thead><tr><th>Department</th><th>Patients</th><th>Clinicians</th><th class="numeric">Visit fee</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><%= row.name %></td>
+        <td><%= row.patients %></td>
+        <td><%= row.clinicians %></td>
+        <td class="numeric"><%= money(row.fee_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

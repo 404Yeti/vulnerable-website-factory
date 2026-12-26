@@ -1,7 +1,7 @@
 # Ecommerce family
 
 This slice adds three generated shops on the existing chassis. Banking routes, slots and
-the runtime flag are unchanged. Healthcare and procurement stay on the scaffold.
+the runtime flag are unchanged. Procurement stays on the scaffold.
 
 ## Products
 

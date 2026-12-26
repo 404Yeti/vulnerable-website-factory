@@ -1,0 +1,6 @@
+<%- include('partials/head', { title: doc.title }) %>
+<h1><%= doc.title %></h1>
+<p><%= doc.reference %> · <%= doc.issued_at %></p>
+<p><%= doc.body %></p>
+<p><a href="/documents/<%= doc.id %>/download">Download document</a></p>
+<%- include('partials/foot') %>

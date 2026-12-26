@@ -79,6 +79,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `15-chassis-lab.md` | Fast path for single-container labs: the pre-built chassis image, `new_lab.py` generator, app/slot contract, design bar and the `check_lab.py` + `verify_lab.py` gate |
 | `16-banking-fidelity.md` | Banking reference applications: variants, local report charts, and the mandatory Playwright gate |
 | `17-ecommerce-fidelity.md` | Ecommerce reference shops: Lumen, Keel and Folio, with the same Playwright gate |
+| `18-healthcare-fidelity.md` | Healthcare reference workspaces: Meridian, Aster and Helix, with the same Playwright gate |
 
 ## Artifact and state model
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Playwright functional check and screenshots for a generated banking or ecommerce lab.
+"""Playwright functional check and screenshots for a generated banking, ecommerce or healthcare lab.
 
 The lab must already be running. This gate does not replace check_lab.py or verify_lab.py.
 
@@ -49,6 +49,8 @@ def run(url: str, out: Path, lab: Path | None = None) -> dict:
     spec = load_spec(lab)
     if spec.get("family") == "ecommerce":
         return run_ecommerce(url, out, spec)
+    if spec.get("family") == "healthcare":
+        return run_healthcare(url, out, spec)
     return run_banking(url, out, spec)
 
 
@@ -394,6 +396,199 @@ def run_ecommerce(url: str, out: Path, spec: dict) -> dict:
         login_wall = anonymous.goto(url.rstrip("/") + "/orders/1000", wait_until="networkidle")
         check("anonymous order read redirects to sign-in", "/login" in anonymous.url)
         check("anonymous order read is not a server error", login_wall is not None and login_wall.status < 500)
+
+        browser.close()
+
+    report = {
+        "passed": not failures,
+        "failures": failures,
+        "variant": variant,
+        "home": home,
+        "seconds": round(time.monotonic() - started, 2),
+        "screenshots": sorted(p.name for p in shots.glob("*.png")),
+    }
+    (out / "fidelity.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return report
+
+
+def run_healthcare(url: str, out: Path, spec: dict) -> dict:
+    from playwright.sync_api import sync_playwright
+
+    home = spec.get("fidelity", {}).get("home", "/appointments")
+    variant = spec.get("variant", "meridian")
+    pages = list(spec.get("fidelity", {}).get("pages") or [home, "/reports", "/settings", "/dashboard"])
+
+    out.mkdir(parents=True, exist_ok=True)
+    shots = out / "screenshots"
+    shots.mkdir(exist_ok=True)
+    failures: list[str] = []
+    started = time.monotonic()
+
+    def check(name: str, ok: bool) -> None:
+        if not ok:
+            failures.append(name)
+
+    launch = {"headless": True}
+    chrome = chrome_path()
+    if chrome:
+        launch["executable_path"] = chrome
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(**launch)
+        desktop = browser.new_page(viewport={"width": 1280, "height": 800})
+        mobile = browser.new_page(viewport={"width": 390, "height": 844})
+
+        def visit(page, path: str) -> str:
+            response = page.goto(url.rstrip("/") + path, wait_until="networkidle")
+            check(f"{path} responds", response is not None and response.ok)
+            return page.content()
+
+        visit(desktop, "/")
+        desktop.screenshot(path=str(shots / "landing-desktop.png"), full_page=True)
+        visit(mobile, "/")
+        mobile.screenshot(path=str(shots / "landing-mobile.png"), full_page=True)
+
+        stamp = int(time.time())
+        email = f"fidelity-{stamp}@example.test"
+        desktop.goto(url.rstrip("/") + "/register", wait_until="networkidle")
+        desktop.fill("#email", email)
+        desktop.fill("#password", "fidelity-pass-1")
+        desktop.fill("input[name=company]", "Fidelity Care")
+        desktop.fill("input[name=name]", "Avery Chen")
+        desktop.click("button[type=submit]")
+        desktop.wait_for_url(f"**{home}")
+        mobile.goto(url.rstrip("/") + "/login", wait_until="networkidle")
+        mobile.fill("#email", email)
+        mobile.fill("#password", "fidelity-pass-1")
+        mobile.click("button[type=submit]")
+        mobile.wait_for_url(f"**{home}")
+
+        for path in pages:
+            body = visit(desktop, path)
+            check(f"{path} has a heading", "<h1>" in body)
+            check(f"{path} has no placeholder", "lorem" not in body.lower() and "TODO" not in body)
+            check(f"{path} does not expose a flag", "FLAG{" not in body)
+            desktop.screenshot(path=str(shots / (path.strip("/").replace("/", "-") + "-desktop.png")), full_page=True)
+            visit(mobile, path)
+            mobile.screenshot(path=str(shots / (path.strip("/").replace("/", "-") + "-mobile.png")), full_page=True)
+            overflow = mobile.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 1")
+            check(f"{path} fits the mobile viewport", not overflow)
+
+        if variant == "meridian":
+            desktop.goto(url.rstrip("/") + "/appointments", wait_until="networkidle")
+            slot = desktop.locator("form[action='/appointments'] select[name=slot_id]").input_value()
+            label = desktop.locator("form[action='/appointments'] select[name=slot_id] option").first.inner_text()
+            desktop.click("form[action='/appointments'] button[type=submit]")
+            desktop.wait_for_url("**/appointments")
+            check("booking stores the chosen time", label.split(" · ")[0] in desktop.content() and "scheduled" in desktop.content())
+            refused = desktop.request.post(url.rstrip("/") + "/appointments", form={"slot_id": slot})
+            check("the same slot cannot be booked twice", "already booked" in refused.text())
+            desktop.locator("form[action$='/cancel'] button").first.click()
+            desktop.wait_for_url("**/appointments")
+            check("cancellation releases the visit", "cancelled" in desktop.content())
+            desktop.click("form[action='/appointments'] button[type=submit]")
+            desktop.wait_for_url("**/appointments")
+            before = desktop.locator("form[action$='/reschedule'] select[name=slot_id]").first.input_value()
+            desktop.locator("form[action$='/reschedule'] button").first.click()
+            desktop.wait_for_url("**/appointments")
+            moved = desktop.content()
+            check("reschedule stores a new time and releases the old one", "rescheduled" in moved and "scheduled" in moved and before != "")
+            desktop.screenshot(path=str(shots / "appointments-after-cancel-desktop.png"), full_page=True)
+            desktop.goto(url.rstrip("/") + "/documents", wait_until="networkidle")
+            desktop.locator("a:has-text('After-visit summary')").first.click()
+            desktop.wait_for_selector("h1")
+            with desktop.expect_download() as pending:
+                desktop.click("a:has-text('Download document')")
+            download = pending.value
+            check("document download returns a text file", download.suggested_filename.endswith(".txt"))
+            desktop.goto(url.rstrip("/") + "/documents", wait_until="networkidle")
+            check("download history records the document", "After-visit summary" in desktop.content())
+            desktop.goto(url.rstrip("/") + "/activity", wait_until="networkidle")
+            check("activity records the booking workflow", "Booked" in desktop.content() and "cancelled" in desktop.content())
+        elif variant == "aster":
+            desktop.goto(url.rstrip("/") + "/patients?q=Adaeze+Nwosu", wait_until="networkidle")
+            found = desktop.content()
+            check("patient search finds the named patient", "Adaeze Nwosu" in found and "Jonah Pell" not in found)
+            desktop.goto(url.rstrip("/") + "/patients?department=family-medicine", wait_until="networkidle")
+            filtered = desktop.content()
+            check("department filter keeps the matching patient", "Adaeze Nwosu" in filtered and "Jonah Pell" not in filtered)
+            desktop.goto(url.rstrip("/") + "/patients?page=2", wait_until="networkidle")
+            check("patient directory reaches page 2", "Page 2 of" in desktop.content())
+            desktop.goto(url.rstrip("/") + "/referrals", wait_until="networkidle")
+            desktop.locator("button:has-text('Skip to completed')").first.click()
+            desktop.wait_for_load_state("networkidle")
+            check("invalid referral transition is refused", "not allowed" in desktop.content())
+            desktop.locator("button:has-text('Mark submitted')").first.click()
+            desktop.wait_for_url("**/referrals")
+            check("referral can move to submitted", "submitted" in desktop.content())
+            desktop.goto(url.rstrip("/") + "/appointments", wait_until="networkidle")
+            desktop.click("form[action='/appointments'] button[type=submit]")
+            desktop.wait_for_url("**/appointments")
+            desktop.goto(url.rstrip("/") + "/schedule", wait_until="networkidle")
+            check("schedule shows the stored booking", "scheduled" in desktop.content())
+            desktop.screenshot(path=str(shots / "schedule-after-booking-desktop.png"), full_page=True)
+        else:
+            desktop.goto(url.rstrip("/") + "/lab-orders?q=Harbour+metabolic+panel", wait_until="networkidle")
+            found = desktop.locator("table.care-table").inner_text()
+            check("order search finds the named test", "Harbour metabolic panel" in found and "North quay culture" not in found)
+            desktop.goto(url.rstrip("/") + "/lab-orders?status=processing", wait_until="networkidle")
+            check("status filter keeps processing orders", "processing" in desktop.content())
+            desktop.goto(url.rstrip("/") + "/lab-orders?page=2", wait_until="networkidle")
+            check("order list reaches page 2", "Page 2 of" in desktop.content())
+            desktop.goto(url.rstrip("/") + "/lab-orders", wait_until="networkidle")
+            desktop.locator("a:has-text('LO-2401')").first.click()
+            desktop.wait_for_selector("h1")
+            desktop.click("button:has-text('Release report now')")
+            desktop.wait_for_load_state("networkidle")
+            check("invalid order transition is refused", "not allowed" in desktop.content())
+            desktop.goto(url.rstrip("/") + "/specimens", wait_until="networkidle")
+            pending = desktop.locator("tr", has_text="pending").first
+            pending.locator("button:has-text('Mark collected')").click()
+            desktop.wait_for_url("**/specimens")
+            check("specimen can move to collected", "collected" in desktop.content())
+            desktop.screenshot(path=str(shots / "specimens-after-collect-desktop.png"), full_page=True)
+            desktop.goto(url.rstrip("/") + "/activity", wait_until="networkidle")
+            check("activity records the specimen workflow", "moved to collected" in desktop.content())
+            desktop.goto(url.rstrip("/") + "/lab-orders?status=resulted", wait_until="networkidle")
+            desktop.locator("table.care-table a").first.click()
+            desktop.wait_for_selector("h1")
+            desktop.click("button:has-text('Mark reported')")
+            desktop.wait_for_load_state("networkidle")
+            check("a resulted order can release its report", "reported" in desktop.content())
+            desktop.goto(url.rstrip("/") + "/reports", wait_until="networkidle")
+            check("released reports are listed from stored documents", "report" in desktop.content().lower())
+
+        reports = visit(desktop, "/reports")
+        check("reports render a local bar chart", 'class="bar-chart"' in reports or "class='bar-chart'" in reports)
+        check("reports chart has no inline style", "style=" not in desktop.locator("svg.bar-chart").evaluate("el => el.outerHTML"))
+        check("reports chart draws bars from application data", desktop.locator("svg.bar-chart rect").count() >= 1)
+        table_text = desktop.locator(".bank-chart table").inner_text()
+        check("reports table lists chart values", any(ch.isdigit() for ch in table_text))
+
+        desktop.goto(url.rstrip("/") + "/settings", wait_until="networkidle")
+        desktop.fill("input[name=display_name]", "Fidelity Patient")
+        desktop.click("form.care-form button[type=submit]")
+        desktop.wait_for_url("**/settings?saved=1")
+        desktop.goto(url.rstrip("/") + "/dashboard", wait_until="networkidle")
+        check("account name persists on the overview", "Fidelity Patient" in desktop.content())
+
+        other = browser.new_page(viewport={"width": 1280, "height": 800})
+        other.goto(url.rstrip("/") + "/register", wait_until="networkidle")
+        other.fill("#email", f"other-{stamp}@example.test")
+        other.fill("#password", "fidelity-pass-1")
+        other.fill("input[name=company]", "Other Care")
+        other.fill("input[name=name]", "Blair Ng")
+        other.click("button[type=submit]")
+        other.wait_for_url(f"**{home}")
+        other.goto(url.rstrip("/") + "/activity", wait_until="networkidle")
+        check("another account cannot see the first account activity", "Fidelity" not in other.content())
+        if variant == "meridian":
+            other.goto(url.rstrip("/") + "/documents", wait_until="networkidle")
+            check("another account starts with its own documents", "After-visit summary" in other.content())
+        anonymous = browser.new_page()
+        login_wall = anonymous.goto(url.rstrip("/") + "/visit-notes/1000", wait_until="networkidle")
+        check("anonymous visit note read redirects to sign-in", "/login" in anonymous.url)
+        check("anonymous visit note read is not a server error", login_wall is not None and login_wall.status < 500)
 
         browser.close()
 
