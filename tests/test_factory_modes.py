@@ -113,13 +113,12 @@ class ComposedModeTests(unittest.TestCase):
             ])
             self.assertEqual(rc, 2)
 
-    def test_composed_deploy_is_refused_before_planning(self) -> None:
+    def test_composed_deploy_waits_for_a_requirement(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workdir = Path(tmp) / "runs"
             with mock.patch.object(plan_app, "plan") as plan:
                 rc = bc.main([
-                    "--workdir", str(workdir), "--mode", "composed",
-                    "--requirement", "Sell bicycle parts.", "--deploy",
+                    "--workdir", str(workdir), "--mode", "composed", "--deploy",
                 ])
             self.assertEqual(rc, 2)
             plan.assert_not_called()
@@ -210,21 +209,23 @@ class ComposedModeTests(unittest.TestCase):
             """)
             with mock.patch("composed_generate.compose_lab", return_value=workdir / "lab") as compose, \
                     mock.patch("composed_generate.build_image", return_value=0.2), \
-                    mock.patch("composed_generate.functional_check", return_value=(False, "functional gate failed")):
+                    mock.patch("composed_generate.functional_check", return_value=(False, "functional gate failed")), \
+                    mock.patch("composed_generate.deploy_lab") as deploy:
                 rc = bc.main([
                     "--workdir", str(workdir), "--registry", str(registry),
                     "--mode", "composed", "--requirement", "Sell bicycle parts and keep rider orders private.",
-                    "--agent-cmd", command, "--register",
+                    "--agent-cmd", command, "--register", "--deploy",
                 ])
             self.assertNotEqual(rc, 0)
             compose.assert_called_once()
+            deploy.assert_not_called()
             self.assertEqual(json.loads(registry.read_text(encoding="utf-8"))["labs"], [])
             record = json.loads((workdir / "generation.json").read_text(encoding="utf-8"))
             self.assertEqual(record["status"], "failed")
             self.assertFalse(record["registered"])
             self.assertFalse(record["deployed"])
 
-    def test_successful_composed_run_stays_undeployed(self) -> None:
+    def test_successful_composed_run_stays_unregistered(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             workdir = root / "runs"
@@ -238,7 +239,8 @@ class ComposedModeTests(unittest.TestCase):
             """)
             with mock.patch("composed_generate.compose_lab", return_value=workdir / "lab"), \
                     mock.patch("composed_generate.build_image", return_value=0.2), \
-                    mock.patch("composed_generate.functional_check", return_value=(True, "functional gate passed")):
+                    mock.patch("composed_generate.functional_check", return_value=(True, "functional gate passed")), \
+                    mock.patch("composed_generate.deploy_lab") as deploy:
                 rc = bc.main([
                     "--workdir", str(workdir), "--registry", str(registry),
                     "--mode", "composed",
@@ -246,11 +248,40 @@ class ComposedModeTests(unittest.TestCase):
                     "--agent-cmd", command, "--register",
                 ])
             self.assertEqual(rc, 0)
+            deploy.assert_not_called()
             self.assertEqual(json.loads(registry.read_text(encoding="utf-8"))["labs"], [])
             record = json.loads((workdir / "generation.json").read_text(encoding="utf-8"))
             self.assertEqual(record["status"], "accepted")
             self.assertFalse(record["deployed"])
-            self.assertTrue(record["deployment_disabled"])
+            self.assertFalse(record["deployment_disabled"])
+
+    def test_successful_composed_run_stands_up_and_opens_the_tunnel(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            workdir = root / "runs"
+            lab = workdir / "lab"
+            payload = {"status": "planned", "limitations": [], "spec": shop_spec()}
+            command = write_agent(root, f"""
+                import json, sys
+                from pathlib import Path
+                work = Path(sys.argv[1])
+                (work / "plan.json").write_text({json.dumps(json.dumps(payload))}, encoding="utf-8")
+            """)
+            with mock.patch("composed_generate.compose_lab", return_value=lab), \
+                    mock.patch("composed_generate.build_image", return_value=0.2), \
+                    mock.patch("composed_generate.functional_check", return_value=(True, "functional gate passed")), \
+                    mock.patch("composed_generate.deploy_lab", return_value=0) as deploy:
+                rc = bc.main([
+                    "--workdir", str(workdir), "--mode", "composed",
+                    "--requirement", "Sell bicycle parts and keep rider orders private.",
+                    "--agent-cmd", command, "--deploy", "--protocol", "http2",
+                ])
+            self.assertEqual(rc, 0)
+            deploy.assert_called_once_with(lab, tunnel=True, protocol="http2")
+            record = json.loads((workdir / "generation.json").read_text(encoding="utf-8"))
+            self.assertEqual(record["status"], "accepted")
+            self.assertTrue(record["deployed"])
+            self.assertFalse(record["registered"])
 
 
 class FactoryModeTests(unittest.TestCase):
@@ -285,19 +316,28 @@ class FactoryModeTests(unittest.TestCase):
         self.assertIn("--variant", cmd)
         self.assertIn("harbourline", cmd)
 
-    def test_composed_build_requires_a_requirement_and_does_not_deploy(self) -> None:
+    def test_composed_build_requires_a_requirement_and_deploys(self) -> None:
         with self.assertRaises(ValueError):
             fw.build_cmd({"mode": "composed"})
         cmd = fw.build_cmd({
             "mode": "composed",
             "requirement": "Sell bicycle parts and keep rider orders private.",
-            "deploy": True,
+            "protocol": "http2",
         })
         self.assertIn("--mode", cmd)
         self.assertIn("composed", cmd)
         self.assertIn("--requirement", cmd)
-        self.assertNotIn("--deploy", cmd)
+        self.assertIn("--deploy", cmd)
+        self.assertIn("--protocol", cmd)
+        self.assertIn("http2", cmd)
         self.assertNotIn("--register", cmd)
+        dry = fw.build_cmd({
+            "mode": "composed",
+            "requirement": "Sell bicycle parts and keep rider orders private.",
+            "dry_run": True,
+        })
+        self.assertIn("--dry-run", dry)
+        self.assertNotIn("--deploy", dry)
 
     def test_page_keeps_standard_as_the_default_choice(self) -> None:
         html = fw.render_page()

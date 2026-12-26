@@ -4,10 +4,18 @@
 
 ### Added
 
+- Composed deploy. A composed build that passes planning, validation, the image
+  build and the functional check is stood up with `run-lab.sh` and opened on a
+  Cloudflare quick tunnel, the same path standard mode uses. The console button
+  is **Build & deploy**. A failed stage still does not stand the lab up.
+  Composed labs stay out of the challenge coverage registry.
+  Risk: the public URL is a Cloudflare quick tunnel, same as a standard lab.
+  Tests: composed deploy unit tests in `tests/test_factory_modes.py`.
 - Alpha acceptance. The factory was evaluated as an internal alpha after the
   factory-integration merge. Standard defaults, reference variants, composed
   generation, fail-closed gates, fidelity suites and stage timings are recorded
-  in `references/26-alpha-acceptance.md`. Composed deployment stays disabled.
+  in `references/26-alpha-acceptance.md`. That pass left composed deployment
+  disabled.
   Risk: composed pages still have visual defects, including the Quiet Rooms
   account button contrast, and those defects are listed separately from the
   fail-closed gates. Tests: 421 package tests with 4 skipped; 11 deployment
