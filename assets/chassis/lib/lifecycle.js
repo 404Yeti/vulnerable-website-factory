@@ -39,6 +39,13 @@ const MACHINES = {
     collected: [],
     cancelled: [],
   },
+  rental: {
+    requested: ['confirmed', 'cancelled'],
+    confirmed: ['dispatched', 'cancelled'],
+    dispatched: ['returned'],
+    returned: [],
+    cancelled: [],
+  },
 };
 
 function nextStatuses(kind, from) {

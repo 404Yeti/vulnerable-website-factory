@@ -4,6 +4,15 @@
 
 ### Added
 
+- Composition generalizability. The same composer writes Atlas Equipment and Haven Studios
+  from separate specifications, without naming either application. Atlas reuses catalog,
+  tier pricing, stock, cart, simulated checkout, yard-window reservations, rental records,
+  documents, activity, notifications and reports. Haven omits catalog, inventory, cart,
+  checkout and orders, and keeps studio sessions, member papers, profile settings, activity,
+  notifications and reports. Membership billing is recorded as unsupported rather than
+  added as a new module. Reed Workshop, the nine overlay applications and one-click
+  defaults are unchanged. Composition is not offered in the factory interface.
+
 - Composition proof of concept. `scripts/compose_app.py` validates an application
   specification against the module registry and writes a local chassis lab. The composer
   rejects an unsupported module, a missing dependency, a conflicting route and an invalid

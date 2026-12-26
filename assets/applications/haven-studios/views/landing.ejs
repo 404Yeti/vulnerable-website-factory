@@ -1,0 +1,11 @@
+<%- include('partials/head', { title: brand.tagline || 'Studios' }) %>
+<section class="studio-hero">
+  <p class="studio-kicker">Member studio</p>
+  <h1>Book a room, keep your papers, and leave the rest quiet.</h1>
+  <p>Haven Studios is a reservation and membership portal. Sessions, profile details and house papers stay on your account.</p>
+  <div class="cluster">
+    <% if (registration) { %><a class="btn btn--primary" href="/register">Become a member</a><% } %>
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+  </div>
+</section>
+<%- include('partials/foot') %>

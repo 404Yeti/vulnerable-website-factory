@@ -19,6 +19,25 @@ function has(spec, id) {
   return spec.modules.includes(id);
 }
 
+function serves(spec, method, path) {
+  if (!Array.isArray(spec.routes)) return true;
+  return spec.routes.some((route) => route.method === method && route.path === path);
+}
+
+function copyOf(spec, key, fallback) {
+  const copy = (spec.workflow && spec.workflow.copy) || {};
+  return copy[key] || fallback;
+}
+
+function machineOf(spec) {
+  return (spec.workflow && spec.workflow.lifecycle_machine) || 'job';
+}
+
+function initialOf(spec) {
+  if (spec.workflow && spec.workflow.lifecycle_initial) return spec.workflow.lifecycle_initial;
+  return machineOf(spec) === 'rental' ? 'requested' : 'queued';
+}
+
 function parseId(raw) {
   const id = Number.parseInt(raw, 10);
   return Number.isInteger(id) && String(id) === String(raw) ? id : null;
@@ -30,6 +49,10 @@ function nowStamp() {
 
 function noticeOf(req) {
   return String(req.query.notice || '').slice(0, 160);
+}
+
+function tableExists(db, name) {
+  return Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
 }
 
 module.exports = function composeRuntime(spec) {
@@ -58,6 +81,7 @@ module.exports = function composeRuntime(spec) {
       function workspace(req) {
         const orgId = req.session.user.orgId;
         if (has(spec, 'settings')) ensureProfile(db, req);
+        if (serves(spec, 'GET', '/documents')) ensureDocuments(db, orgId, (spec.dataset || {}).documents || []);
         return orgId;
       }
 
@@ -67,32 +91,36 @@ module.exports = function composeRuntime(spec) {
         if (has(spec, 'notifications')) notifications.notifyHealthcare(db, orgId, summary, stamp);
       }
 
-      if (has(spec, 'auth')) {
+      if (has(spec, 'auth') && serves(spec, 'GET', '/dashboard')) {
         router.get('/dashboard', requireAuth, (req, res) => {
           const orgId = workspace(req);
           res.render('dashboard', dashboardModel(db, spec, orgId, money));
         });
       }
 
-      if (has(spec, 'catalog')) {
+      if (has(spec, 'catalog') && serves(spec, 'GET', '/catalog')) {
         router.get('/catalog', requireAuth, (req, res) => {
           workspace(req);
-          res.render('catalog', catalogModel(db, req, pageSize, stockMode, money));
+          res.render('catalog', catalogModel(db, req, pageSize, stockMode, pricingMode, money));
         });
+      }
+      if (has(spec, 'catalog') && serves(spec, 'GET', '/catalog/:slug')) {
         router.get('/catalog/:slug', requireAuth, (req, res) => {
           workspace(req);
           const product = catalog.productBySlug(db, String(req.params.slug || ''));
           if (!product) return notFound(res);
+          const tiers = pricingMode === 'tier' ? catalog.tiersFor(db, product.id) : [];
           res.render('item', {
             product,
             stock: inventory.available(product, null, stockMode),
-            price: money(pricing.unitPrice(product, 1, null, [], pricingMode)),
+            price: money(pricing.unitPrice(product, 1, null, tiers, pricingMode)),
+            tiers,
             notice: noticeOf(req),
           });
         });
       }
 
-      if (has(spec, 'inventory')) {
+      if (has(spec, 'inventory') && serves(spec, 'GET', '/inventory')) {
         router.get('/inventory', requireAuth, (req, res) => {
           workspace(req);
           const rows = db.prepare(
@@ -102,12 +130,14 @@ module.exports = function composeRuntime(spec) {
         });
       }
 
-      if (has(spec, 'cart')) {
+      if (has(spec, 'cart') && serves(spec, 'GET', '/cart')) {
         router.get('/cart', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const rows = cartRows(db, orgId, pricingMode);
           res.render('cart', { rows, total: money(pricing.cartTotal(rows)), notice: noticeOf(req) });
         });
+      }
+      if (has(spec, 'cart') && serves(spec, 'POST', '/cart')) {
         router.post('/cart', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const product = catalog.productById(db, parseId(req.body.product_id));
@@ -126,6 +156,8 @@ module.exports = function composeRuntime(spec) {
           record(orgId, 'cart', product.name + ' added to the cart');
           return res.redirect('/cart');
         });
+      }
+      if (has(spec, 'cart') && serves(spec, 'POST', '/cart/:id/remove')) {
         router.post('/cart/:id/remove', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const id = parseId(req.params.id);
@@ -134,38 +166,44 @@ module.exports = function composeRuntime(spec) {
         });
       }
 
-      if (has(spec, 'checkout')) {
+      if (has(spec, 'checkout') && serves(spec, 'GET', '/checkout')) {
         router.get('/checkout', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const rows = cartRows(db, orgId, pricingMode);
           if (!rows.length) return res.redirect('/cart');
           res.render('checkout', { rows, total: money(pricing.cartTotal(rows)), notice: noticeOf(req) });
         });
+      }
+      if (has(spec, 'checkout') && serves(spec, 'POST', '/checkout')) {
         router.post('/checkout', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const rows = cartRows(db, orgId, pricingMode);
           if (!rows.length) return res.redirect('/cart');
           const recipient = String(req.body.recipient || '').trim().slice(0, 80);
-          if (!recipient) return res.redirect('/checkout?notice=Enter+a+collection+name');
+          if (!recipient) {
+            return res.redirect('/checkout?notice=' + encodeURIComponent(copyOf(spec, 'checkout_recipient', 'Enter a collection name')));
+          }
           const placed = checkout.place(db, {
             orgId,
             stockMode,
             pricingMode,
             caseRules: false,
-            title: 'Supply order',
-            notes: 'Collection: ' + recipient,
+            title: copyOf(spec, 'checkout_title', 'Supply order'),
+            notes: copyOf(spec, 'checkout_note_prefix', 'Collection: ') + recipient,
             reference: 'SO-' + String(orgId),
             placedAt: nowStamp(),
             poNumber: '',
             lines: rows,
           });
-          if (!placed.ok) return res.redirect('/cart?notice=A+line+is+no+longer+in+stock');
-          record(orgId, 'order', 'Supply order placed');
+          if (!placed.ok) {
+            return res.redirect('/cart?notice=' + encodeURIComponent(copyOf(spec, 'checkout_stock', 'A line is no longer in stock')));
+          }
+          record(orgId, 'order', copyOf(spec, 'checkout_activity', 'Supply order placed'));
           return res.redirect('/orders/' + placed.orderId);
         });
       }
 
-      if (has(spec, 'orders')) {
+      if (has(spec, 'orders') && serves(spec, 'GET', '/orders')) {
         router.get('/orders', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const rows = db.prepare(
@@ -173,6 +211,8 @@ module.exports = function composeRuntime(spec) {
           ).all(orgId);
           res.render('orders', { rows, money });
         });
+      }
+      if (has(spec, 'orders') && serves(spec, 'GET', '/orders/:id')) {
         router.get('/orders/:id', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const id = parseId(req.params.id);
@@ -185,20 +225,24 @@ module.exports = function composeRuntime(spec) {
         });
       }
 
-      if (has(spec, 'scheduling')) {
+      if (has(spec, 'scheduling') && serves(spec, 'GET', '/reservations')) {
         router.get('/reservations', requireAuth, (req, res) => {
           const orgId = workspace(req);
           res.render('reservations', reservationModel(db, orgId, active, noticeOf(req)));
         });
+      }
+      if (has(spec, 'scheduling') && serves(spec, 'POST', '/reservations')) {
         router.post('/reservations', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const slotId = parseId(req.body.slot_id);
           const notes = String(req.body.notes || '').trim().slice(0, 160);
           const slot = slotId && db.prepare('SELECT * FROM resource_slots WHERE id = ?').get(slotId);
-          if (!slot) return res.redirect('/reservations?notice=Choose+an+open+bench+time');
+          if (!slot) {
+            return res.redirect('/reservations?notice=' + encodeURIComponent(copyOf(spec, 'reservation_missing', 'Choose an open bench time')));
+          }
           const held = db.prepare('SELECT slot_id, status FROM reservations').all();
           if (schedule.slotTaken(held, slot.id, active)) {
-            return res.redirect('/reservations?notice=That+bench+time+is+already+reserved');
+            return res.redirect('/reservations?notice=' + encodeURIComponent(copyOf(spec, 'reservation_conflict', 'That bench time is already reserved')));
           }
           try {
             db.prepare(
@@ -206,104 +250,84 @@ module.exports = function composeRuntime(spec) {
                VALUES (?, ?, 'reserved', ?, ?, ?)`
             ).run(orgId, slot.id, 'RS-' + orgId + '-' + slot.id, notes, nowStamp());
           } catch (error) {
-            return res.redirect('/reservations?notice=That+bench+time+is+already+reserved');
+            return res.redirect('/reservations?notice=' + encodeURIComponent(copyOf(spec, 'reservation_conflict', 'That bench time is already reserved')));
           }
-          record(orgId, 'reservation', 'Bench time reserved');
+          record(orgId, 'reservation', copyOf(spec, 'reservation_activity', 'Bench time reserved'));
           return res.redirect('/reservations');
         });
+      }
+      if (has(spec, 'scheduling') && serves(spec, 'POST', '/reservations/:id/cancel')) {
         router.post('/reservations/:id/cancel', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const id = parseId(req.params.id);
           const row = id && db.prepare('SELECT * FROM reservations WHERE id = ? AND org_id = ?').get(id, orgId);
-          if (!row || row.status !== 'reserved') return res.redirect('/reservations?notice=That+reservation+cannot+be+cancelled');
+          if (!row || row.status !== 'reserved') {
+            return res.redirect('/reservations?notice=' + encodeURIComponent(copyOf(spec, 'reservation_cancel', 'That reservation cannot be cancelled')));
+          }
           db.prepare("UPDATE reservations SET status = 'cancelled' WHERE id = ? AND org_id = ?").run(id, orgId);
-          record(orgId, 'reservation', 'Bench reservation cancelled');
+          record(orgId, 'reservation', copyOf(spec, 'reservation_cancel_activity', 'Bench reservation cancelled'));
           return res.redirect('/reservations');
         });
       }
 
-      if (has(spec, 'lifecycle')) {
-        router.get('/jobs', requireAuth, (req, res) => {
+      mountLifecycle(router, spec, db, requireAuth, notFound, workspace, record, '/jobs', 'jobs', 'job');
+      mountLifecycle(router, spec, db, requireAuth, notFound, workspace, record, '/rentals', 'rentals', 'rental');
+
+      if (has(spec, 'documents') && serves(spec, 'GET', '/jobs/:id/sheet')) {
+        router.get('/jobs/:id/sheet', requireAuth, (req, res) => {
+          sendRecordDocument(db, req, res, notFound, workspace, 'sheet');
+        });
+      }
+      if (has(spec, 'documents') && serves(spec, 'GET', '/rentals/:id/agreement')) {
+        router.get('/rentals/:id/agreement', requireAuth, (req, res) => {
+          sendRecordDocument(db, req, res, notFound, workspace, 'agreement');
+        });
+      }
+      if (has(spec, 'documents') && serves(spec, 'GET', '/documents')) {
+        router.get('/documents', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const rows = db.prepare(
-            'SELECT id, title, status, reference, opened_at FROM jobs WHERE org_id = ? ORDER BY id DESC'
+            'SELECT id, title, reference, issued_at FROM documents WHERE org_id = ? ORDER BY id'
           ).all(orgId);
-          const reservations = db.prepare(
-            "SELECT id, reference FROM reservations WHERE org_id = ? AND status = 'reserved' ORDER BY id DESC"
-          ).all(orgId);
-          res.render('jobs', { rows, reservations, notice: noticeOf(req) });
-        });
-        router.post('/jobs', requireAuth, (req, res) => {
-          const orgId = workspace(req);
-          const title = String(req.body.title || '').trim().slice(0, 80);
-          const reservationId = parseId(req.body.reservation_id);
-          const reservation = reservationId && db.prepare(
-            "SELECT id FROM reservations WHERE id = ? AND org_id = ? AND status = 'reserved'"
-          ).get(reservationId, orgId);
-          if (!title || !reservation) return res.redirect('/jobs?notice=Enter+a+job+title+and+choose+a+reservation');
-          const opened = nowStamp();
-          const jobId = db.prepare(
-            `INSERT INTO jobs (org_id, reservation_id, title, status, notes, reference, opened_at)
-             VALUES (?, ?, ?, 'queued', ?, ?, ?)`
-          ).run(orgId, reservation.id, title, String(req.body.notes || '').trim().slice(0, 240), 'JOB-' + orgId, opened).lastInsertRowid;
-          db.prepare('UPDATE jobs SET reference = ? WHERE id = ? AND org_id = ?').run('JOB-' + jobId, jobId, orgId);
-          record(orgId, 'job', title + ' opened');
-          return res.redirect('/jobs/' + jobId);
-        });
-        router.get('/jobs/:id', requireAuth, (req, res) => {
-          const orgId = workspace(req);
-          const job = readJob(db, req.params.id, orgId);
-          if (!job) return notFound(res);
-          res.render('job', {
-            job,
-            next: lifecycle.nextStatuses('job', job.status),
-            notice: noticeOf(req),
-            canSheet: has(spec, 'documents'),
-          });
-        });
-        router.post('/jobs/:id/transition', requireAuth, (req, res) => {
-          const orgId = workspace(req);
-          const job = readJob(db, req.params.id, orgId);
-          if (!job) return notFound(res);
-          const target = String(req.body.status || '');
-          if (!lifecycle.canTransition('job', job.status, target)) {
-            return res.redirect('/jobs/' + job.id + '?notice=That+job+transition+is+not+allowed');
-          }
-          db.prepare('UPDATE jobs SET status = ? WHERE id = ? AND org_id = ?').run(target, job.id, orgId);
-          record(orgId, 'job', job.reference + ' moved to ' + target);
-          return res.redirect('/jobs/' + job.id);
+          res.render('documents', { rows });
         });
       }
-
-      if (has(spec, 'documents')) {
-        router.get('/jobs/:id/sheet', requireAuth, (req, res) => {
+      if (has(spec, 'documents') && serves(spec, 'GET', '/documents/:id')) {
+        router.get('/documents/:id', requireAuth, (req, res) => {
           const orgId = workspace(req);
-          const job = readJob(db, req.params.id, orgId);
-          if (!job) return notFound(res);
-          const text = documents.documentText({
-            title: job.title,
-            reference: job.reference,
-            issued_at: job.opened_at,
-            body: 'Status ' + job.status + '\n' + job.notes,
-          });
+          const doc = readDocument(db, req.params.id, orgId);
+          if (!doc) return notFound(res);
+          res.render('document', { doc });
+        });
+      }
+      if (has(spec, 'documents') && serves(spec, 'GET', '/documents/:id/download')) {
+        router.get('/documents/:id/download', requireAuth, (req, res) => {
+          const orgId = workspace(req);
+          const doc = readDocument(db, req.params.id, orgId);
+          if (!doc) return notFound(res);
+          db.prepare(
+            'INSERT INTO document_downloads (org_id, document_id, downloaded_at) VALUES (?, ?, ?)'
+          ).run(orgId, doc.id, nowStamp());
           res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-          res.setHeader('Content-Disposition', 'attachment; filename="' + job.reference + '.txt"');
-          res.send(text);
+          res.setHeader('Content-Disposition', 'attachment; filename="' + doc.reference + '.txt"');
+          res.send(documents.documentText(doc));
         });
       }
 
-      if (has(spec, 'activity')) {
+      if (has(spec, 'activity') && serves(spec, 'GET', '/activity')) {
         router.get('/activity', requireAuth, (req, res) => {
           const orgId = workspace(req);
           res.render('activity', { rows: activity.healthcareHistory(db, orgId) });
         });
       }
 
-      if (has(spec, 'notifications')) {
+      if (has(spec, 'notifications') && serves(spec, 'GET', '/notifications')) {
         router.get('/notifications', requireAuth, (req, res) => {
           const orgId = workspace(req);
           res.render('notifications', { rows: notifications.healthcareInbox(db, orgId), notice: noticeOf(req) });
         });
+      }
+      if (has(spec, 'notifications') && serves(spec, 'POST', '/notifications/read')) {
         router.post('/notifications/read', requireAuth, (req, res) => {
           const orgId = workspace(req);
           notifications.markHealthcareRead(db, orgId, nowStamp());
@@ -311,30 +335,21 @@ module.exports = function composeRuntime(spec) {
         });
       }
 
-      if (has(spec, 'reports')) {
+      if (has(spec, 'reports') && serves(spec, 'GET', '/reports')) {
         router.get('/reports', requireAuth, (req, res) => {
           const orgId = workspace(req);
-          const rows = db.prepare(
-            'SELECT placed_at, amount_cents FROM orders WHERE org_id = ? ORDER BY id'
-          ).all(orgId);
-          const chart = barChart(
-            'Supply spend',
-            'Order',
-            rows.map((row, index) => ({ label: row.placed_at || ('Order ' + (index + 1)), short: String(index + 1), value: row.amount_cents })),
-            (value) => money(value),
-            { fill: '#1f4d45', label: 16, short: 4, shortFrom: 'short' }
-          );
-          const spend = rows.reduce((sum, row) => sum + row.amount_cents, 0);
-          res.render('reports', { chart, spend: money(spend), count: rows.length });
+          res.render('reports', reportModel(db, spec, orgId, money));
         });
       }
 
-      if (has(spec, 'settings')) {
+      if (has(spec, 'settings') && serves(spec, 'GET', '/settings')) {
         router.get('/settings', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const profile = db.prepare('SELECT * FROM profiles WHERE org_id = ?').get(orgId);
           res.render('settings', { profile, notice: noticeOf(req) });
         });
+      }
+      if (has(spec, 'settings') && serves(spec, 'POST', '/settings')) {
         router.post('/settings', requireAuth, (req, res) => {
           const orgId = workspace(req);
           const display = String(req.body.display_name || '').trim().slice(0, 80);
@@ -348,6 +363,99 @@ module.exports = function composeRuntime(spec) {
     },
   };
 };
+
+function mountLifecycle(router, spec, db, requireAuth, notFound, workspace, record, base, listView, detailView) {
+  if (!has(spec, 'lifecycle')) return;
+  const machine = machineOf(spec);
+  const initial = initialOf(spec);
+  if (serves(spec, 'GET', base)) {
+    router.get(base, requireAuth, (req, res) => {
+      const orgId = workspace(req);
+      const rows = db.prepare(
+        'SELECT id, title, status, reference, opened_at FROM jobs WHERE org_id = ? ORDER BY id DESC'
+      ).all(orgId);
+      const reservations = has(spec, 'scheduling')
+        ? db.prepare(
+          "SELECT id, reference FROM reservations WHERE org_id = ? AND status = 'reserved' ORDER BY id DESC"
+        ).all(orgId)
+        : [];
+      res.render(listView, { rows, reservations, notice: noticeOf(req) });
+    });
+  }
+  if (serves(spec, 'POST', base)) {
+    router.post(base, requireAuth, (req, res) => {
+      const orgId = workspace(req);
+      const title = String(req.body.title || '').trim().slice(0, 80);
+      const reservationId = parseId(req.body.reservation_id);
+      const reservation = reservationId && has(spec, 'scheduling') && db.prepare(
+        "SELECT id FROM reservations WHERE id = ? AND org_id = ? AND status = 'reserved'"
+      ).get(reservationId, orgId);
+      if (!title || !reservation) {
+        return res.redirect(base + '?notice=' + encodeURIComponent(copyOf(spec, 'lifecycle_missing', 'Enter a job title and choose a reservation')));
+      }
+      const opened = nowStamp();
+      const jobId = db.prepare(
+        `INSERT INTO jobs (org_id, reservation_id, title, status, notes, reference, opened_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        orgId,
+        reservation.id,
+        title,
+        initial,
+        String(req.body.notes || '').trim().slice(0, 240),
+        'REC-' + orgId,
+        opened
+      ).lastInsertRowid;
+      const reference = (machine === 'rental' ? 'RN-' : 'JOB-') + jobId;
+      db.prepare('UPDATE jobs SET reference = ? WHERE id = ? AND org_id = ?').run(reference, jobId, orgId);
+      record(orgId, 'lifecycle', title + copyOf(spec, 'lifecycle_opened', ' opened'));
+      return res.redirect(base + '/' + jobId);
+    });
+  }
+  if (serves(spec, 'GET', base + '/:id')) {
+    router.get(base + '/:id', requireAuth, (req, res) => {
+      const orgId = workspace(req);
+      const job = readJob(db, req.params.id, orgId);
+      if (!job) return notFound(res);
+      const agreement = base === '/rentals' ? '/rentals/' + job.id + '/agreement' : '/jobs/' + job.id + '/sheet';
+      res.render(detailView, {
+        job,
+        next: lifecycle.nextStatuses(machine, job.status),
+        notice: noticeOf(req),
+        canSheet: has(spec, 'documents') && serves(spec, 'GET', agreement),
+      });
+    });
+  }
+  if (serves(spec, 'POST', base + '/:id/transition')) {
+    router.post(base + '/:id/transition', requireAuth, (req, res) => {
+      const orgId = workspace(req);
+      const job = readJob(db, req.params.id, orgId);
+      if (!job) return notFound(res);
+      const target = String(req.body.status || '');
+      if (!lifecycle.canTransition(machine, job.status, target)) {
+        return res.redirect(base + '/' + job.id + '?notice=' + encodeURIComponent(copyOf(spec, 'lifecycle_illegal', 'That job transition is not allowed')));
+      }
+      db.prepare('UPDATE jobs SET status = ? WHERE id = ? AND org_id = ?').run(target, job.id, orgId);
+      record(orgId, 'lifecycle', job.reference + ' moved to ' + target);
+      return res.redirect(base + '/' + job.id);
+    });
+  }
+}
+
+function sendRecordDocument(db, req, res, notFound, workspace, kind) {
+  const orgId = workspace(req);
+  const job = readJob(db, req.params.id, orgId);
+  if (!job) return notFound(res);
+  const text = documents.documentText({
+    title: job.title,
+    reference: job.reference,
+    issued_at: job.opened_at,
+    body: 'Status ' + job.status + '\n' + job.notes,
+  });
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="' + job.reference + '.txt"');
+  res.send(text);
+}
 
 function schemaFor(spec) {
   const parts = [];
@@ -458,7 +566,7 @@ function schemaFor(spec) {
         ON reservations(slot_id)
         WHERE status = 'reserved';`);
   }
-  if (has(spec, 'lifecycle')) {
+  if (has(spec, 'lifecycle') && (serves(spec, 'GET', '/jobs') || serves(spec, 'GET', '/rentals'))) {
     parts.push(`
       CREATE TABLE jobs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -469,6 +577,23 @@ function schemaFor(spec) {
         notes TEXT NOT NULL DEFAULT '',
         reference TEXT NOT NULL,
         opened_at TEXT NOT NULL
+      );`);
+  }
+  if (has(spec, 'documents') && serves(spec, 'GET', '/documents')) {
+    parts.push(`
+      CREATE TABLE documents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        org_id INTEGER NOT NULL REFERENCES orgs(id),
+        title TEXT NOT NULL,
+        reference TEXT NOT NULL,
+        issued_at TEXT NOT NULL,
+        body TEXT NOT NULL
+      );
+      CREATE TABLE document_downloads (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        org_id INTEGER NOT NULL REFERENCES orgs(id),
+        document_id INTEGER NOT NULL REFERENCES documents(id),
+        downloaded_at TEXT NOT NULL
       );`);
   }
   if (has(spec, 'activity')) {
@@ -495,25 +620,32 @@ function schemaFor(spec) {
 }
 
 function seedDataset(db, dataset) {
-  const categoryIds = {};
-  (dataset.categories || []).forEach((row) => {
-    const id = db.prepare('INSERT INTO categories (slug, name, blurb) VALUES (?, ?, ?)').run(row.slug, row.name, row.blurb).lastInsertRowid;
-    categoryIds[row.slug] = id;
-  });
-  (dataset.products || []).forEach((row) => {
-    db.prepare(
-      `INSERT INTO products (category_id, slug, name, summary, description, price_cents, stock, image, case_size, moq, available)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1)`
-    ).run(categoryIds[row.category], row.slug, row.name, row.summary, row.description, row.price_cents, row.stock, row.image);
-  });
-  const resourceIds = {};
-  (dataset.resources || []).forEach((row) => {
-    const id = db.prepare('INSERT INTO resources (name, kind, location) VALUES (?, ?, ?)').run(row.name, row.kind, row.location).lastInsertRowid;
-    resourceIds[row.name] = id;
-  });
-  (dataset.slots || []).forEach((row) => {
-    db.prepare('INSERT INTO resource_slots (resource_id, starts_at, ends_at) VALUES (?, ?, ?)').run(resourceIds[row.resource], row.starts_at, row.ends_at);
-  });
+  if (tableExists(db, 'categories')) {
+    const categoryIds = {};
+    (dataset.categories || []).forEach((row) => {
+      const id = db.prepare('INSERT INTO categories (slug, name, blurb) VALUES (?, ?, ?)').run(row.slug, row.name, row.blurb).lastInsertRowid;
+      categoryIds[row.slug] = id;
+    });
+    (dataset.products || []).forEach((row) => {
+      const productId = db.prepare(
+        `INSERT INTO products (category_id, slug, name, summary, description, price_cents, stock, image, case_size, moq, available)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1)`
+      ).run(categoryIds[row.category], row.slug, row.name, row.summary, row.description, row.price_cents, row.stock, row.image).lastInsertRowid;
+      (row.tiers || []).forEach((tier) => {
+        db.prepare('INSERT INTO price_tiers (product_id, min_qty, unit_cents) VALUES (?, ?, ?)').run(productId, tier.min_qty, tier.unit_cents);
+      });
+    });
+  }
+  if (tableExists(db, 'resources')) {
+    const resourceIds = {};
+    (dataset.resources || []).forEach((row) => {
+      const id = db.prepare('INSERT INTO resources (name, kind, location) VALUES (?, ?, ?)').run(row.name, row.kind, row.location).lastInsertRowid;
+      resourceIds[row.name] = id;
+    });
+    (dataset.slots || []).forEach((row) => {
+      db.prepare('INSERT INTO resource_slots (resource_id, starts_at, ends_at) VALUES (?, ?, ?)').run(resourceIds[row.resource], row.starts_at, row.ends_at);
+    });
+  }
 }
 
 function ensureProfile(db, req) {
@@ -525,14 +657,25 @@ function ensureProfile(db, req) {
   ).run(orgId, req.session.user.company, req.session.user.email || '', '');
 }
 
+function ensureDocuments(db, orgId, rows) {
+  const existing = db.prepare('SELECT id FROM documents WHERE org_id = ? LIMIT 1').get(orgId);
+  if (existing) return;
+  rows.forEach((row) => {
+    db.prepare(
+      'INSERT INTO documents (org_id, title, reference, issued_at, body) VALUES (?, ?, ?, ?, ?)'
+    ).run(orgId, row.title, row.reference, row.issued_at, row.body);
+  });
+}
+
 function cartRows(db, orgId, pricingMode) {
   return cart.rows(db, orgId).map((row) => {
-    const unit = pricing.unitPrice(row, row.qty, null, [], pricingMode);
+    const tiers = pricingMode === 'tier' ? catalog.tiersFor(db, row.product_id) : [];
+    const unit = pricing.unitPrice(row, row.qty, null, tiers, pricingMode);
     return { ...row, name: row.name, unit_cents: unit, line_cents: pricing.lineCents(unit, row.qty) };
   });
 }
 
-function catalogModel(db, req, pageSize, stockMode, money) {
+function catalogModel(db, req, pageSize, stockMode, pricingMode, money) {
   const q = query.searchText(req.query.q);
   const category = String(req.query.category || '').trim().slice(0, 40);
   const page = query.pageOf(req.query.page);
@@ -554,11 +697,14 @@ function catalogModel(db, req, pageSize, stockMode, money) {
      FROM products p JOIN categories c ON c.id = p.category_id
      WHERE ${clause}
      ORDER BY p.name LIMIT ? OFFSET ?`
-  ).all(...args, pageSize, query.offset(page, pageSize)).map((row) => ({
-    ...row,
-    stock: inventory.available(row, null, stockMode),
-    price: money(row.price_cents),
-  }));
+  ).all(...args, pageSize, query.offset(page, pageSize)).map((row) => {
+    const tiers = pricingMode === 'tier' ? catalog.tiersFor(db, row.id) : [];
+    return {
+      ...row,
+      stock: inventory.available(row, null, stockMode),
+      price: money(pricing.unitPrice(row, 1, null, tiers, pricingMode)),
+    };
+  });
   return {
     rows,
     q,
@@ -590,6 +736,37 @@ function reservationModel(db, orgId, active, notice) {
   return { open, mine, notice };
 }
 
+function reportModel(db, spec, orgId, money) {
+  if (has(spec, 'orders') && tableExists(db, 'orders')) {
+    const rows = db.prepare(
+      'SELECT placed_at, amount_cents FROM orders WHERE org_id = ? ORDER BY id'
+    ).all(orgId);
+    const chart = barChart(
+      copyOf(spec, 'report_title', 'Supply spend'),
+      'Order',
+      rows.map((row, index) => ({ label: row.placed_at || ('Order ' + (index + 1)), short: String(index + 1), value: row.amount_cents })),
+      (value) => money(value),
+      { fill: '#1f4d45', label: 16, short: 4, shortFrom: 'short' }
+    );
+    const spend = rows.reduce((sum, row) => sum + row.amount_cents, 0);
+    return { chart, spend: money(spend), count: rows.length, basis: 'orders' };
+  }
+  const rows = has(spec, 'scheduling') && tableExists(db, 'reservations')
+    ? db.prepare(
+      'SELECT status, COUNT(*) AS n FROM reservations WHERE org_id = ? GROUP BY status ORDER BY status'
+    ).all(orgId)
+    : [];
+  const chart = barChart(
+    copyOf(spec, 'report_title', 'Reservations'),
+    'Status',
+    rows.map((row) => ({ label: row.status, short: row.status.slice(0, 4), value: row.n })),
+    (value) => String(value),
+    { fill: '#3d342c', label: 16, short: 4, shortFrom: 'short' }
+  );
+  const count = rows.reduce((sum, row) => sum + row.n, 0);
+  return { chart, spend: String(count), count, basis: 'reservations' };
+}
+
 function dashboardModel(db, spec, orgId, money) {
   const profile = has(spec, 'settings')
     ? db.prepare('SELECT display_name FROM profiles WHERE org_id = ?').get(orgId)
@@ -597,13 +774,16 @@ function dashboardModel(db, spec, orgId, money) {
   const reservations = has(spec, 'scheduling')
     ? db.prepare("SELECT COUNT(*) AS n FROM reservations WHERE org_id = ? AND status = 'reserved'").get(orgId).n
     : 0;
-  const jobs = has(spec, 'lifecycle')
-    ? db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE org_id = ? AND status NOT IN ('collected', 'cancelled')").get(orgId).n
-    : 0;
-  const orders = has(spec, 'orders')
+  let jobs = 0;
+  if (tableExists(db, 'jobs')) {
+    const machine = machineOf(spec);
+    jobs = db.prepare('SELECT status FROM jobs WHERE org_id = ?').all(orgId)
+      .filter((row) => lifecycle.nextStatuses(machine, row.status).length).length;
+  }
+  const orders = has(spec, 'orders') && tableExists(db, 'orders')
     ? db.prepare('SELECT COUNT(*) AS n FROM orders WHERE org_id = ?').get(orgId).n
     : 0;
-  const spend = has(spec, 'orders')
+  const spend = has(spec, 'orders') && tableExists(db, 'orders')
     ? db.prepare('SELECT COALESCE(SUM(amount_cents), 0) AS n FROM orders WHERE org_id = ?').get(orgId).n
     : 0;
   const recent = has(spec, 'activity') ? activity.healthcareHistory(db, orgId, 5) : [];
@@ -621,4 +801,10 @@ function readJob(db, raw, orgId) {
   const id = parseId(raw);
   if (!id) return null;
   return db.prepare('SELECT * FROM jobs WHERE id = ? AND org_id = ?').get(id, orgId);
+}
+
+function readDocument(db, raw, orgId) {
+  const id = parseId(raw);
+  if (!id) return null;
+  return db.prepare('SELECT * FROM documents WHERE id = ? AND org_id = ?').get(id, orgId);
 }

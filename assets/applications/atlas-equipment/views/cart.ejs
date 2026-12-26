@@ -1,0 +1,26 @@
+<%- include('partials/head', { title: 'Hold' }) %>
+<p class="yard-kicker">Hold</p>
+<h1>Rental hold</h1>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (!rows.length) { %>
+  <p class="yard-empty">Your hold is empty. <a href="/catalog">Browse the fleet</a>.</p>
+<% } else { %>
+  <div class="table-wrap">
+    <table class="yard-table">
+      <thead><tr><th>Unit</th><th class="numeric">Qty</th><th class="numeric">Line</th><th></th></tr></thead>
+      <tbody>
+        <% rows.forEach(function (row) { %>
+          <tr>
+            <td><%= row.name %></td>
+            <td class="numeric"><%= row.qty %></td>
+            <td class="numeric"><%= money(row.line_cents) %></td>
+            <td><form method="post" action="/cart/<%= row.id %>/remove"><button class="btn btn--ghost" type="submit">Release</button></form></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <p>Total <%= total %></p>
+  <a class="btn btn--primary" href="/checkout">Continue to checkout</a>
+<% } %>
+<%- include('partials/foot') %>
