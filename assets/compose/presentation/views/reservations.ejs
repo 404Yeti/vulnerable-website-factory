@@ -1,0 +1,35 @@
+<%- include('partials/head', { title: 'Reservations' }) %>
+<p class="plan-kicker">Reservations</p>
+<h1>Reservations</h1>
+<p>A time stays closed while it is reserved. Cancelling opens it again.</p>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (!open.length) { %>
+  <p>No open times remain.</p>
+<% } else { %>
+  <form class="plan-form" method="post" action="/reservations">
+    <label for="slot_id">Open time</label>
+    <select class="input" id="slot_id" name="slot_id" required>
+      <% open.forEach(function (slot) { %>
+        <option value="<%= slot.id %>"><%= slot.name %> · <%= slot.starts_at %> to <%= slot.ends_at %> · <%= slot.location %></option>
+      <% }) %>
+    </select>
+    <label for="notes">Notes</label>
+    <input class="input" id="notes" name="notes" maxlength="160">
+    <button class="btn btn--primary" type="submit">Reserve time</button>
+  </form>
+<% } %>
+<h2>Your reservations</h2>
+<% if (!mine.length) { %>
+  <p>You have no reservations.</p>
+<% } else { %>
+  <% mine.forEach(function (row) { %>
+    <article class="plan-card">
+      <p><strong><%= row.name %></strong> · <%= row.starts_at %></p>
+      <p><%= row.reference %> · <%= row.status %></p>
+      <% if (row.status === 'reserved') { %>
+        <form method="post" action="/reservations/<%= row.id %>/cancel"><button class="btn btn--ghost" type="submit">Cancel</button></form>
+      <% } %>
+    </article>
+  <% }) %>
+<% } %>
+<%- include('partials/foot') %>

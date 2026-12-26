@@ -1,0 +1,1073 @@
+#!/usr/bin/env python3
+"""Plan an application specification from a business requirement.
+
+The planner selects existing modules. It does not compose a lab and it is not
+called by one-click generation or the factory interface.
+
+  scripts/plan_app.py --requirement-file brief.txt --out runs/planned/example
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import build_challenge  # noqa: E402
+import compose_app  # noqa: E402
+import factory_setup  # noqa: E402
+
+PRESENTATION_VIEWS = ROOT / "assets" / "compose" / "presentation" / "views"
+PLACEHOLDER_PRESENTATION = "assets/applications/reed-workshop"
+LAYOUT_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+COMPOSABLE = set(compose_app.MODULE_ROUTES) | {"listing", "chart", "pricing"}
+THEME_PALETTES = {
+    "civic": {"page": "#f4f1ea", "ink": "#1c2421", "bar": "#1f3d38", "accent": "#1f4d45", "mark": "#c4a574"},
+    "commerce": {"page": "#f7f4ef", "ink": "#1d2430", "bar": "#243044", "accent": "#9a4a24", "mark": "#e0b15a"},
+    "finance": {"page": "#eef2f4", "ink": "#17202a", "bar": "#1b3144", "accent": "#b36b1e", "mark": "#d7a15a"},
+    "health": {"page": "#f3f7f6", "ink": "#1c2b28", "bar": "#1f4f4a", "accent": "#2f6f68", "mark": "#d5e4df"},
+    "saas": {"page": "#f7f5f2", "ink": "#2a2724", "bar": "#ffffff", "accent": "#3d342c", "mark": "#efe8df"},
+}
+LIMITATIONS = (
+    "Membership billing, subscription renewal and card payments are not composed modules.",
+    "Bank transfers, payees and statements are not served by the composed runtime.",
+    "Healthcare records, referrals, laboratory work and facility booking are not composed routes.",
+    "Wishlist, purchase orders and the member library are not composed routes.",
+    "Catalog units and reservable windows stay separate records.",
+    "The planner selects existing modules. It does not write application source.",
+)
+
+
+def planner_context(registry: dict) -> dict:
+    composable = []
+    unavailable = []
+    for module in registry.get("modules", []):
+        if not isinstance(module, dict) or not isinstance(module.get("id"), str):
+            continue
+        entry = {
+            "id": module["id"],
+            "requires": list(module.get("requires") or []),
+            "config": module.get("config") or {},
+            "routes": [
+                {"method": method, "path": path}
+                for method, path in compose_app.MODULE_ROUTES.get(module["id"], ())
+            ],
+        }
+        if module["id"] in COMPOSABLE:
+            composable.append(entry)
+        else:
+            unavailable.append({"id": module["id"], "requires": list(module.get("requires") or [])})
+    return {
+        "composable_modules": composable,
+        "unavailable_modules": unavailable,
+        "themes": sorted(compose_app.THEMES),
+        "lifecycle_machines": sorted(compose_app.LIFECYCLE_MACHINES),
+        "inventory_mode": "product",
+        "pricing_modes": ["variant", "tier"],
+        "limitations": list(LIMITATIONS),
+        "output": {
+            "planned": "status planned, spec object with purpose, identity, branding, modules, config, routes, navigation, dataset, dataset_requirements and acceptance",
+            "unsupported": "status unsupported, limitations list, spec null",
+        },
+    }
+
+
+PAGE_LABELS = {
+    "/dashboard": "Home",
+    "/catalog": "Catalog",
+    "/inventory": "Stock",
+    "/cart": "Cart",
+    "/orders": "Orders",
+    "/reservations": "Reservations",
+    "/jobs": "Jobs",
+    "/rentals": "Rentals",
+    "/documents": "Documents",
+    "/activity": "Activity",
+    "/notifications": "Inbox",
+    "/reports": "Reports",
+    "/settings": "Account",
+}
+
+
+def expand_spec(spec: dict) -> dict:
+    """Fill mechanical specification fields from the modules the planner selected."""
+    completed = dict(spec)
+    chosen = [module for module in completed.get("modules") or [] if isinstance(module, str)]
+    modules = _with_dependencies(chosen)
+    completed["modules"] = modules
+    workflow = completed.get("workflow") if isinstance(completed.get("workflow"), dict) else {}
+    machine = workflow.get("lifecycle_machine") or "job"
+    expose_lifecycle = workflow.get("lifecycle_machine") in compose_app.LIFECYCLE_MACHINES
+    routes = []
+    for route in completed.get("routes") or []:
+        if not isinstance(route, dict):
+            continue
+        owner = route.get("owner")
+        method = route.get("method")
+        path = route.get("path")
+        if owner not in modules or (method, path) not in compose_app.MODULE_ROUTES.get(str(owner), ()):
+            continue
+        routes.append(route)
+    claimed = {(route.get("method"), route.get("path")) for route in routes}
+    for module_id in modules:
+        if module_id == "lifecycle" and not expose_lifecycle:
+            continue
+        for method, path in _module_routes(module_id, machine, modules, expose_lifecycle):
+            if (method, path) not in claimed:
+                routes.append({"method": method, "path": path, "owner": module_id})
+                claimed.add((method, path))
+    completed["routes"] = routes
+    listed = {
+        route.get("path")
+        for route in completed.get("routes") or []
+        if isinstance(route, dict) and route.get("method") == "GET"
+    }
+    navigation = [
+        item for item in completed.get("navigation") or []
+        if isinstance(item, dict) and item.get("href") in listed
+    ]
+    present = {item.get("href") for item in navigation}
+    for path, label in PAGE_LABELS.items():
+        if path in listed and path not in present:
+            navigation.append({"href": path, "label": label})
+    completed["navigation"] = navigation
+    requirements = []
+    if "catalog" in modules:
+        requirements.extend(["categories", "products"])
+    if "scheduling" in modules:
+        requirements.extend(["resources", "slots"])
+    if "documents" in modules and "/documents" in listed:
+        requirements.append("documents")
+    if not isinstance(completed.get("dataset_requirements"), list) or not completed.get("dataset_requirements"):
+        completed["dataset_requirements"] = requirements
+    config = completed.get("config") if isinstance(completed.get("config"), dict) else {}
+    completed["config"] = _declared_config(config, modules)
+    identity = completed.get("identity") if isinstance(completed.get("identity"), dict) else {}
+    if identity and not identity.get("home"):
+        identity = dict(identity)
+        identity["home"] = "/dashboard"
+        completed["identity"] = identity
+    return completed
+
+
+def _declared_config(config: dict, modules: list[str]) -> dict:
+    registry = {
+        module["id"]: module
+        for module in compose_app.load_registry().get("modules", [])
+        if isinstance(module, dict) and isinstance(module.get("id"), str)
+    }
+    cleaned = {}
+    for module_id, values in config.items():
+        if module_id not in modules or not isinstance(values, dict):
+            continue
+        declared = (registry.get(module_id) or {}).get("config") or {}
+        kept = {key: value for key, value in values.items() if key in declared}
+        if kept:
+            cleaned[module_id] = kept
+    return cleaned
+
+
+def _with_dependencies(modules: list[str]) -> list[str]:
+    registry = {
+        module["id"]: module
+        for module in compose_app.load_registry().get("modules", [])
+        if isinstance(module, dict) and isinstance(module.get("id"), str)
+    }
+    ordered: list[str] = []
+
+    def add(module_id: str) -> None:
+        if module_id in ordered:
+            return
+        if module_id not in COMPOSABLE:
+            ordered.append(module_id)
+            return
+        for needed in (registry.get(module_id) or {}).get("requires") or []:
+            add(str(needed))
+        if module_id not in ordered:
+            ordered.append(module_id)
+
+    for module_id in modules:
+        add(module_id)
+    return ordered
+
+
+def _module_routes(
+    module_id: str,
+    machine: str,
+    modules: list[str],
+    expose_lifecycle: bool = True,
+) -> list[tuple[str, str]]:
+    chosen: list[tuple[str, str]] = []
+    for method, path in compose_app.MODULE_ROUTES.get(module_id, ()):
+        if module_id == "lifecycle":
+            if machine == "rental" and not path.startswith("/rentals"):
+                continue
+            if machine != "rental" and not path.startswith("/jobs"):
+                continue
+        if module_id == "documents" and path in {"/jobs/:id/sheet", "/rentals/:id/agreement"}:
+            if not expose_lifecycle or "lifecycle" not in modules:
+                continue
+            if machine == "rental" and path.startswith("/jobs"):
+                continue
+            if machine != "rental" and path.startswith("/rentals"):
+                continue
+        chosen.append((method, path))
+    return chosen
+
+
+def unsupported_errors(requirement: str) -> list[str]:
+    text = requirement.lower()
+    phrases = (
+        "monthly fee",
+        "subscription renewal",
+        "renews each subscription",
+        "renew the subscription",
+        "stores a card",
+        "card payment",
+        "bank transfer",
+        "healthcare record",
+    )
+    found = [phrase for phrase in phrases if phrase in text and not _phrase_excluded(text, phrase)]
+    if not found:
+        return []
+    return ["unsupported functionality: " + ", ".join(found)]
+
+
+def _phrase_excluded(text: str, phrase: str) -> bool:
+    for match in re.finditer(r"\bno ([^.\n]+)", text):
+        if phrase in match.group(1):
+            return True
+    return False
+
+
+def requirement_errors(requirement: str, spec: dict) -> list[str]:
+    text = requirement.lower()
+    modules = set(spec.get("modules") or [])
+    routes = {
+        route.get("path")
+        for route in spec.get("routes") or []
+        if isinstance(route, dict)
+    }
+    workflow = spec.get("workflow") if isinstance(spec.get("workflow"), dict) else {}
+    machine = workflow.get("lifecycle_machine") or "job"
+    config = spec.get("config") if isinstance(spec.get("config"), dict) else {}
+    excluded = _excluded_terms(text)
+    errors: list[str] = []
+    exclusions = (
+        ("catalog", "catalog", "the catalog"),
+        ("cart", "cart", "the cart"),
+        ("checkout", "checkout", "checkout"),
+        ("orders", "orders", "orders"),
+        ("reservations", "scheduling", "reservations"),
+    )
+    for term, module_id, label in exclusions:
+        if term in excluded and module_id in modules:
+            errors.append(f"invalid configuration: the requirement excludes {label}")
+    if "rental" in excluded and (machine == "rental" or any(str(path).startswith("/rentals") for path in routes)):
+        errors.append("invalid configuration: the requirement excludes the rental workflow")
+    if "reservations" not in excluded and _asks(text, ("reserve", "reservation", "room booking")):
+        if "scheduling" not in modules:
+            errors.append("invalid configuration: the requirement needs reservations")
+    if _asks(text, ("papers", "document", "documents")) and "documents" not in modules:
+        errors.append("invalid configuration: the requirement needs documents")
+    if _asks(text, ("profile",)) and "settings" not in modules:
+        errors.append("invalid configuration: the requirement needs a profile")
+    if "catalog" not in excluded and _asks(text, ("catalog", "sells", "fleet stock", "browse")):
+        if "catalog" not in modules:
+            errors.append("invalid configuration: the requirement needs the catalog")
+    if "checkout" not in excluded and _asks(text, ("checkout", "cart", "sells", "orders")):
+        for module_id, label in (("cart", "the cart"), ("checkout", "checkout"), ("orders", "orders")):
+            if module_id not in modules:
+                errors.append(f"invalid configuration: the requirement needs {label}")
+    if _asks(text, ("tier", "tiers")):
+        pricing_mode = (config.get("pricing") or {}).get("mode")
+        catalog_mode = (config.get("catalog") or {}).get("pricing_mode")
+        if pricing_mode != "tier" or catalog_mode != "tier":
+            errors.append("invalid configuration: the requirement needs tier pricing")
+    if "rental" not in excluded and _asks(text, ("rental", "rentals")):
+        if "lifecycle" not in modules or machine != "rental" or "/rentals" not in routes:
+            errors.append("invalid configuration: the requirement needs the rental workflow")
+    if _asks(text, ("job", "jobs")) and "rental" not in text:
+        if "lifecycle" not in modules or machine != "job" or "/jobs" not in routes:
+            errors.append("invalid configuration: the requirement needs the job workflow")
+    return errors
+
+
+def _excluded_terms(text: str) -> set[str]:
+    found: set[str] = set()
+    aliases = {
+        "catalog": "catalog",
+        "cart": "cart",
+        "checkout": "checkout",
+        "orders": "orders",
+        "reservation": "reservations",
+        "reservations": "reservations",
+        "room booking": "reservations",
+        "rental": "rental",
+        "rentals": "rental",
+    }
+    for match in re.finditer(r"\bno ([^.\n]+)", text):
+        clause = match.group(1)
+        for phrase, term in aliases.items():
+            if phrase in clause:
+                found.add(term)
+    return found
+
+
+def _asks(text: str, phrases: tuple[str, ...]) -> bool:
+    return any(phrase in text for phrase in phrases)
+
+
+def validate_plan(spec: object, registry: dict) -> list[str]:
+    if not isinstance(spec, dict):
+        return ["invalid configuration: specification must be an object"]
+    errors: list[str] = []
+    selected = spec.get("modules")
+    if isinstance(selected, list):
+        for module_id in selected:
+            if isinstance(module_id, str) and module_id not in COMPOSABLE:
+                errors.append(f"unsupported module: {module_id} is not served by composition")
+    probe = dict(spec)
+    probe["presentation"] = PLACEHOLDER_PRESENTATION
+    errors.extend(compose_app.validate_spec(probe, registry))
+    errors.extend(_planning_errors(spec))
+    # Preserve order while dropping the placeholder presentation complaint if it appears.
+    seen: set[str] = set()
+    unique: list[str] = []
+    for error in errors:
+        if error not in seen:
+            seen.add(error)
+            unique.append(error)
+    return unique
+
+
+def _planning_errors(spec: dict) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(spec.get("purpose"), str) or not spec["purpose"].strip():
+        errors.append("invalid configuration: purpose is required")
+    acceptance = spec.get("acceptance")
+    if not isinstance(acceptance, list) or not acceptance or not all(isinstance(item, str) and item.strip() for item in acceptance):
+        errors.append("invalid configuration: acceptance must be a non-empty list of criteria")
+    requirements = spec.get("dataset_requirements")
+    if not isinstance(requirements, list) or not all(isinstance(item, str) for item in requirements):
+        errors.append("invalid configuration: dataset_requirements must be a list")
+        requirements = []
+    branding = spec.get("branding") if isinstance(spec.get("branding"), dict) else {}
+    layout = branding.get("layout")
+    if not isinstance(layout, str) or not LAYOUT_RE.fullmatch(layout):
+        errors.append("invalid configuration: branding layout is required")
+    mark = branding.get("mark")
+    if not isinstance(mark, str) or not mark.strip() or len(mark) > 2:
+        errors.append("invalid configuration: branding mark is required")
+    palette = branding.get("palette")
+    if palette is not None:
+        if not isinstance(palette, dict):
+            errors.append("invalid configuration: branding palette must be an object")
+        else:
+            for key in ("page", "ink", "bar", "accent", "mark"):
+                value = palette.get(key)
+                if not isinstance(value, str) or not COLOR_RE.fullmatch(value):
+                    errors.append(f"invalid configuration: palette {key} must be a hex color")
+    modules = set(spec.get("modules") or [])
+    config = spec.get("config") if isinstance(spec.get("config"), dict) else {}
+    if "inventory" in modules:
+        mode = (config.get("inventory") or {}).get("mode", "product")
+        if mode != "product":
+            errors.append("invalid configuration: composed inventory mode must be product")
+    if "catalog" in modules and "pricing" in modules:
+        catalog_mode = (config.get("catalog") or {}).get("pricing_mode")
+        pricing_mode = (config.get("pricing") or {}).get("mode")
+        if catalog_mode and pricing_mode and catalog_mode != pricing_mode:
+            errors.append("invalid configuration: catalog pricing_mode must match pricing mode")
+    dataset = spec.get("dataset") if isinstance(spec.get("dataset"), dict) else {}
+    needed: list[str] = []
+    if "catalog" in modules:
+        needed.extend(["categories", "products"])
+        if not dataset.get("categories") or not dataset.get("products"):
+            errors.append("invalid configuration: catalog dataset needs categories and products")
+        else:
+            errors.extend(_product_errors(dataset))
+    if "scheduling" in modules:
+        needed.extend(["resources", "slots"])
+        if not dataset.get("resources") or not dataset.get("slots"):
+            errors.append("invalid configuration: scheduling dataset needs resources and slots")
+        else:
+            errors.extend(_schedule_errors(dataset))
+    routes = spec.get("routes") if isinstance(spec.get("routes"), list) else []
+    listed = {
+        route.get("path")
+        for route in routes
+        if isinstance(route, dict) and route.get("method") == "GET"
+    }
+    if "documents" in modules and "/documents" in listed:
+        needed.append("documents")
+        if not dataset.get("documents"):
+            errors.append("invalid configuration: document route needs a documents dataset")
+        else:
+            errors.extend(_document_errors(dataset))
+    if "pricing" in modules and (config.get("pricing") or {}).get("mode") == "tier":
+        errors.extend(_tier_errors(dataset))
+    for key in needed:
+        if key not in requirements:
+            errors.append(f"invalid configuration: dataset_requirements must include {key}")
+    navigation = spec.get("navigation") if isinstance(spec.get("navigation"), list) else []
+    for item in navigation:
+        href = item.get("href") if isinstance(item, dict) else None
+        if href not in listed:
+            errors.append(f"invalid configuration: navigation target {href} is not a listed route")
+    identity = spec.get("identity") if isinstance(spec.get("identity"), dict) else {}
+    if identity.get("home") and identity.get("home") not in listed:
+        errors.append("invalid configuration: home path is not a listed route")
+    return errors
+
+
+def _schedule_errors(dataset: dict) -> list[str]:
+    errors: list[str] = []
+    names = set()
+    for row in dataset.get("resources") or []:
+        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) and row.get(key) for key in ("name", "kind", "location")):
+            errors.append("invalid configuration: resource needs a name, kind and location")
+            continue
+        names.add(row["name"])
+    for row in dataset.get("slots") or []:
+        if not isinstance(row, dict):
+            errors.append("invalid configuration: slot must be an object")
+            continue
+        if row.get("resource") not in names:
+            errors.append("invalid configuration: slot resource is not in the dataset")
+        if not isinstance(row.get("starts_at"), str) or not isinstance(row.get("ends_at"), str):
+            errors.append("invalid configuration: slot needs a start and an end")
+    return errors
+
+
+def _document_errors(dataset: dict) -> list[str]:
+    errors: list[str] = []
+    for row in dataset.get("documents") or []:
+        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) and row.get(key) for key in ("title", "reference", "issued_at", "body")):
+            errors.append("invalid configuration: document needs a title, reference, issued time and body")
+    return errors
+
+
+def _tier_errors(dataset: dict) -> list[str]:
+    errors: list[str] = []
+    for row in dataset.get("products") or []:
+        tiers = row.get("tiers") if isinstance(row, dict) else None
+        if not isinstance(tiers, list) or not tiers:
+            errors.append("invalid configuration: tier pricing needs product tiers")
+            continue
+        for tier in tiers:
+            if not isinstance(tier, dict) or not isinstance(tier.get("min_qty"), int) or not isinstance(tier.get("unit_cents"), int):
+                errors.append("invalid configuration: product tier needs min_qty and unit_cents")
+    return errors
+
+
+def _product_errors(dataset: dict) -> list[str]:
+    errors: list[str] = []
+    slugs = {
+        row.get("slug")
+        for row in dataset.get("categories") or []
+        if isinstance(row, dict)
+    }
+    for row in dataset.get("products") or []:
+        if not isinstance(row, dict):
+            errors.append("invalid configuration: product must be an object")
+            continue
+        if row.get("category") not in slugs:
+            errors.append("invalid configuration: product category is not in the dataset")
+        for key in ("slug", "name", "summary", "description", "image"):
+            if not isinstance(row.get(key), str) or not row.get(key):
+                errors.append(f"invalid configuration: product {key} is required")
+        if not isinstance(row.get("price_cents"), int) or row["price_cents"] < 0:
+            errors.append("invalid configuration: product price_cents must be a non-negative integer")
+        if not isinstance(row.get("stock"), int) or row["stock"] < 0:
+            errors.append("invalid configuration: product stock must be a non-negative integer")
+    return errors
+
+
+def write_presentation(spec: dict, destination: Path) -> Path:
+    views = destination / "views"
+    public = destination / "public"
+    views.mkdir(parents=True, exist_ok=True)
+    public.mkdir(parents=True, exist_ok=True)
+    needed = {"landing.ejs"}
+    for route in spec.get("routes") or []:
+        if isinstance(route, dict) and route.get("method") == "GET":
+            name = compose_app.ROUTE_VIEWS.get(str(route.get("path") or ""))
+            if name:
+                needed.add(f"{name}.ejs")
+    for name in sorted(needed):
+        source = PRESENTATION_VIEWS / name
+        if not source.is_file():
+            raise ValueError(f"presentation template is missing {name}")
+        (views / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    branding = spec.get("branding") or {}
+    palette = dict(THEME_PALETTES.get(str(branding.get("theme")), THEME_PALETTES["civic"]))
+    if isinstance(branding.get("palette"), dict):
+        palette.update(branding["palette"])
+    layout = str(branding.get("layout") or "planned")
+    (public / "styles.css").write_text(_stylesheet(layout, palette), encoding="utf-8")
+    mark = str(branding.get("mark") or "A")[:2]
+    (public / "mark.svg").write_text(_mark_svg(mark, palette), encoding="utf-8")
+    return destination
+
+
+def _stylesheet(layout: str, palette: dict) -> str:
+    bar_ink = "#f7f3ea" if palette["bar"].lower() != "#ffffff" else palette["ink"]
+    return f"""/* Generated presentation. The planner selects the palette and layout. */
+body.layout-{layout} {{
+  background: {palette["page"]};
+  color: {palette["ink"]};
+}}
+body.layout-{layout} .topbar {{
+  background: {palette["bar"]};
+  color: {bar_ink};
+}}
+body.layout-{layout} .topbar a,
+body.layout-{layout} .topbar__who,
+body.layout-{layout} .topbar .btn--ghost {{
+  color: {bar_ink};
+}}
+body.layout-{layout} .brand__mark {{
+  background: {palette["mark"]};
+  color: {palette["bar"] if palette["bar"].lower() != "#ffffff" else palette["ink"]};
+}}
+body.layout-{layout} .btn--primary {{
+  background: {palette["accent"]};
+  border-color: {palette["accent"]};
+}}
+.plan-kicker {{
+  margin: 0 0 0.35rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.78rem;
+}}
+.plan-metrics {{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0 1.5rem;
+}}
+.plan-metrics article {{
+  padding: 0.8rem;
+  border: 1px solid color-mix(in srgb, {palette["ink"]} 16%, transparent);
+}}
+.plan-metrics span,
+.plan-metrics strong {{
+  display: block;
+}}
+.table-wrap {{
+  max-width: 100%;
+  overflow-x: auto;
+}}
+table {{
+  width: 100%;
+}}
+img {{
+  max-width: 100%;
+  height: auto;
+}}
+.plan-form, .plan-filters {{
+  display: grid;
+  gap: 0.6rem;
+  max-width: 32rem;
+  margin: 1rem 0;
+}}
+.plan-card {{
+  padding: 0.8rem 0;
+  border-bottom: 1px solid color-mix(in srgb, {palette["ink"]} 12%, transparent);
+}}
+@media (max-width: 47.9rem) {{
+  body.layout-{layout} .topbar {{
+    height: auto;
+    min-height: var(--topbar-height);
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding-top: 0.55rem;
+    padding-bottom: 0.55rem;
+  }}
+  body.layout-{layout} .topbar__nav {{
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.75rem;
+  }}
+  table th, table td {{
+    white-space: normal;
+  }}
+}}
+"""
+
+
+def _mark_svg(mark: str, palette: dict) -> str:
+    safe = "".join(ch for ch in mark if ch.isalnum()) or "A"
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">'
+        f'<rect width="64" height="64" fill="{palette["accent"]}"/>'
+        f'<text x="32" y="40" text-anchor="middle" font-size="28" fill="{palette["page"]}">{safe}</text>'
+        f"</svg>\n"
+    )
+
+
+def resolve_agent_cmd(explicit: str | None = None) -> str:
+    if explicit:
+        return explicit
+    factory_setup.load_agent_env()
+    return os.environ.get("FACTORY_AGENT_CMD", "").strip()
+
+
+def plan(
+    requirement: str,
+    out: Path,
+    *,
+    agent_cmd: str | None = None,
+    corrections: int = 2,
+    timeout: int = 300,
+) -> dict:
+    command = resolve_agent_cmd(agent_cmd)
+    if not command:
+        raise ValueError("no agent command: set FACTORY_AGENT_CMD or pass --agent-cmd")
+    if corrections < 0 or corrections > 3:
+        raise ValueError("corrections must be between 0 and 3")
+    out = out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    work = out / "planning"
+    work.mkdir(parents=True, exist_ok=True)
+    registry = compose_app.load_registry()
+    context = planner_context(registry)
+    attempts = 0
+    errors: list[str] = []
+    previous: dict | None = None
+    ai_seconds = 0.0
+    validation_seconds = 0.0
+    usage: dict = {}
+    limit = 1 + corrections
+    while attempts < limit:
+        attempts += 1
+        prompt = _prompt(requirement, context, errors, previous)
+        (work / "prompt.txt").write_text(prompt, encoding="utf-8")
+        plan_path = work / "plan.json"
+        if plan_path.exists():
+            plan_path.unlink()
+        started = time.monotonic()
+        _run_agent(command, work, out, timeout)
+        ai_seconds += time.monotonic() - started
+        usage = _merge_usage(usage, _read_usage(work))
+        if (work / "plan.json").is_file():
+            (work / f"attempt-{attempts}.json").write_text((work / "plan.json").read_text(encoding="utf-8"), encoding="utf-8")
+        parsed, parse_errors = _read_plan(work)
+        started = time.monotonic()
+        if parse_errors:
+            errors = parse_errors
+            previous = parsed
+            validation_seconds += time.monotonic() - started
+            continue
+        assert parsed is not None
+        if parsed.get("status") == "unsupported":
+            limitations = parsed.get("limitations")
+            if not isinstance(limitations, list) or not limitations or not all(isinstance(item, str) and item.strip() for item in limitations):
+                errors = ["invalid configuration: unsupported result needs limitations"]
+                previous = parsed
+                validation_seconds += time.monotonic() - started
+                continue
+            validation_seconds += time.monotonic() - started
+            result = {
+                "status": "unsupported",
+                "limitations": limitations,
+                "attempts": attempts,
+                "ai_seconds": round(ai_seconds, 3),
+                "validation_seconds": round(validation_seconds, 4),
+                "usage": usage,
+            }
+            _write_result(out, result)
+            return result
+        spec = parsed.get("spec")
+        if isinstance(spec, dict):
+            spec = expand_spec(spec)
+            parsed = dict(parsed)
+            parsed["spec"] = spec
+        errors = validate_plan(spec, registry)
+        errors.extend(requirement_errors(requirement, spec if isinstance(spec, dict) else {}))
+        errors.extend(unsupported_errors(requirement))
+        validation_seconds += time.monotonic() - started
+        previous = parsed
+        if errors:
+            continue
+        assert isinstance(spec, dict)
+        presentation = out / "presentation"
+        write_presentation(spec, presentation)
+        spec = dict(spec)
+        spec["presentation"] = _presentation_ref(presentation)
+        (out / "spec.json").write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+        result = {
+            "status": "planned",
+            "spec": str(out / "spec.json"),
+            "attempts": attempts,
+            "ai_seconds": round(ai_seconds, 3),
+            "validation_seconds": round(validation_seconds, 4),
+            "usage": usage,
+            "limitations": parsed.get("limitations") or [],
+        }
+        _write_result(out, result)
+        return result
+    result = {
+        "status": "rejected",
+        "errors": errors,
+        "attempts": attempts,
+        "ai_seconds": round(ai_seconds, 3),
+        "validation_seconds": round(validation_seconds, 4),
+        "usage": usage,
+    }
+    _write_result(out, result)
+    return result
+
+
+def _presentation_ref(presentation: Path) -> str:
+    resolved = presentation.resolve()
+    try:
+        return resolved.relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(resolved)
+
+
+def _prompt(requirement: str, context: dict, errors: list[str], previous: dict | None) -> str:
+    modules = ", ".join(
+        f"{item['id']} requires {', '.join(item['requires']) or 'nothing'}"
+        for item in context["composable_modules"]
+    )
+    unavailable = ", ".join(item["id"] for item in context["unavailable_modules"])
+    lines = [
+        "You plan a local application specification. You do not write application source.",
+        "Return one JSON object with status planned or unsupported.",
+        "A planned result contains spec with purpose, identity, branding, modules, config, workflow, dataset and acceptance.",
+        "identity is an object with product, tagline, cookie and home /dashboard.",
+        "branding has theme, layout and mark. theme is one of: " + ", ".join(context["themes"]) + ".",
+        "modules is a list of ids. Include every required dependency.",
+        "Composable modules: " + modules + ".",
+        "Unavailable modules: " + unavailable + ".",
+        "If catalog is selected, dataset needs categories and products. Each product needs category, slug, name, summary, description, price_cents, stock and image /mark.svg.",
+        "If scheduling is selected, dataset needs resources and slots. Each resource needs name, kind and location. Each slot names a resource and has starts_at and ends_at.",
+        "If documents are selected, each document needs title, reference, issued_at and body.",
+        "Use pricing mode variant or tier. Tier pricing needs catalog pricing_mode tier and product tiers with min_qty and unit_cents. Use inventory mode product.",
+        "A rental requirement sets workflow.lifecycle_machine to rental and selects lifecycle.",
+        "A job requirement sets workflow.lifecycle_machine to job and selects lifecycle.",
+        "A reservation requirement that does not ask for jobs or rentals selects scheduling. Lifecycle may stay a dependency without a job or rental page.",
+        "Do not select a module the requirement excludes.",
+        "If the requirement needs monthly fees, card payments, subscription renewal, bank transfers or healthcare records, return status unsupported and name that limitation.",
+        "Config may use only keys declared for that module. A module with no declared keys is omitted from config.",
+        "Each route is owned by the module that serves it. Settings routes belong to settings. Document routes belong to documents.",
+        "Use synthetic local data only. Follow this shape, and replace every example name, product, room and document:",
+        json.dumps(_example_for(requirement), indent=2),
+        "",
+        "Business requirement:",
+        requirement.strip(),
+    ]
+    if errors:
+        lines = [
+            "The previous specification failed validation. Return a corrected JSON object.",
+            "Correct every listed problem. Do not add a module the requirement excludes.",
+            "Select every module the requirement needs. Omit config keys that are not declared.",
+            "Own each route with the module that serves it.",
+            "Business requirement:",
+            requirement.strip(),
+            "Validation errors:",
+            *errors,
+            "Previous result:",
+            json.dumps(previous or {}, indent=2),
+            "Required shape:",
+            json.dumps(_example_for(requirement), indent=2),
+        ]
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _example_for(requirement: str) -> dict:
+    text = requirement.lower()
+    excluded = _excluded_terms(text)
+    if "catalog" in excluded or ("reserve" in text and "catalog" not in text and "sells" not in text):
+        return _studio_example()
+    if "rental" in text and "rental" not in excluded:
+        return _yard_example()
+    if "job" in text and "catalog" not in excluded:
+        return _print_example()
+    return _example_plan()
+
+
+def _studio_example() -> dict:
+    return {
+        "status": "planned",
+        "limitations": [],
+        "spec": {
+            "id": "quiet-lane",
+            "purpose": "Reserve practice rooms and keep member papers on the account.",
+            "identity": {
+                "product": "Quiet Lane",
+                "tagline": "Practice rooms and member papers",
+                "cookie": "quietlane.sid",
+                "home": "/dashboard",
+            },
+            "branding": {"theme": "saas", "layout": "folio", "mark": "Q"},
+            "modules": [
+                "auth", "chart", "settings", "scheduling", "lifecycle", "documents",
+                "activity", "notifications", "reports",
+            ],
+            "config": {},
+            "workflow": {"copy": {"report_title": "Room sessions"}},
+            "dataset": {
+                "resources": [{"name": "Lane room", "kind": "studio", "location": "Lane"}],
+                "slots": [{"resource": "Lane room", "starts_at": "2026-07-02 10:00", "ends_at": "2026-07-02 12:00"}],
+                "documents": [{
+                    "title": "Room rules",
+                    "reference": "QL-RULES",
+                    "issued_at": "2026-06-01 09:00",
+                    "body": "Leave the room as you found it.",
+                }],
+            },
+            "acceptance": ["A reserved room stays closed", "A member paper stays on its account"],
+        },
+    }
+
+
+def _yard_example() -> dict:
+    example = _example_plan()
+    spec = example["spec"]
+    spec["id"] = "north-yard"
+    spec["purpose"] = "Rent yard equipment, reserve a unit window and keep rental papers."
+    spec["identity"] = {
+        "product": "North Yard",
+        "tagline": "Fleet stock, yard windows and rental records",
+        "cookie": "northyard.sid",
+        "home": "/dashboard",
+    }
+    spec["branding"] = {"theme": "finance", "layout": "yard", "mark": "C"}
+    spec["modules"] = [
+        "auth", "listing", "chart", "settings", "catalog", "pricing", "inventory",
+        "cart", "checkout", "orders", "scheduling", "lifecycle", "documents",
+        "activity", "notifications", "reports",
+    ]
+    spec["config"] = {
+        "listing": {"page_size": 4},
+        "catalog": {"pricing_mode": "tier", "stock_mode": "product"},
+        "pricing": {"mode": "tier"},
+        "inventory": {"mode": "product"},
+    }
+    spec["workflow"] = {"lifecycle_machine": "rental", "copy": {"report_title": "Yard spend"}}
+    spec["dataset"]["categories"] = [{"slug": "power", "name": "Power", "blurb": "Site generators."}]
+    spec["dataset"]["products"] = [{
+        "category": "power",
+        "slug": "site-generator",
+        "name": "Site generator",
+        "summary": "Yard generator for a short hire.",
+        "description": "A towable generator kept on the yard.",
+        "price_cents": 18000,
+        "stock": 2,
+        "image": "/mark.svg",
+        "tiers": [{"min_qty": 2, "unit_cents": 15000}],
+    }]
+    spec["dataset"]["resources"] = [{"name": "North bay", "kind": "bay", "location": "Gate"}]
+    spec["dataset"]["slots"] = [{"resource": "North bay", "starts_at": "2026-07-02 08:00", "ends_at": "2026-07-02 12:00"}]
+    spec["dataset"]["documents"] = [{
+        "title": "Yard rules",
+        "reference": "CY-RULES",
+        "issued_at": "2026-06-01 09:00",
+        "body": "Return each unit to the bay.",
+    }]
+    spec["acceptance"] = ["A rental can move from requested to confirmed", "A yard window stays closed while reserved"]
+    return example
+
+
+def _print_example() -> dict:
+    example = _example_plan()
+    spec = example["spec"]
+    spec["id"] = "quay-press"
+    spec["purpose"] = "Sell paper and ink, reserve a press and open a print job."
+    spec["identity"] = {
+        "product": "Quay Press",
+        "tagline": "Paper, press time and print jobs",
+        "cookie": "quaypress.sid",
+        "home": "/dashboard",
+    }
+    spec["branding"] = {"theme": "civic", "layout": "studio", "mark": "Q"}
+    spec["modules"] = [
+        "auth", "listing", "chart", "settings", "catalog", "pricing", "inventory",
+        "cart", "checkout", "orders", "scheduling", "lifecycle", "activity",
+        "notifications", "reports",
+    ]
+    spec["workflow"] = {"lifecycle_machine": "job", "copy": {"report_title": "Print spend"}}
+    spec["dataset"]["resources"] = [{"name": "Platen press", "kind": "press", "location": "Quay"}]
+    spec["dataset"]["slots"] = [{"resource": "Platen press", "starts_at": "2026-07-02 10:00", "ends_at": "2026-07-02 12:00"}]
+    spec["acceptance"] = ["A buyer can place a simulated order", "A job can move from queued to in progress"]
+    return example
+
+
+def _example_plan() -> dict:
+    return {
+        "status": "planned",
+        "limitations": [],
+        "spec": {
+            "id": "harbor-tools",
+            "purpose": "Sell hand tools and keep each buyer order private.",
+            "identity": {
+                "product": "Harbor Tools",
+                "tagline": "Hand tools and buyer orders",
+                "cookie": "harbor.sid",
+                "home": "/dashboard",
+            },
+            "branding": {"theme": "commerce", "layout": "counter", "mark": "H"},
+            "modules": [
+                "auth", "listing", "chart", "settings", "catalog", "pricing", "inventory",
+                "cart", "checkout", "orders", "activity", "notifications", "reports",
+            ],
+            "config": {
+                "listing": {"page_size": 4},
+                "catalog": {"pricing_mode": "variant", "stock_mode": "product"},
+                "pricing": {"mode": "variant"},
+                "inventory": {"mode": "product"},
+            },
+            "workflow": {"copy": {"report_title": "Buyer spend"}},
+            "dataset": {
+                "categories": [{"slug": "hand", "name": "Hand tools", "blurb": "Saws and chisels."}],
+                "products": [{
+                    "category": "hand",
+                    "slug": "bench-chisel",
+                    "name": "Bench chisel",
+                    "summary": "Half inch bench chisel.",
+                    "description": "A bevel edge chisel for bench fitting.",
+                    "price_cents": 1800,
+                    "stock": 4,
+                    "image": "/mark.svg",
+                }],
+            },
+            "acceptance": ["A buyer can place a simulated order", "Another account cannot read that order"],
+        },
+    }
+
+
+def _run_agent(command: str, work: Path, out: Path, timeout: int) -> None:
+    rendered = build_challenge.render_agent_cmd(
+        command,
+        prompt_file=work / "prompt.txt",
+        workdir=work,
+        slug=out.name,
+        lab_dir=out,
+    )
+    completed = subprocess.run(
+        rendered,
+        cwd=work,
+        shell=True,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    (work / "agent.stdout").write_text(completed.stdout or "", encoding="utf-8")
+    (work / "agent.stderr").write_text(completed.stderr or "", encoding="utf-8")
+    if completed.returncode != 0 and not (work / "plan.json").is_file():
+        raise RuntimeError(f"agent command failed with exit {completed.returncode}")
+
+
+def _read_plan(work: Path) -> tuple[dict | None, list[str]]:
+    path = work / "plan.json"
+    raw = path.read_text(encoding="utf-8") if path.is_file() else (work / "agent.stdout").read_text(encoding="utf-8")
+    text = _extract_json(raw)
+    if not text:
+        return None, ["invalid configuration: planner did not return JSON"]
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        return None, ["invalid configuration: planner JSON could not be read"]
+    if isinstance(parsed, dict) and "status" not in parsed and isinstance(parsed.get("modules"), list):
+        parsed = {"status": "planned", "limitations": [], "spec": parsed}
+    if not isinstance(parsed, dict) or parsed.get("status") not in {"planned", "unsupported"}:
+        return parsed if isinstance(parsed, dict) else None, ["invalid configuration: planner status must be planned or unsupported"]
+    return parsed, []
+
+
+def _extract_json(raw: str) -> str:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        return ""
+    return text[start:end + 1]
+
+
+def _merge_usage(current: dict, addition: dict) -> dict:
+    if not addition:
+        return current
+    merged = dict(current)
+    for key in ("prompt_tokens", "completion_tokens"):
+        if isinstance(addition.get(key), int):
+            merged[key] = int(merged.get(key) or 0) + addition[key]
+    if addition.get("model"):
+        merged["model"] = addition["model"]
+    return merged
+
+
+def _read_usage(work: Path) -> dict:
+    path = work / "usage.json"
+    if not path.is_file():
+        return {}
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _write_result(out: Path, result: dict) -> None:
+    (out / "plan-result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--requirement")
+    parser.add_argument("--requirement-file", type=Path)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--agent-cmd")
+    parser.add_argument("--corrections", type=int, default=2)
+    parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--context", action="store_true")
+    parser.add_argument("--compose", type=Path)
+    args = parser.parse_args(argv)
+    if args.context:
+        print(json.dumps(planner_context(compose_app.load_registry()), indent=2))
+        return 0
+    requirement = args.requirement or ""
+    if args.requirement_file:
+        requirement = args.requirement_file.read_text(encoding="utf-8")
+    if not requirement.strip() or args.out is None:
+        print("a requirement and --out are required", file=sys.stderr)
+        return 2
+    try:
+        result = plan(
+            requirement,
+            args.out,
+            agent_cmd=args.agent_cmd,
+            corrections=args.corrections,
+            timeout=args.timeout,
+        )
+        if result["status"] == "planned" and args.compose is not None:
+            compose_app.compose(Path(result["spec"]), args.compose, force=True)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0 if result["status"] in {"planned", "unsupported"} else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

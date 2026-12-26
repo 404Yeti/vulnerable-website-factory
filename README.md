@@ -365,4 +365,4 @@ lists the additions: independent QA outcomes, difficulty calibration, chains, sy
 zero-day-like classes, whitebox-after-score learning, portability, stricter scoring/flag
 definitions, and controlled local/internet deployment.
 
-Version: **1.12.0** · See [CHANGELOG.md](CHANGELOG.md).
+Version: **1.13.0** · See [CHANGELOG.md](CHANGELOG.md).

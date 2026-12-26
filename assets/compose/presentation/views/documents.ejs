@@ -1,0 +1,14 @@
+<%- include('partials/head', { title: 'Documents' }) %>
+<p class="plan-kicker">Documents</p>
+<h1>Documents</h1>
+<% if (!rows.length) { %>
+  <p>No documents on this account.</p>
+<% } else { %>
+  <% rows.forEach(function (row) { %>
+    <article class="plan-card">
+      <p><a href="/documents/<%= row.id %>"><%= row.title %></a></p>
+      <p><%= row.reference %> · <%= row.issued_at %></p>
+    </article>
+  <% }) %>
+<% } %>
+<%- include('partials/foot') %>
