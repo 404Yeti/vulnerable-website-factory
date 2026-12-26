@@ -21,7 +21,7 @@ if str(SCRIPTS) not in sys.path:
 import build_challenge as bc  # noqa: E402
 import factory_setup as fs  # noqa: E402
 
-REGISTRY = json.loads((ROOT / "coverage" / "registry.json").read_text(encoding="utf-8"))
+REGISTRY = {"version": "1.0.0", "labs": []}
 
 
 class RegisterTest(unittest.TestCase):

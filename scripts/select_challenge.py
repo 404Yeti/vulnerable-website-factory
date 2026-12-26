@@ -26,11 +26,31 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TAXONOMY = ROOT / "coverage" / "taxonomy.json"
 DEFAULT_REGISTRY = ROOT / "coverage" / "registry.json"
+EMPTY_REGISTRY = {
+    "$comment": (
+        "Machine-local built and in-progress labs, one row per lab. "
+        "The selector counts these to find the least-covered cell. "
+        "This file is created empty on a new install and is not updated by git."
+    ),
+    "version": "1.0.0",
+    "labs": [],
+}
 
 
 def _load(path: Path) -> dict[str, Any]:
     with path.open(encoding="utf-8") as fh:
         return json.load(fh)
+
+
+def ensure_registry(path: Path) -> dict[str, Any]:
+    """Return the runtime registry, creating an empty file only when none exists."""
+    if path.is_file():
+        return _load(path)
+    if path.exists():
+        raise ValueError(f"registry path is not a file: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(EMPTY_REGISTRY, indent=2) + "\n", encoding="utf-8")
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _counted_labs(registry: dict[str, Any], include_in_progress: bool) -> list[dict[str, Any]]:
@@ -280,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     taxonomy = _load(args.taxonomy)
-    registry = _load(args.registry)
+    registry = ensure_registry(args.registry)
     try:
         selection = select(
             taxonomy,

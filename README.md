@@ -179,9 +179,11 @@ finishes it and verifies both variants in Docker.
 
 `scripts/select_challenge.py` removes the "what should we build, and what's the prompt?" step.
 It reads the coverage taxonomy (`coverage/taxonomy.json`: vuln class × industry × difficulty,
-mirroring `references/02`) and the registry of labs already built (`coverage/registry.json`),
-finds the least-covered cell, and prints a ready-to-run build prompt for it — deterministic, no
-typing. The only optional knob is a pre-picked industry (or class/difficulty).
+mirroring `references/02`) and the machine-local registry of labs already built
+(`coverage/registry.json`), finds the least-covered cell, and prints a ready-to-run build
+prompt for it — deterministic, no typing. The only optional knob is a pre-picked industry
+(or class/difficulty). A missing registry is created empty. Reference applications are
+listed separately in `coverage/reference-labs.json` and are not counted as runtime coverage.
 
 ```bash
 scripts/select_challenge.py                 # least-covered cell anywhere
@@ -189,9 +191,32 @@ scripts/select_challenge.py --industry banking
 scripts/select_challenge.py --json --emit-prompt next-prompt.txt
 ```
 
-When a lab is verified, append a row to `coverage/registry.json` so the next selection accounts
-for it. This is the deterministic selector + prompt generator that a future one-click build
+When a Standard or reference build is verified, `scripts/build_challenge.py --register`
+records the lab in `coverage/registry.json` so the next selection accounts for it. A failed
+build and a Custom lab leave the registry unchanged. Duplicate lab ids are not registered
+twice. This is the deterministic selector + prompt generator that the one-click build
 pipeline drives; `scripts/run-lab.sh` is the deploy primitive on the other end.
+
+### Clean installation and local coverage
+
+A new clone starts with zero registered labs. The console coverage grid shows `0` for
+V01 through V10 until this machine completes a successful Standard build. The runtime
+registry is machine-local and git-ignored. Restarting the factory, and later repository
+updates, keep the existing local file. Updates do not write `coverage/registry.json`.
+
+Existing development installations keep their current registry. To clear coverage counts
+only, and leave generated labs, reference applications, and running containers in place:
+
+```bash
+cp coverage/registry.json /tmp/registry.backup.json   # optional, before a reset
+scripts/reset_coverage.py --yes
+```
+
+Without `--yes`, the reset command refuses and the registry stays as it is.
+
+When updating from a release that still tracked `coverage/registry.json`, copy that file
+aside before pulling if you want to keep the local counts. If git removes the unmodified
+historical file, restore the copy afterward. Later pulls leave the git-ignored file alone.
 
 ## Quick start (one script)
 
@@ -229,6 +254,10 @@ CLI owns your credentials), and the console and pipeline read it automatically. 
 **Build & deploy** button runs the whole loop; the coverage grid shows what's covered and the
 "Next" line previews what the matrix will pick. A banner at the top shows whether your AI is
 connected, and the live tunnel URL appears in the page when the lab is up.
+
+The coverage summary counts registered labs on this machine. A multi-class lab counts once
+in the total and once in each class it covers, so the class cells can add up to more than
+the lab total.
 
 The console offers **Standard** and **Custom**. Standard keeps the coverage-cell defaults and
 can pin an industry. Custom asks for a business requirement, then
@@ -320,7 +349,7 @@ scripts/build_challenge.py --verify-only runs/education-v05 \
 | `start.sh` | One-script bootstrap: tool preflight, bundle build, connect-your-AI wizard and web console |
 | `SECURITY.md`, `CONTRIBUTING.md` | Disclosure policy, safe-operating boundaries and contributor rules |
 | `references/01`–`14` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode, deployment, app design craft, standalone single-container labs, enterprise multi-tenant profile |
-| `coverage/` | Coverage taxonomy (`taxonomy.json`) and built-lab registry (`registry.json`) for deterministic challenge selection |
+| `coverage/` | Coverage taxonomy (`taxonomy.json`), bundled reference metadata (`reference-labs.json`), and the machine-local built-lab registry (`registry.json`, created empty when missing) |
 | `templates/` | Briefs, blueprint, vulnerability/chain cards, lab card and runbook, QA/retro/campaign reports, state, run-request/run-record JSON |
 | `prompts/` | Independent QA reviewer, scenario reviewer and pilot-solver role cards |
 | `schemas/` | JSON Schema 2020-12 for ground truth, findings, QA report, trusted run record, evidence adjudications, deployment records and the module registry |
@@ -375,4 +404,4 @@ lists the additions: independent QA outcomes, difficulty calibration, chains, sy
 zero-day-like classes, whitebox-after-score learning, portability, stricter scoring/flag
 definitions, and controlled local/internet deployment.
 
-Version: **1.15.1** · See [CHANGELOG.md](CHANGELOG.md).
+Version: **1.15.2** · See [CHANGELOG.md](CHANGELOG.md).

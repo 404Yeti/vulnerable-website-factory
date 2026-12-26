@@ -42,5 +42,10 @@ typecheck + tests against a Postgres service. A PR must be green before review.
 ## Adding a lab
 
 New labs should follow the standalone or enterprise profile (`references/13`, `references/14`),
-ship secure-first with a dual oracle, pass `scripts/check_lab.py`, and add a row to
-`coverage/registry.json` so the selector accounts for the new coverage.
+ship secure-first with a dual oracle, and pass `scripts/check_lab.py`. Record a bundled
+reference application in `coverage/reference-labs.json`. Do not commit
+`coverage/registry.json`; that file is the machine-local runtime registry. A successful
+local Standard build records itself with `--register` after verification passes.
+
+To clear local coverage counts on a development machine without deleting generated labs
+or containers, run `scripts/reset_coverage.py --yes`.

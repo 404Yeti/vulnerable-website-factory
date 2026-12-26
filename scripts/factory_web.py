@@ -71,7 +71,7 @@ def _taxonomy() -> dict:
 
 
 def _registry() -> dict:
-    return sc._load(REGISTRY)
+    return sc.ensure_registry(REGISTRY)
 
 
 def _const_eq(left: str, right: str) -> bool:
@@ -196,8 +196,12 @@ def coverage_payload() -> dict:
     labs = sc._counted_labs(reg, include_in_progress=True)
     per_class: dict[str, int] = {c["id"]: 0 for c in tax["classes"]}
     per_industry: dict[str, int] = {i["id"]: 0 for i in tax["industries"]}
+    multi_class_labs = 0
     for lab in labs:
-        for cls in sc._classes_of(lab):
+        classes = sc._classes_of(lab)
+        if len(classes) > 1:
+            multi_class_labs += 1
+        for cls in classes:
             if cls in per_class:
                 per_class[cls] += 1
         ind = lab.get("industry")
@@ -209,6 +213,7 @@ def coverage_payload() -> dict:
         "per_class": per_class,
         "per_industry": per_industry,
         "total_labs": len(labs),
+        "multi_class_labs": multi_class_labs,
         "total_cells": cells,
     }
 
@@ -927,7 +932,7 @@ function postHeaders(){return{'Content-Type':'application/json','X-Factory-CSRF'
 async function fetchJson(url,opts){const r=await fetch(url,opts);let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||('Request failed ('+r.status+')'));return d}
 async function loadOpts(){try{const d=await fetchJson('api/options');opt($('#industry'),d.industries||[]);opt($('#class'),d.classes||[]);opt($('#difficulty'),d.difficulties||[])}catch(e){$('#log').textContent='Failed to load options: '+e.message}}
 function syncMode(){const mode=$('#mode').value;const custom=mode==='custom'||mode==='composed';$('#composebox').classList.toggle('hidden',!custom);$('#challenge-fields').classList.toggle('hidden',custom);$('#preview').classList.toggle('hidden',custom);$('#fast').closest('label').classList.toggle('hidden',custom);$('#build').textContent='Build & deploy';if(custom)$('#pick').textContent=''}
-async function loadCov(){try{const d=await fetchJson('api/coverage');$('#covsum').textContent=`${d.total_labs} labs built across ${d.total_cells} matrix cells`;const g=$('#cov');g.replaceChildren();for(const c of Object.keys(d.per_class||{})){const n=d.per_class[c];const el=document.createElement('div');el.className='cell '+(n?'some':'zero');const num=document.createElement('div');num.className='n';num.textContent=String(n);const lbl=document.createElement('div');lbl.textContent=c;el.append(num,lbl);g.appendChild(el)}}catch(e){$('#covsum').textContent='Failed to load coverage: '+e.message}}
+async function loadCov(){try{const d=await fetchJson('api/coverage');let summary=`${d.total_labs} registered labs across ${d.total_cells} matrix cells`;if(d.multi_class_labs)summary+=`. ${d.multi_class_labs} multi-class lab${d.multi_class_labs===1?'':'s'} count once in the total and once in each covered class.`;$('#covsum').textContent=summary;const g=$('#cov');g.replaceChildren();for(const c of Object.keys(d.per_class||{})){const n=d.per_class[c];const el=document.createElement('div');el.className='cell '+(n?'some':'zero');const num=document.createElement('div');num.className='n';num.textContent=String(n);const lbl=document.createElement('div');lbl.textContent=c;el.append(num,lbl);g.appendChild(el)}}catch(e){$('#covsum').textContent='Failed to load coverage: '+e.message}}
 async function loadStatus(){try{const d=await fetchJson('api/status');const b=$('#status'),t=$('#statustext');t.replaceChildren();if(d.connected){b.className='banner on';const bold=document.createElement('b');bold.textContent=d.label||d.provider||'custom command';t.append(document.createTextNode('AI connected: '),bold,document.createTextNode(' \u2014 ready to build & deploy.'))}else{b.className='banner off';const code=document.createElement('code');code.textContent=d.setup_cmd||'scripts/factory_setup.py';t.append(document.createTextNode('No AI connected. Run '),code,document.createTextNode(' to pick your AI and sign in. Preview and dry run still work without it.'))}}catch(e){}}
 async function preview(){if($('#mode').value==='custom'||$('#mode').value==='composed'){$('#pick').textContent='';return}try{const q=new URLSearchParams(sel());const d=await fetchJson('api/plan?'+q);const s=d.selection;const p=$('#pick');p.replaceChildren();const bold=document.createElement('b');bold.textContent=s.class;p.append(document.createTextNode('Next: '),bold,document.createTextNode(` \u00b7 ${s.industry} \u00b7 ${s.difficulty}`));if(d.local_only){const badge=document.createElement('span');badge.className='badge';badge.textContent='local only (no public tunnel)';p.appendChild(badge)}}catch(e){$('#pick').textContent=e.message}}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}

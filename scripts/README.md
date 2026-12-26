@@ -248,7 +248,9 @@ networks that block UDP/7844.
 ## `select_challenge.py`
 
 Deterministic least-covered cell selector and build-prompt generator reading
-`coverage/taxonomy.json` and `coverage/registry.json`:
+`coverage/taxonomy.json` and the machine-local `coverage/registry.json`. A missing
+registry is created empty. Bundled reference metadata lives in
+`coverage/reference-labs.json` and is not counted:
 
 ```bash
 scripts/select_challenge.py
@@ -262,7 +264,8 @@ filters.
 
 End-to-end orchestrator that chains `select_challenge.py` → coding-agent CLI (`--agent-cmd`
 with `{prompt_file}`, `{workdir}`, `{slug}`) → `check_lab.py` verification →
-`coverage/registry.json` registration (`--register`) → `run-lab.sh` deployment (`--deploy`):
+machine-local `coverage/registry.json` registration (`--register`, only after verify
+passes) → `run-lab.sh` deployment (`--deploy`):
 
 ```bash
 scripts/build_challenge.py --workdir runs --industry education \
@@ -299,4 +302,14 @@ Local web console ("the button") for previewing the coverage matrix, triggering 
 Standard generation is the default. Reference-variant and AI-composed modes are explicit
 choices. The console shows Standard and Custom, and it does not list reference example
 models. A passing Custom build deploys, and it opens a Cloudflare URL unless the selected
-class is local only.
+class is local only. The coverage counts are the registered labs on this machine.
+
+## `reset_coverage.py`
+
+Replace the machine-local coverage registry with an empty registry. The command
+refuses unless `--yes` is passed. It does not delete generated labs, reference
+applications, or running containers.
+
+```bash
+scripts/reset_coverage.py --yes
+```

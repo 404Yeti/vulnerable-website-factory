@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.15.2 — 2026-12-27
+
+### Changed
+
+- Runtime coverage starts empty on a new installation. `coverage/registry.json`
+  is machine-local and git-ignored. The factory creates the file only when it
+  is missing, and later updates leave an existing file alone. Bundled reference
+  applications stay in the repository and are described by
+  `coverage/reference-labs.json`. Those reference rows are not counted as
+  registered labs. A successful Standard or reference build still registers
+  only after verification passes. A failed build and a Custom lab leave the
+  registry unchanged. Duplicate lab ids are not added twice. The coverage
+  summary reports registered labs and notes when a multi-class lab counts in
+  more than one class.
+  Risk: a checkout that still has the old tracked registry keeps that local
+  history until an operator runs the documented reset. The reset requires
+  `--yes` and does not delete generated labs or containers. Tests: empty
+  initialization, duplicate registration, failed verify-only builds, registry
+  gitignore, and the coverage summary.
+
 ## 1.15.1 — 2026-12-27
 
 ### Changed

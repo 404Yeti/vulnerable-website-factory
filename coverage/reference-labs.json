@@ -1,0 +1,42 @@
+{
+  "$comment": "Version-controlled metadata for bundled reference applications. The console does not count these rows. Runtime coverage lives in the machine-local coverage/registry.json file.",
+  "version": "1.0.0",
+  "labs": [
+    {
+      "id": "ledgerly-idor",
+      "path": "examples/ledgerly-idor",
+      "class": "V04",
+      "also_classes": [],
+      "industry": "saas-admin",
+      "difficulty": "easy",
+      "shape": "single"
+    },
+    {
+      "id": "keystone-larkspur-chain",
+      "path": "examples/keystone-larkspur-chain",
+      "class": "V04",
+      "also_classes": ["V08"],
+      "industry": "procurement",
+      "difficulty": "hard",
+      "shape": "chain"
+    },
+    {
+      "id": "keystone-larkspur-file-chain",
+      "path": "examples/keystone-larkspur-file-chain",
+      "class": "V04",
+      "also_classes": ["V08"],
+      "industry": "procurement",
+      "difficulty": "hard",
+      "shape": "chain"
+    },
+    {
+      "id": "northstar-bank",
+      "path": "examples/northstar-bank",
+      "class": "V04",
+      "also_classes": [],
+      "industry": "banking",
+      "difficulty": "easy",
+      "shape": "single"
+    }
+  ]
+}
