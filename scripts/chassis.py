@@ -21,6 +21,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -29,7 +30,17 @@ CHASSIS_DIR = ROOT / "assets" / "chassis"
 DESIGN_KIT = ROOT / "assets" / "design-kit"
 IMAGE_NAME = "vwf-chassis"
 HASH_LABEL = "vwf.chassis.hash"
-_SKIP = {"node_modules", ".git", "__pycache__", "scaffold"}
+_SKIP = {"node_modules", ".git", "__pycache__", "scaffold", ".DS_Store"}
+_MISSING_IMAGE_MARKERS = ("no such image", "no such object", "image not known")
+_UNREACHABLE_MARKERS = (
+    "cannot connect",
+    "is the docker daemon running",
+    "error during connect",
+    "permission denied",
+    "dial unix",
+    "command not found",
+    "no such file or directory",
+)
 
 
 def version() -> str:
@@ -41,12 +52,12 @@ def image_tag() -> str:
 
 
 def _docker() -> list[str]:
-    return shlex.split(os.environ.get("FACTORY_DOCKER", "docker"))
+    return shlex.split(os.environ.get("FACTORY_DOCKER") or "docker") or ["docker"]
 
 
 def stage_context(dest: Path) -> None:
     """Assemble the build context: the chassis plus the design kit's CSS, themes and favicon."""
-    for src in sorted(CHASSIS_DIR.rglob("*")):
+    for src in sorted(CHASSIS_DIR.rglob("*"), key=lambda p: p.relative_to(CHASSIS_DIR).as_posix()):
         rel = src.relative_to(CHASSIS_DIR)
         if any(part in _SKIP for part in rel.parts) or not src.is_file():
             continue
@@ -57,13 +68,21 @@ def stage_context(dest: Path) -> None:
     kit.mkdir(parents=True, exist_ok=True)
     for name in ("tokens.css", "base.css", "layout.css", "components.css"):
         shutil.copy2(DESIGN_KIT / "css" / name, kit / name)
-    shutil.copytree(DESIGN_KIT / "css" / "themes", kit / "themes", dirs_exist_ok=True)
+    shutil.copytree(
+        DESIGN_KIT / "css" / "themes",
+        kit / "themes",
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns(".DS_Store"),
+    )
     shutil.copy2(DESIGN_KIT / "icons" / "favicon.svg", kit / "favicon.svg")
 
 
 def context_hash(context: Path) -> str:
     digest = hashlib.sha256()
-    for path in sorted(p for p in context.rglob("*") if p.is_file()):
+    for path in sorted(
+        (p for p in context.rglob("*") if p.is_file()),
+        key=lambda p: p.relative_to(context).as_posix(),
+    ):
         digest.update(path.relative_to(context).as_posix().encode())
         digest.update(b"\0")
         digest.update(path.read_bytes())
@@ -77,16 +96,44 @@ def current_hash() -> str:
         return context_hash(Path(tmp))
 
 
-def installed_hash() -> str | None:
+def _inspect_image() -> tuple[str, str | None]:
     fmt = "{{index .Config.Labels \"" + HASH_LABEL + "\"}}"
+    docker = _docker()
     try:
-        res = subprocess.run([*_docker(), "image", "inspect", "-f", fmt, image_tag()],
-                             capture_output=True, text=True, timeout=30)
+        res = subprocess.run(
+            [*docker, "image", "inspect", "-f", fmt, image_tag()],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
     except (OSError, subprocess.SubprocessError):
-        return None
-    if res.returncode != 0:
-        return None
-    return res.stdout.strip() or None
+        return "unreachable", None
+    if res.returncode == 0:
+        return "ok", (res.stdout.strip() or None)
+    err = (res.stderr or "").lower()
+    if any(marker in err for marker in _MISSING_IMAGE_MARKERS):
+        return "missing", None
+    if any(marker in err for marker in _UNREACHABLE_MARKERS):
+        return "unreachable", None
+    try:
+        info = subprocess.run(
+            [*docker, "info"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "unreachable", None
+    return ("missing", None) if info.returncode == 0 else ("unreachable", None)
+
+
+def installed_hash() -> str | None:
+    state, digest = _inspect_image()
+    return digest if state == "ok" else None
 
 
 def build() -> int:
@@ -96,12 +143,19 @@ def build() -> int:
         digest = context_hash(context)
         print(f"chassis: building {image_tag()} ({digest}); first build downloads Node dependencies", flush=True)
         cmd = [*_docker(), "build", "-t", image_tag(), "--label", f"{HASH_LABEL}={digest}", str(context)]
-        return subprocess.run(cmd).returncode
+        try:
+            return subprocess.run(cmd).returncode
+        except (OSError, subprocess.SubprocessError) as exc:
+            print(f"chassis: docker build failed: {exc}", file=sys.stderr)
+            return 1
 
 
 def ensure() -> int:
     want = current_hash()
-    have = installed_hash()
+    state, have = _inspect_image()
+    if state == "unreachable":
+        print("chassis: docker is unreachable", file=sys.stderr)
+        return 1
     if have == want:
         print(f"chassis: {image_tag()} is current ({want})")
         return 0
@@ -112,10 +166,17 @@ def ensure() -> int:
 
 def status() -> int:
     want = current_hash()
-    have = installed_hash()
-    state = "current" if have == want else ("out of date" if have else "not built")
-    print(f"{image_tag()}: {state} (source {want}, image {have or '-'})")
-    return 0 if have == want else 1
+    state, have = _inspect_image()
+    if state == "unreachable":
+        label = "docker unreachable"
+    elif have == want:
+        label = "current"
+    elif state == "ok":
+        label = "out of date"
+    else:
+        label = "not built"
+    print(f"{image_tag()}: {label} (source {want}, image {have or '-'})")
+    return 0 if state == "ok" and have == want else 1
 
 
 def main(argv: list[str] | None = None) -> int:

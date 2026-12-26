@@ -16,7 +16,7 @@
 | SLOT_ID | {{slot_id}} |
 | INTENDED_SOLUTION | <FILL_INTENDED_SOLUTION> |
 | FLAG_LOCATION | Notes of order #1000 (org "{{internal_org}}"), written from LAB_FLAG at boot |
-| DECOY | Order download and library download stay scoped to the caller's organisation |
+| DECOY | {{decoy}} |
 | DISCLOSURE_REF | none (synthetic) |
 | APP_PORT | 3000 |
 

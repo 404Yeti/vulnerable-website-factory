@@ -64,8 +64,8 @@ function specimenFor(status) {
 
 module.exports = {
   brand: {
-    product: '{{product}}',
-    tagline: '{{tagline}}',
+    product: '{{product_js}}',
+    tagline: '{{tagline_js}}',
     theme: 'health',
     family: 'healthcare',
     layout: '{{layout}}',
@@ -260,7 +260,7 @@ module.exports = {
     );
     directory.slots.forEach((row) => insertSlot.run(row.clinician, row.starts_at));
 
-    const orgId = createOrg(db, '{{internal_org}}', { internal: true });
+    const orgId = createOrg(db, '{{internal_org_js}}', { internal: true });
     const insert = db.prepare(
       `INSERT INTO visit_notes
         (id, org_id, title, amount_cents, status, notes, patient_mrn, clinician_code, visited_at)

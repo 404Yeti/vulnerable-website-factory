@@ -117,6 +117,12 @@ for f in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
   [ -f "$LAB_DIR/$f" ] && { COMPOSE_FILE="$f"; break; }
 done
 
+if [ -n "$COMPOSE_FILE" ]; then
+  # Docker Compose v2 strips '.' from project names; replace dots so container labels match state files.
+  NAME="$(printf '%s' "$NAME" | tr '.' '-' | sed 's/^[^a-z0-9]*//')"
+  [ -n "$NAME" ] || die "invalid compose project name after sanitization"
+fi
+
 LOCAL_URL="http://127.0.0.1:${HOST_PORT}"
 ABS_LAB_DIR="$(cd "$LAB_DIR" && pwd -P)"
 MODE="$([ -n "$COMPOSE_FILE" ] && echo compose || echo single)"
@@ -125,29 +131,56 @@ MODE="$([ -n "$COMPOSE_FILE" ] && echo compose || echo single)"
 # it (and close its tunnel) later. Best effort: a lab runs fine without it.
 STATE_DIR="${FACTORY_STATE_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.factory/labs}"
 STATE_CLEARED=0
-write_state() {  # write_state <public_url> <tunnel_pid>
+write_state() {  # write_state [--update-only] <public_url> <tunnel_pid>
   [ "$STATE_CLEARED" -eq 0 ] || return 0
+  local update_only=0
+  if [ "${1:-}" = "--update-only" ]; then
+    update_only=1
+    shift
+  fi
   command -v python3 >/dev/null 2>&1 || return 0
-  python3 - "$STATE_DIR" "$NAME" "$ABS_LAB_DIR" "$MODE" "$LOCAL_URL" "${1:-}" "${2:-}" <<'PY' >/dev/null 2>&1 || true
-import json, os, sys, time
-state_dir, name, lab_dir, mode, local_url, public_url, tunnel_pid = sys.argv[1:8]
-os.makedirs(state_dir, mode=0o700, exist_ok=True)
+  python3 - "$STATE_DIR" "$NAME" "$ABS_LAB_DIR" "$MODE" "$LOCAL_URL" "${1:-}" "${2:-}" "$update_only" <<'PY' >/dev/null 2>&1 || true
+import json, os, sys, tempfile, time
+state_dir, name, lab_dir, mode, local_url, public_url, tunnel_pid, update_only = sys.argv[1:9]
 path = os.path.join(state_dir, name + ".json")
+if update_only == "1" and not os.path.exists(path):
+    sys.exit(0)
+os.makedirs(state_dir, mode=0o700, exist_ok=True)
 started = int(time.time())
 try:
     with open(path, encoding="utf-8") as fh:
         prev = json.load(fh)
-    if prev.get("local_url") == local_url and isinstance(prev.get("started_at"), int):
-        started = prev["started_at"]
+    if isinstance(prev, dict):
+        prev_started = prev.get("started_at")
+        if prev.get("local_url") == local_url and isinstance(prev_started, int) and not isinstance(prev_started, bool):
+            started = prev_started
 except (OSError, ValueError):
-    pass
+    if update_only == "1" and not os.path.exists(path):
+        sys.exit(0)
 data = {"name": name, "lab_dir": lab_dir, "mode": mode, "local_url": local_url,
         "public_url": public_url or None, "tunnel_pid": int(tunnel_pid) if tunnel_pid else None,
         "started_at": started}
-tmp = path + ".tmp"
-with open(tmp, "w", encoding="utf-8") as fh:
-    json.dump(data, fh, indent=2)
-os.replace(tmp, path)
+fd, tmp = tempfile.mkstemp(dir=state_dir, prefix=f".{name}.", suffix=".tmp")
+closed = False
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        closed = True
+        json.dump(data, fh, indent=2)
+    if update_only == "1" and not os.path.exists(path):
+        os.unlink(tmp)
+        sys.exit(0)
+    os.replace(tmp, path)
+except Exception:
+    if not closed:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    raise
 PY
 }
 
@@ -184,11 +217,15 @@ else
   # Docker Desktop (especially on WSL) sometimes fails to publish a port that was free a moment
   # ago ("ports are not available" / "/forwards/expose ... 500"). Unless the caller pinned a
   # port, pick another free port and try again instead of failing a finished build.
+  RUN_ENV=(-e LAB_FLAG)
+  if [ "$WANT_TUNNEL" -eq 1 ]; then
+    RUN_ENV+=(-e TRUST_PROXY=1 -e COOKIE_SECURE=1)
+  fi
   attempt=1
   while :; do
     docker rm -f -- "$NAME" >/dev/null 2>&1 || true
     if run_err="$(LAB_FLAG="$FLAG" docker run -d --name "$NAME" --label "vwf.lab=$NAME" \
-        -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" -e LAB_FLAG "$NAME" 2>&1 >/dev/null)"; then
+        -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" "${RUN_ENV[@]}" "$NAME" 2>&1 >/dev/null)"; then
       break
     fi
     printf '%s\n' "$run_err" >&2
@@ -200,6 +237,7 @@ else
       echo "docker could not publish that port; retrying on ${HOST_PORT} (attempt ${attempt}/5)"
       continue
     fi
+    cleanup_containers
     die "docker run failed"
   done
 fi
@@ -242,7 +280,15 @@ CF_ARGS=(tunnel --url "$LOCAL_URL")
 [ "$PROTOCOL" != "auto" ] && CF_ARGS+=(--protocol "$PROTOCOL")
 cloudflared "${CF_ARGS[@]}" >"$TLOG" 2>&1 &
 TPID=$!
-trap 'kill "$TPID" 2>/dev/null || true; rm -f "$TLOG"; write_state "" ""' INT TERM EXIT
+cleanup_tunnel() {
+  trap - INT TERM EXIT
+  kill "$TPID" 2>/dev/null || true
+  rm -f "$TLOG"
+  write_state --update-only "" ""
+}
+trap cleanup_tunnel EXIT
+trap 'cleanup_tunnel; exit 130' INT
+trap 'cleanup_tunnel; exit 143' TERM
 
 PUBLIC_URL=""
 for _ in $(seq 1 30); do

@@ -67,10 +67,8 @@ Notes:
 
 - These families are starting points, not a checklist of payloads. Design from the app's
   invariants and trust boundaries so variants are natural to the product.
-- V05, V07 and V14 can easily escape a bad sandbox. Keep them local-only, simulate
+- V05, V07, V09 and V14 can easily escape a bad sandbox. Keep them local-only, simulate
   internal metadata/targets with sandbox services, and never allow real outbound callbacks.
-- V09 (upload) may be published on the factory's short-lived tunnel. Store uploads outside
-  any executable path, never run them, and serve them only as downloads.
 - "Blind" difficulty must still give the solver an observable or inferable path and a bounded
   oracle. Do not make a challenge depend on guessing an off-screen secret.
 

@@ -23,7 +23,7 @@ jobs:
         run: pip install "ruff==0.17.8"
 
       - name: Lint first-party tooling
-        run: ruff check scripts tests examples/dashboard-demo/generate_demo.py examples/ledgerly-idor/oracle/oracle.py
+        run: ruff check scripts tests examples/dashboard-demo/generate_demo.py examples/ledgerly-idor/oracle/oracle.py assets/chassis/scaffold/oracle/oracle.py
 
       - name: Check shell script syntax
         run: bash -n start.sh scripts/*.sh
@@ -70,6 +70,7 @@ jobs:
   chassis:
     name: Lab chassis (generate, build, dual oracle in Docker)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 

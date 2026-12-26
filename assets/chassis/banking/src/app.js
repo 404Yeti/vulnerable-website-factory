@@ -52,8 +52,8 @@ function parseId(raw) {
 
 module.exports = {
   brand: {
-    product: '{{product}}',
-    tagline: '{{tagline}}',
+    product: '{{product_js}}',
+    tagline: '{{tagline_js}}',
     theme: 'finance',
     family: 'banking',
     layout: '{{layout}}',
@@ -134,7 +134,7 @@ module.exports = {
   `,
 
   seed({ db, flag, createOrg }) {
-    const orgId = createOrg(db, '{{internal_org}}', { internal: true });
+    const orgId = createOrg(db, '{{internal_org_js}}', { internal: true });
     const insert = db.prepare(
       'INSERT INTO statements (id, org_id, title, period, status, notes) VALUES (?, ?, ?, ?, ?, ?)'
     );

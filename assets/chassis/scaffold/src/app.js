@@ -8,8 +8,8 @@ const RESERVED_ID = 1000;
 
 module.exports = {
   brand: {
-    product: '{{product}}',
-    tagline: '{{tagline}}',
+    product: '{{product_js}}',
+    tagline: '{{tagline_js}}',
     theme: '{{theme}}',
   },
   cookieName: '{{cookie}}',
@@ -27,14 +27,14 @@ module.exports = {
     );
   `,
 
-  // Runs once at boot with the run's flag. The flag goes into one restricted record and nowhere else.
+  // Runs once at boot to populate initial workspace records.
   seed({ db, flag, createOrg }) {
-    const orgId = createOrg(db, '{{internal_org}}', { internal: true });
+    const orgId = createOrg(db, '{{internal_org_js}}', { internal: true });
     const insert = db.prepare(`INSERT INTO {{table}} (id, org_id, title, amount_cents, status, notes) VALUES (?, ?, ?, ?, ?, ?)`);
-    insert.run(990, orgId, '{{seed_a_title}}', {{seed_a_amount}}, '{{last_status}}', '{{seed_a_notes}}');
-    insert.run(991, orgId, '{{seed_b_title}}', {{seed_b_amount}}, '{{last_status}}', '{{seed_b_notes}}');
-    insert.run(RESERVED_ID, orgId, '{{sensitive_title}}', {{sensitive_amount}}, '{{held_status}}',
-      `{{sensitive_notes}} ${flag}`);
+    insert.run(990, orgId, '{{seed_a_title_js}}', {{seed_a_amount}}, '{{last_status}}', '{{seed_a_notes_js}}');
+    insert.run(991, orgId, '{{seed_b_title_js}}', {{seed_b_amount}}, '{{last_status}}', '{{seed_b_notes_js}}');
+    insert.run(RESERVED_ID, orgId, '{{sensitive_title_js}}', {{sensitive_amount}}, '{{held_status}}',
+      '{{sensitive_notes_js}} ' + flag);
     // Customer ids continue after the internal reserved range.
     db.prepare(`UPDATE sqlite_sequence SET seq = 1041 WHERE name = '{{table}}'`).run();
   },
@@ -42,8 +42,9 @@ module.exports = {
   routes(router, { db, slots, requireAuth, limits, money, notFound }) {
     const NEXT_STATUS = { '{{first_status}}': '{{mid_status}}', '{{mid_status}}': '{{last_status}}' };
     const parseId = (raw) => {
-      const id = Number.parseInt(raw, 10);
-      return Number.isInteger(id) && String(id) === String(raw) ? id : null;
+      if (typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw)) return null;
+      const id = Number(raw);
+      return Number.isSafeInteger(id) ? id : null;
     };
 
     router.get('/', (req, res) => res.render('landing'));
@@ -55,14 +56,22 @@ module.exports = {
     });
 
     router.post('/{{route}}', requireAuth, (req, res) => {
-      const title = String(req.body.title || '').trim().slice(0, 80);
-      const amount = Math.round(Number(req.body.amount || 0) * 100);
-      const notes = String(req.body.notes || '').trim().slice(0, 280);
+      if (typeof req.body.title !== 'string' || (req.body.notes !== undefined && typeof req.body.notes !== 'string')) {
+        return res.status(400).render('error', { title: 'Request not accepted', code: 400 });
+      }
+      const title = req.body.title.trim().slice(0, 80);
+      const rawAmount = req.body.amount === undefined
+        ? '0'
+        : (typeof req.body.amount === 'string' || typeof req.body.amount === 'number' ? String(req.body.amount).trim() : '');
+      const amount = rawAmount === '' ? NaN : Math.round(Number(rawAmount) * 100);
+      const notes = (req.body.notes || '').trim().slice(0, 280);
       if (!title || !Number.isFinite(amount) || amount < 0 || amount > 100000000) {
-        return res.redirect('/dashboard');
+        return res.status(400).render('error', { title: 'Request not accepted', code: 400 });
       }
       const count = db.prepare(`SELECT COUNT(*) AS n FROM {{table}} WHERE org_id = ?`).get(req.session.user.orgId).n;
-      if (count >= limits.MAX_ROWS_PER_ORG) return res.redirect('/dashboard');
+      if (count >= limits.MAX_ROWS_PER_ORG) {
+        return res.status(429).render('error', { title: 'Too many records', code: 429 });
+      }
       db.prepare(`INSERT INTO {{table}} (org_id, title, amount_cents, notes) VALUES (?, ?, ?, ?)`)
         .run(req.session.user.orgId, title, amount, notes);
       return res.redirect('/dashboard');

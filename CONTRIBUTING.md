@@ -36,16 +36,18 @@ python3 -m unittest tests.test_package              # package integrity (files, 
 ( cd assets/enterprise-base && npm ci && npm run typecheck && npm test )
 ```
 
-CI runs the Python suite, validates every bundled example manifest, and runs the enterprise-base
-typecheck + tests against a Postgres service. A PR must be green before review.
+CI runs the Python suite, validates every bundled example manifest, runs the `chassis` Docker
+job (build base image, generate a lab, finish and verify both variants), and runs the
+enterprise-base typecheck + tests against a Postgres service. A PR must be green before review.
 
 ## Adding a lab
 
-New labs should follow the standalone or enterprise profile (`references/13`, `references/14`),
-ship secure-first with a dual oracle, and pass `scripts/check_lab.py`. Record a bundled
-reference application in `coverage/reference-labs.json`. Do not commit
-`coverage/registry.json`; that file is the machine-local runtime registry. A successful
-local Standard build records itself with `--register` after verification passes.
+New labs should follow the standalone, enterprise, or chassis profile (`references/13`,
+`references/14`, `references/15`), ship secure-first with a dual oracle, and pass
+`scripts/check_lab.py`. Record a bundled reference application in
+`coverage/reference-labs.json`. Do not commit `coverage/registry.json`; that file is the
+machine-local runtime registry. A successful local Standard build records itself with
+`--register` after verification passes.
 
 To clear local coverage counts on a development machine without deleting generated labs
 or containers, run `scripts/reset_coverage.py --yes`.

@@ -42,7 +42,7 @@ class PayloadTest(unittest.TestCase):
         p2 = fw.plan_payload(vuln_class="V01", difficulty="easy")
         self.assertFalse(p2["local_only"])
         p3 = fw.plan_payload(vuln_class="V09", difficulty="easy")
-        self.assertFalse(p3["local_only"])
+        self.assertTrue(p3["local_only"])
 
     def test_coverage_totals_and_counted_labs(self) -> None:
         c = fw.coverage_payload()
@@ -272,6 +272,13 @@ class TeardownTest(unittest.TestCase):
         mock_run.assert_not_called()
         self.assertTrue(any("outside factory root" in line for line in job.lines))
 
+    def test_stop_before_deploy_logs_build_cancelled(self) -> None:
+        job = fw.Job(["true"])
+        job.stop()
+        self.assertEqual(job.status, "stopped")
+        self.assertIn("build cancelled", job.lines)
+        self.assertNotIn("lab stopped and torn down", job.lines)
+
     def test_stop_is_idempotent(self) -> None:
         job = fw.Job(["true"])
         job.status = "stopped"
@@ -333,6 +340,8 @@ class BuildCmdTest(unittest.TestCase):
         self.assertNotIn("--no-chassis", fw.build_cmd({"difficulty": "easy"}))
         self.assertIn("--no-chassis", fw.build_cmd({"difficulty": "easy", "chassis": False}))
         self.assertNotIn("--no-chassis", fw.build_cmd({"difficulty": "easy", "chassis": True, "dry_run": True}))
+        with self.assertRaises(ValueError):
+            fw.build_cmd({"difficulty": "easy", "chassis": "false", "dry_run": True})
 
     def test_no_deploy_and_no_register(self) -> None:
         os.environ["FACTORY_AGENT_CMD"] = "my-agent"
@@ -472,6 +481,10 @@ class HttpSecurityTest(unittest.TestCase):
 
         # Invalid protocol
         st, _, _ = self._request("POST", "/api/build", body=b'{"dry_run":true,"protocol":"icmp"}', headers=hdrs)
+        self.assertEqual(st, 400)
+
+        # Non-boolean chassis
+        st, _, _ = self._request("POST", "/api/build", body=b'{"dry_run":true,"chassis":"false"}', headers=hdrs)
         self.assertEqual(st, 400)
 
         # Oversized body -> 413

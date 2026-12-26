@@ -58,8 +58,8 @@ function nowStamp() {
 
 module.exports = {
   brand: {
-    product: '{{product}}',
-    tagline: '{{tagline}}',
+    product: '{{product_js}}',
+    tagline: '{{tagline_js}}',
     theme: 'commerce',
     family: 'ecommerce',
     layout: '{{layout}}',
@@ -201,7 +201,7 @@ module.exports = {
       });
     });
 
-    const orgId = createOrg(db, '{{internal_org}}', { internal: true });
+    const orgId = createOrg(db, '{{internal_org_js}}', { internal: true });
     const insert = db.prepare(
       'INSERT INTO orders (id, org_id, title, amount_cents, status, notes, reference, placed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     );

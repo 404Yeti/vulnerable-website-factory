@@ -1,12 +1,14 @@
 'use strict';
 
 const crypto = require('crypto');
+const util = require('util');
 const Database = require('better-sqlite3');
+
+const scryptAsync = util.promisify(crypto.scrypt);
 
 // In-memory only: a restart is a full reset (single-container app, no persistence).
 function openDatabase(appSchema) {
   const db = new Database(':memory:');
-  db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(`
     CREATE TABLE orgs (
@@ -34,6 +36,12 @@ function hashPassword(password, salt) {
   return { pw_hash: hash, pw_salt: useSalt };
 }
 
+async function hashPasswordAsync(password, salt) {
+  const useSalt = salt || crypto.randomBytes(16).toString('hex');
+  const hash = (await scryptAsync(password, useSalt, 32)).toString('hex');
+  return { pw_hash: hash, pw_salt: useSalt };
+}
+
 function createOrg(db, name, { internal = false } = {}) {
   return db.prepare('INSERT INTO orgs (name, internal) VALUES (?, ?)').run(name, internal ? 1 : 0).lastInsertRowid;
 }
@@ -45,4 +53,4 @@ function createUser(db, { orgId, email, name = '', role = 'member', password }) 
     .run(orgId, email.toLowerCase(), name, role, pw_hash, pw_salt).lastInsertRowid;
 }
 
-module.exports = { openDatabase, hashPassword, createOrg, createUser };
+module.exports = { openDatabase, hashPassword, hashPasswordAsync, createOrg, createUser };

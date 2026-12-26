@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -52,8 +55,10 @@ class PanelResumeTest(unittest.TestCase):
             job = fw.Job(["true"])
             fw.JOBS[job.id] = job
             self.assertEqual(fw.current_job_payload(), {"job_id": job.id})
-            job.status = "stopped"
-            self.assertEqual(fw.current_job_payload(), {"job_id": None})
+            for terminal in ("done", "error", "stopped"):
+                with job._lock:
+                    job.status = terminal
+                self.assertEqual(fw.current_job_payload(), {"job_id": None}, terminal)
         finally:
             fw.JOBS.clear()
             fw.JOBS.update(saved)
@@ -68,6 +73,17 @@ class PanelScriptTest(unittest.TestCase):
             bare = line.replace("\\'", "")
             if "`" not in bare:
                 self.assertEqual(bare.count("'") % 2, 0, line[:120])
+
+    def test_script_passes_node_syntax_check(self) -> None:
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        script = fw.render_page().split("<script>")[1].split("</script>")[0]
+        with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=True) as fh:
+            fh.write(script)
+            fh.flush()
+            res = subprocess.run([node, "--check", fh.name], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
 
 
 if __name__ == "__main__":

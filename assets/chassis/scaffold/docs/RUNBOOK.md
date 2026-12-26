@@ -14,8 +14,8 @@ python3 scripts/chassis.py ensure
 ## 2. Run it (recommended)
 
 ```bash
-scripts/run-lab.sh {{lab_path}}            # local only
-scripts/run-lab.sh {{lab_path}} --tunnel   # plus a Cloudflare quick tunnel
+scripts/run-lab.sh "{{lab_path}}"            # local only
+scripts/run-lab.sh "{{lab_path}}" --tunnel   # plus a Cloudflare quick tunnel
 ```
 
 `run-lab.sh` builds the image, mints a fresh flag for the session, starts the container on a
@@ -25,7 +25,7 @@ where **Stop** closes the tunnel and removes the container.
 ## 3. Run it by hand
 
 ```bash
-docker build -t {{slug}} {{lab_path}}
+docker build -t {{slug}} "{{lab_path}}"
 export LAB_FLAG="$(python3 -c "import secrets;print('FLAG{'+secrets.token_urlsafe(24)+'}')")"
 docker run -d --rm --name {{slug}} -p 127.0.0.1:3000:3000 -e LAB_FLAG="$LAB_FLAG" {{slug}}
 ```
@@ -48,4 +48,4 @@ Behind an HTTPS proxy, add `-e COOKIE_SECURE=1 -e TRUST_PROXY=1`.
 | `pull access denied for {{chassis_name}}` | Run `python3 scripts/chassis.py ensure` first |
 | `port is already allocated` | Map another host port: `-p 127.0.0.1:8080:3000` |
 | Container exits at once with a LAB_FLAG message | The flag has the wrong shape; mint one as in step 3 |
-| Players see "Too many requests" | Sign-in and sign-up allow 120 requests per minute per IP; wait a minute |
+| Players see "Too many requests" | Sign-in and sign-up allow 40 requests per minute per IP; wait a minute |
