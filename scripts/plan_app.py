@@ -28,6 +28,12 @@ import compose_app  # noqa: E402
 import factory_setup  # noqa: E402
 
 PRESENTATION_VIEWS = ROOT / "assets" / "compose" / "presentation" / "views"
+FAMILY_VIEWS = ROOT / "assets" / "compose" / "presentation" / "families"
+REFERENCE_MEDIA = {
+    "ecommerce": ROOT / "assets" / "chassis" / "ecommerce" / "public",
+    "healthcare": ROOT / "assets" / "chassis" / "healthcare" / "public",
+    "banking": ROOT / "assets" / "chassis" / "banking" / "public",
+}
 PLACEHOLDER_PRESENTATION = "assets/applications/reed-workshop"
 LAYOUT_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -499,6 +505,65 @@ def _product_errors(dataset: dict) -> list[str]:
     return errors
 
 
+def select_reference(spec: dict) -> dict[str, str] | None:
+    """Choose the closest reference design family for a composed specification."""
+    modules = set(spec.get("modules") or [])
+    branding = spec.get("branding") if isinstance(spec.get("branding"), dict) else {}
+    theme = str(branding.get("theme") or "")
+    if "catalog" in modules:
+        pricing = ((spec.get("config") or {}).get("pricing") or {}).get("mode")
+        variant = "keel" if pricing == "tier" else "lumen"
+        return {"family": "ecommerce", "variant": variant}
+    if theme == "health":
+        return {"family": "healthcare", "variant": "meridian"}
+    if theme == "finance":
+        return {"family": "banking", "variant": "northgate"}
+    return None
+
+
+def apply_reference(spec: dict) -> dict:
+    """Stamp the selected reference family and reuse its product media when present."""
+    chosen = select_reference(spec)
+    if chosen is None:
+        return spec
+    branding = dict(spec.get("branding") or {})
+    branding["family"] = chosen["family"]
+    branding["variant"] = chosen["variant"]
+    updated = dict(spec)
+    updated["branding"] = branding
+    if chosen["family"] != "ecommerce":
+        return updated
+    media = _product_media(chosen["variant"])
+    if not media:
+        return updated
+    dataset = dict(updated.get("dataset") or {})
+    products = []
+    for index, row in enumerate(dataset.get("products") or []):
+        if not isinstance(row, dict):
+            products.append(row)
+            continue
+        item = dict(row)
+        image = str(item.get("image") or "")
+        if image in {"", "/mark.svg"} or not image.startswith("/media/"):
+            item["image"] = "/media/" + media[index % len(media)]
+        products.append(item)
+    dataset["products"] = products
+    updated["dataset"] = dataset
+    return updated
+
+
+def _product_media(variant: str) -> list[str]:
+    folder = REFERENCE_MEDIA["ecommerce"] / "media"
+    if not folder.is_dir():
+        return []
+    names = []
+    for path in sorted(folder.glob(f"{variant}-*.svg")):
+        if path.name.endswith("-logo.svg") or path.name.endswith("-banner.svg"):
+            continue
+        names.append(path.name)
+    return names
+
+
 def write_presentation(spec: dict, destination: Path) -> Path:
     views = destination / "views"
     public = destination / "public"
@@ -510,8 +575,12 @@ def write_presentation(spec: dict, destination: Path) -> Path:
             name = compose_app.ROUTE_VIEWS.get(str(route.get("path") or ""))
             if name:
                 needed.add(f"{name}.ejs")
+    chosen = select_reference(spec)
+    family_views = FAMILY_VIEWS / chosen["family"] if chosen else None
     for name in sorted(needed):
         source = PRESENTATION_VIEWS / name
+        if family_views is not None and (family_views / name).is_file():
+            source = family_views / name
         if not source.is_file():
             raise ValueError(f"presentation template is missing {name}")
         (views / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
@@ -520,7 +589,39 @@ def write_presentation(spec: dict, destination: Path) -> Path:
     if isinstance(branding.get("palette"), dict):
         palette.update(branding["palette"])
     layout = str(branding.get("layout") or "planned")
-    (public / "styles.css").write_text(_stylesheet(layout, palette), encoding="utf-8")
+    stylesheet = _stylesheet(layout, palette)
+    if chosen and chosen["family"] == "ecommerce":
+        stylesheet += (
+            "\nbody.family-ecommerce .shop-grid{display:grid;"
+            "grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}\n"
+            "body.family-ecommerce .shop-card img,body.family-ecommerce .shop-product img,"
+            "body.family-ecommerce .shop-hero img{width:100%;height:auto}\n"
+            "@media (max-width:720px){body.family-ecommerce .shop-grid{grid-template-columns:1fr}}\n"
+        )
+        reference = REFERENCE_MEDIA["ecommerce"]
+        styles = reference / "styles.css"
+        if styles.is_file():
+            stylesheet += "\n" + styles.read_text(encoding="utf-8")
+        media_dir = public / "media"
+        media_dir.mkdir(parents=True, exist_ok=True)
+        source_media = reference / "media"
+        variant = chosen["variant"]
+        if source_media.is_dir():
+            for path in sorted(source_media.glob(f"{variant}-*.svg")):
+                (media_dir / path.name).write_bytes(path.read_bytes())
+    elif chosen:
+        reference = REFERENCE_MEDIA[chosen["family"]]
+        media_dir = public / "media"
+        source_media = reference / "media"
+        if source_media.is_dir():
+            media_dir.mkdir(parents=True, exist_ok=True)
+            variant = chosen["variant"]
+            for path in sorted(source_media.glob(f"{variant}-*.svg")):
+                (media_dir / path.name).write_bytes(path.read_bytes())
+        styles = reference / "styles.css"
+        if styles.is_file():
+            stylesheet += "\n" + styles.read_text(encoding="utf-8")
+    (public / "styles.css").write_text(stylesheet, encoding="utf-8")
     mark = str(branding.get("mark") or "A")[:2]
     (public / "mark.svg").write_text(_mark_svg(mark, palette), encoding="utf-8")
     return destination
@@ -722,6 +823,7 @@ def plan(
         if errors:
             continue
         assert isinstance(spec, dict)
+        spec = apply_reference(spec)
         presentation = out / "presentation"
         write_presentation(spec, presentation)
         spec = dict(spec)
@@ -774,13 +876,13 @@ def _prompt(requirement: str, context: dict, errors: list[str], previous: dict |
         "cookie is a short token such as shop.sid. layout is a short lowercase slug. mark is one letter.",
         "branding has theme, layout and mark. theme is one of: " + ", ".join(context["themes"]) + ".",
         "dataset uses categories and products for a catalog, resources and slots for reservations, and documents for papers.",
-        "Do not invent dataset keys. A catalog product image is /mark.svg.",
+        "Do not invent dataset keys. A catalog product image may be /mark.svg; the factory replaces that mark with a reference media file when the selected family has one.",
         "modules is a list of ids. Include every required dependency.",
         "Composable modules: " + modules + ".",
         "Unavailable modules: " + unavailable + ".",
         "acceptance is a list of strings.",
         "If catalog is selected, dataset needs categories and products. Each category needs slug, name and blurb. product.category is that slug.",
-        "Each product needs category, slug, name, summary, description, price_cents, stock and image /mark.svg.",
+        "Each product needs category, slug, name, summary, description, price_cents, stock and an image path.",
         "If the requirement mentions orders, select the orders module. If it mentions stock, select inventory.",
         "If the requirement mentions a profile, select settings.",
         "config.pricing is {\"mode\": \"variant\"} or {\"mode\": \"tier\"}. config.catalog.pricing_mode matches pricing.mode. config.inventory is {\"mode\": \"product\"}.",

@@ -4,6 +4,16 @@
 
 ### Added
 
+- Reference presentation for Custom generation. A composed specification
+  selects the closest reference family. Commerce catalogs reuse the ecommerce
+  storefront layout, family stylesheet, and product media. Product images that
+  were only `/mark.svg` are replaced with those media files. Healthcare and
+  banking themes reuse the matching landing and media when those assets exist.
+  The working reference applications are unchanged.
+  Risk: composed commerce still uses `/catalog` routes, so the Lumen `/shop`
+  pages are not copied verbatim. Tests: family selection, media assignment,
+  and planning presentation output.
+
 - Two console modes. The console offers Standard and Custom. Standard shows
   industry and reference-variant selection. Custom accepts a business
   requirement. The command line and API still accept `standard`, `variant`,
