@@ -91,6 +91,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `16-banking-fidelity.md` | Banking reference applications: variants, local report charts, and the mandatory Playwright gate |
 | `17-ecommerce-fidelity.md` | Ecommerce reference shops: Lumen, Keel and Folio, with the same Playwright gate |
 | `18-healthcare-fidelity.md` | Healthcare reference workspaces: Meridian, Aster and Helix, with the same Playwright gate |
+| `19-module-registry.md` | Module registry format and descriptions of the nine existing applications |
 
 ## Artifact and state model
 
@@ -3434,6 +3435,65 @@ Dockerfile still has its `HEALTHCHECK`.
 
 ---
 
+<!-- source: references/19-module-registry.md — Module registry -->
+
+# 19 — Module registry
+
+Milestone 1 of the composable application work. The registry describes modules and the nine
+existing applications. It does not generate labs. `new_lab.py`, the one-click panel,
+`build_challenge.py`, the validation gates and deploy are unchanged.
+
+## Files
+
+| Path | Role |
+|---|---|
+| `schemas/module-registry.schema.json` | Registry, module and application shape |
+| `assets/modules/registry.json` | Module catalog and the nine application descriptions |
+| `scripts/module_registry.py` | Validator used by the unit tests |
+
+## Module contract
+
+Each module declares an id, version, required modules, configuration fields, tables, routes,
+views and functional test names.
+
+- A table scope is `shared`, `workspace` or `runtime`. A table without one of those scopes is
+  rejected.
+- A route names its method, path and owning module.
+- An application selects modules. A missing required module, two modules claiming the same
+  method and path, or a configuration value outside the declared field is rejected.
+
+## Data scope in the current applications
+
+Shared tables are visible to every account in the lab: ecommerce catalog rows, and the clinic
+directory, appointment slots and laboratory tests. Workspace tables carry `org_id` and stay
+inside one signed-in account. Runtime tables are `orgs` and `users`, owned by the chassis.
+
+Appointment rows are workspace records. The active slot index is still lab-wide, which the
+scheduling description records by keeping slots shared.
+
+## Applications
+
+The registry lists Northgate, Harbourline, Marrow, Lumen, Keel, Folio, Meridian, Aster and
+Helix. Each description records the family, variant, product, home, layout, selected modules
+and challenge route. `generation` is `overlay`, which means the current family overlay still
+writes the lab.
+
+One-click generation still calls `new_lab.generate` with class, industry and difficulty, and
+still defaults to Northgate, Lumen and Meridian. The registry sits outside `assets/chassis`,
+so the chassis image hash stays the same.
+
+Banking serves notifications for every banking variant, including Marrow. Healthcare
+notifications are a Meridian page and have no mark-read route. Document list pages stay
+Meridian-only; Helix opens a document from a laboratory result. Variant guards remain in the
+current overlays.
+
+## Out of scope
+
+This milestone does not extract helpers, compose Reed Workshop, or start logistics or another
+family.
+
+---
+
 <!-- source: templates/challenge-brief.md -->
 
 # Challenge brief — `<CH-XXXX>`
@@ -5810,5 +5870,1526 @@ its intended difficulty. You are not being scored for the final campaign.
     "teardown_verified": { "type": "boolean" },
     "notes": { "type": "string" }
   }
+}
+```
+
+---
+
+<!-- source: schemas/module-registry.schema.json -->
+
+## schemas/module-registry.schema.json
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/vulnerable-website-factory/module-registry-1.0.schema.json",
+  "title": "Chassis module registry",
+  "description": "Describes reusable modules and the nine existing applications. Generation does not read this file yet.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "modules", "applications"],
+  "properties": {
+    "version": {"const": 1},
+    "modules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/module"}
+    },
+    "applications": {
+      "type": "array",
+      "minItems": 9,
+      "items": {"$ref": "#/$defs/application"}
+    }
+  },
+  "$defs": {
+    "scope": {"enum": ["shared", "workspace", "runtime"]},
+    "configField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"enum": ["integer", "string", "boolean"]},
+        "minimum": {"type": "integer"},
+        "maximum": {"type": "integer"},
+        "enum": {"type": "array", "minItems": 1},
+        "default": {}
+      }
+    },
+    "module": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "requires", "config", "tables", "routes", "views", "tests"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+        "version": {"type": "string", "minLength": 1},
+        "requires": {"type": "array", "items": {"type": "string"}},
+        "config": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/configField"}
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "scope"],
+            "properties": {
+              "name": {"type": "string", "minLength": 1},
+              "scope": {"$ref": "#/$defs/scope"}
+            }
+          }
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["method", "path", "owner"],
+            "properties": {
+              "method": {"enum": ["GET", "POST"]},
+              "path": {"type": "string", "pattern": "^/"},
+              "owner": {"type": "string"}
+            }
+          }
+        },
+        "views": {"type": "array", "items": {"type": "string"}},
+        "tests": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+      }
+    },
+    "application": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id", "family", "variant", "industry", "product", "home", "layout",
+        "modules", "config", "routes", "challenge", "generation"
+      ],
+      "properties": {
+        "id": {"type": "string"},
+        "family": {"enum": ["banking", "ecommerce", "healthcare"]},
+        "variant": {"type": "string"},
+        "industry": {"enum": ["banking", "ecommerce", "healthcare"]},
+        "product": {"type": "string"},
+        "home": {"type": "string", "pattern": "^/"},
+        "layout": {"type": "string"},
+        "modules": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "config": {"type": "object"},
+        "routes": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "challenge": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["route", "reserved_id"],
+          "properties": {
+            "route": {"type": "string", "pattern": "^/"},
+            "reserved_id": {"const": 1000}
+          }
+        },
+        "generation": {"const": "overlay"}
+      }
+    }
+  }
+}
+```
+
+---
+
+<!-- source: assets/modules/registry.json -->
+
+## assets/modules/registry.json
+
+```json
+{
+  "version": 1,
+  "modules": [
+    {
+      "id": "auth",
+      "version": "1",
+      "requires": [],
+      "config": {},
+      "tables": [
+        {
+          "name": "orgs",
+          "scope": "runtime"
+        },
+        {
+          "name": "users",
+          "scope": "runtime"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/login",
+          "owner": "auth"
+        },
+        {
+          "method": "POST",
+          "path": "/login",
+          "owner": "auth"
+        },
+        {
+          "method": "GET",
+          "path": "/register",
+          "owner": "auth"
+        },
+        {
+          "method": "POST",
+          "path": "/register",
+          "owner": "auth"
+        },
+        {
+          "method": "POST",
+          "path": "/logout",
+          "owner": "auth"
+        }
+      ],
+      "views": [
+        "login",
+        "register"
+      ],
+      "tests": [
+        "chassis-auth"
+      ]
+    },
+    {
+      "id": "listing",
+      "version": "1",
+      "requires": [],
+      "config": {
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        }
+      },
+      "tables": [],
+      "routes": [],
+      "views": [],
+      "tests": [
+        "family-list-pages"
+      ]
+    },
+    {
+      "id": "chart",
+      "version": "1",
+      "requires": [],
+      "config": {},
+      "tables": [],
+      "routes": [],
+      "views": [
+        "bar-chart"
+      ],
+      "tests": [
+        "family-report-chart"
+      ]
+    },
+    {
+      "id": "settings",
+      "version": "1",
+      "requires": [
+        "auth"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "settings",
+          "scope": "workspace"
+        },
+        {
+          "name": "profiles",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/settings",
+          "owner": "settings"
+        },
+        {
+          "method": "POST",
+          "path": "/settings",
+          "owner": "settings"
+        }
+      ],
+      "views": [
+        "settings"
+      ],
+      "tests": [
+        "fidelity-settings"
+      ]
+    },
+    {
+      "id": "activity",
+      "version": "1",
+      "requires": [
+        "auth"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "activity",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/activity",
+          "owner": "activity"
+        }
+      ],
+      "views": [
+        "activity"
+      ],
+      "tests": [
+        "fidelity-activity"
+      ]
+    },
+    {
+      "id": "notifications",
+      "version": "1",
+      "requires": [
+        "auth"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "activity",
+          "scope": "workspace"
+        },
+        {
+          "name": "notifications",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/notifications",
+          "owner": "notifications"
+        },
+        {
+          "method": "POST",
+          "path": "/notifications/read",
+          "owner": "notifications"
+        }
+      ],
+      "views": [
+        "notifications"
+      ],
+      "tests": [
+        "fidelity-notifications"
+      ]
+    },
+    {
+      "id": "reports",
+      "version": "1",
+      "requires": [
+        "auth",
+        "chart"
+      ],
+      "config": {},
+      "tables": [],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/reports",
+          "owner": "reports"
+        }
+      ],
+      "views": [
+        "reports"
+      ],
+      "tests": [
+        "fidelity-reports"
+      ]
+    },
+    {
+      "id": "accounts",
+      "version": "1",
+      "requires": [
+        "auth",
+        "listing"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "accounts",
+          "scope": "workspace"
+        },
+        {
+          "name": "ledger",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/accounts",
+          "owner": "accounts"
+        },
+        {
+          "method": "GET",
+          "path": "/accounts/:id",
+          "owner": "accounts"
+        }
+      ],
+      "views": [
+        "accounts",
+        "account"
+      ],
+      "tests": [
+        "fidelity-banking-accounts"
+      ]
+    },
+    {
+      "id": "payees",
+      "version": "1",
+      "requires": [
+        "auth",
+        "listing"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "payees",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/payees",
+          "owner": "payees"
+        },
+        {
+          "method": "POST",
+          "path": "/payees",
+          "owner": "payees"
+        }
+      ],
+      "views": [
+        "payees"
+      ],
+      "tests": [
+        "fidelity-banking-payees"
+      ]
+    },
+    {
+      "id": "transfers",
+      "version": "1",
+      "requires": [
+        "auth",
+        "accounts",
+        "payees"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "transfers",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/transfers",
+          "owner": "transfers"
+        },
+        {
+          "method": "POST",
+          "path": "/transfers",
+          "owner": "transfers"
+        },
+        {
+          "method": "POST",
+          "path": "/transfers/:id/confirm",
+          "owner": "transfers"
+        }
+      ],
+      "views": [
+        "transfers"
+      ],
+      "tests": [
+        "fidelity-banking-transfers"
+      ]
+    },
+    {
+      "id": "statements",
+      "version": "1",
+      "requires": [
+        "auth",
+        "listing"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "statements",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/statements",
+          "owner": "statements"
+        },
+        {
+          "method": "GET",
+          "path": "/statements/:id",
+          "owner": "statements"
+        },
+        {
+          "method": "GET",
+          "path": "/statements/:id/download",
+          "owner": "statements"
+        }
+      ],
+      "views": [
+        "statements",
+        "statement"
+      ],
+      "tests": [
+        "fidelity-banking-statements"
+      ]
+    },
+    {
+      "id": "payments",
+      "version": "1",
+      "requires": [
+        "auth",
+        "transfers"
+      ],
+      "config": {},
+      "tables": [],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/payments",
+          "owner": "payments"
+        },
+        {
+          "method": "GET",
+          "path": "/payments/:id/receipt",
+          "owner": "payments"
+        }
+      ],
+      "views": [
+        "payments",
+        "receipt"
+      ],
+      "tests": [
+        "fidelity-harbourline"
+      ]
+    },
+    {
+      "id": "facilities",
+      "version": "1",
+      "requires": [
+        "auth"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "facilities",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/facilities",
+          "owner": "facilities"
+        },
+        {
+          "method": "POST",
+          "path": "/facilities/:id/draw",
+          "owner": "facilities"
+        }
+      ],
+      "views": [
+        "facilities"
+      ],
+      "tests": [
+        "fidelity-marrow"
+      ]
+    },
+    {
+      "id": "catalog",
+      "version": "1",
+      "requires": [
+        "listing"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "categories",
+          "scope": "shared"
+        },
+        {
+          "name": "products",
+          "scope": "shared"
+        },
+        {
+          "name": "variants",
+          "scope": "shared"
+        },
+        {
+          "name": "price_tiers",
+          "scope": "shared"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/shop",
+          "owner": "catalog"
+        },
+        {
+          "method": "GET",
+          "path": "/catalog",
+          "owner": "catalog"
+        },
+        {
+          "method": "GET",
+          "path": "/discover",
+          "owner": "catalog"
+        },
+        {
+          "method": "GET",
+          "path": "/products/:slug",
+          "owner": "catalog"
+        }
+      ],
+      "views": [
+        "catalog",
+        "product",
+        "shop",
+        "discover"
+      ],
+      "tests": [
+        "fidelity-ecommerce-catalog"
+      ]
+    },
+    {
+      "id": "cart",
+      "version": "1",
+      "requires": [
+        "auth",
+        "catalog"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "carts",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/cart",
+          "owner": "cart"
+        },
+        {
+          "method": "POST",
+          "path": "/cart",
+          "owner": "cart"
+        },
+        {
+          "method": "POST",
+          "path": "/cart/:id/remove",
+          "owner": "cart"
+        }
+      ],
+      "views": [
+        "cart"
+      ],
+      "tests": [
+        "fidelity-ecommerce-cart"
+      ]
+    },
+    {
+      "id": "checkout",
+      "version": "1",
+      "requires": [
+        "auth",
+        "cart",
+        "catalog"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "orders",
+          "scope": "workspace"
+        },
+        {
+          "name": "order_lines",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/checkout",
+          "owner": "checkout"
+        },
+        {
+          "method": "POST",
+          "path": "/checkout",
+          "owner": "checkout"
+        }
+      ],
+      "views": [
+        "checkout"
+      ],
+      "tests": [
+        "fidelity-ecommerce-checkout"
+      ]
+    },
+    {
+      "id": "orders",
+      "version": "1",
+      "requires": [
+        "auth",
+        "listing",
+        "checkout"
+      ],
+      "config": {},
+      "tables": [],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/orders",
+          "owner": "orders"
+        },
+        {
+          "method": "GET",
+          "path": "/orders/:id",
+          "owner": "orders"
+        }
+      ],
+      "views": [
+        "orders",
+        "order"
+      ],
+      "tests": [
+        "fidelity-ecommerce-orders"
+      ]
+    },
+    {
+      "id": "wishlist",
+      "version": "1",
+      "requires": [
+        "auth",
+        "catalog"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "wishlists",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/wishlist",
+          "owner": "wishlist"
+        },
+        {
+          "method": "POST",
+          "path": "/wishlist",
+          "owner": "wishlist"
+        }
+      ],
+      "views": [
+        "wishlist"
+      ],
+      "tests": [
+        "fidelity-lumen"
+      ]
+    },
+    {
+      "id": "purchase-orders",
+      "version": "1",
+      "requires": [
+        "auth",
+        "checkout"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "purchase_orders",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/purchase-orders",
+          "owner": "purchase-orders"
+        },
+        {
+          "method": "POST",
+          "path": "/purchase-orders/:id/confirm",
+          "owner": "purchase-orders"
+        }
+      ],
+      "views": [
+        "purchase-orders"
+      ],
+      "tests": [
+        "fidelity-keel"
+      ]
+    },
+    {
+      "id": "library",
+      "version": "1",
+      "requires": [
+        "auth",
+        "checkout"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "licenses",
+          "scope": "workspace"
+        },
+        {
+          "name": "downloads",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/library",
+          "owner": "library"
+        },
+        {
+          "method": "GET",
+          "path": "/library/:id",
+          "owner": "library"
+        },
+        {
+          "method": "GET",
+          "path": "/library/:id/download",
+          "owner": "library"
+        },
+        {
+          "method": "GET",
+          "path": "/downloads",
+          "owner": "library"
+        }
+      ],
+      "views": [
+        "library",
+        "license",
+        "downloads"
+      ],
+      "tests": [
+        "fidelity-folio"
+      ]
+    },
+    {
+      "id": "directory",
+      "version": "1",
+      "requires": [
+        "auth",
+        "listing"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "departments",
+          "scope": "shared"
+        },
+        {
+          "name": "clinicians",
+          "scope": "shared"
+        },
+        {
+          "name": "patients",
+          "scope": "shared"
+        },
+        {
+          "name": "lab_tests",
+          "scope": "shared"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/patients",
+          "owner": "directory"
+        },
+        {
+          "method": "GET",
+          "path": "/patients/:mrn",
+          "owner": "directory"
+        },
+        {
+          "method": "GET",
+          "path": "/departments",
+          "owner": "directory"
+        }
+      ],
+      "views": [
+        "patients",
+        "patient",
+        "departments"
+      ],
+      "tests": [
+        "fidelity-aster-directory"
+      ]
+    },
+    {
+      "id": "lifecycle",
+      "version": "1",
+      "requires": [],
+      "config": {},
+      "tables": [],
+      "routes": [],
+      "views": [],
+      "tests": [
+        "tests/test_healthcare.py"
+      ]
+    },
+    {
+      "id": "scheduling",
+      "version": "1",
+      "requires": [
+        "auth",
+        "lifecycle"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "appointment_slots",
+          "scope": "shared"
+        },
+        {
+          "name": "appointments",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/appointments",
+          "owner": "scheduling"
+        },
+        {
+          "method": "POST",
+          "path": "/appointments",
+          "owner": "scheduling"
+        },
+        {
+          "method": "POST",
+          "path": "/appointments/:id/cancel",
+          "owner": "scheduling"
+        },
+        {
+          "method": "POST",
+          "path": "/appointments/:id/reschedule",
+          "owner": "scheduling"
+        },
+        {
+          "method": "GET",
+          "path": "/schedule",
+          "owner": "scheduling"
+        }
+      ],
+      "views": [
+        "appointments",
+        "schedule"
+      ],
+      "tests": [
+        "tests/test_healthcare.py",
+        "fidelity-meridian"
+      ]
+    },
+    {
+      "id": "records",
+      "version": "1",
+      "requires": [
+        "auth",
+        "listing"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "visit_notes",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/visit-notes",
+          "owner": "records"
+        },
+        {
+          "method": "GET",
+          "path": "/visit-notes/:id",
+          "owner": "records"
+        }
+      ],
+      "views": [
+        "records",
+        "visit-note"
+      ],
+      "tests": [
+        "fidelity-healthcare-records"
+      ]
+    },
+    {
+      "id": "documents",
+      "version": "1",
+      "requires": [
+        "auth"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "documents",
+          "scope": "workspace"
+        },
+        {
+          "name": "document_downloads",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/documents",
+          "owner": "documents"
+        },
+        {
+          "method": "GET",
+          "path": "/documents/:id",
+          "owner": "documents"
+        },
+        {
+          "method": "GET",
+          "path": "/documents/:id/download",
+          "owner": "documents"
+        }
+      ],
+      "views": [
+        "documents",
+        "document"
+      ],
+      "tests": [
+        "fidelity-meridian-documents"
+      ]
+    },
+    {
+      "id": "billing",
+      "version": "1",
+      "requires": [
+        "auth"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "bills",
+          "scope": "workspace"
+        },
+        {
+          "name": "prescriptions",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/billing",
+          "owner": "billing"
+        },
+        {
+          "method": "GET",
+          "path": "/prescriptions",
+          "owner": "billing"
+        }
+      ],
+      "views": [
+        "billing",
+        "prescriptions"
+      ],
+      "tests": [
+        "fidelity-meridian-billing"
+      ]
+    },
+    {
+      "id": "referrals",
+      "version": "1",
+      "requires": [
+        "auth",
+        "lifecycle",
+        "directory"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "referrals",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/referrals",
+          "owner": "referrals"
+        },
+        {
+          "method": "POST",
+          "path": "/referrals",
+          "owner": "referrals"
+        },
+        {
+          "method": "POST",
+          "path": "/referrals/:id/status",
+          "owner": "referrals"
+        }
+      ],
+      "views": [
+        "referrals"
+      ],
+      "tests": [
+        "fidelity-aster-referrals"
+      ]
+    },
+    {
+      "id": "laboratory",
+      "version": "1",
+      "requires": [
+        "auth",
+        "lifecycle",
+        "listing",
+        "directory"
+      ],
+      "config": {},
+      "tables": [
+        {
+          "name": "lab_orders",
+          "scope": "workspace"
+        },
+        {
+          "name": "specimens",
+          "scope": "workspace"
+        },
+        {
+          "name": "lab_results",
+          "scope": "workspace"
+        }
+      ],
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab-orders",
+          "owner": "laboratory"
+        },
+        {
+          "method": "POST",
+          "path": "/lab-orders",
+          "owner": "laboratory"
+        },
+        {
+          "method": "GET",
+          "path": "/lab-orders/:id",
+          "owner": "laboratory"
+        },
+        {
+          "method": "POST",
+          "path": "/lab-orders/:id/status",
+          "owner": "laboratory"
+        },
+        {
+          "method": "GET",
+          "path": "/specimens",
+          "owner": "laboratory"
+        },
+        {
+          "method": "POST",
+          "path": "/specimens/:id/status",
+          "owner": "laboratory"
+        },
+        {
+          "method": "GET",
+          "path": "/results",
+          "owner": "laboratory"
+        }
+      ],
+      "views": [
+        "lab-orders",
+        "lab-order",
+        "specimens",
+        "results"
+      ],
+      "tests": [
+        "fidelity-helix"
+      ]
+    }
+  ],
+  "applications": [
+    {
+      "id": "northgate",
+      "family": "banking",
+      "variant": "northgate",
+      "industry": "banking",
+      "product": "Northgate",
+      "home": "/overview",
+      "layout": "rail",
+      "modules": [
+        "auth",
+        "listing",
+        "chart",
+        "settings",
+        "activity",
+        "notifications",
+        "reports",
+        "accounts",
+        "payees",
+        "transfers",
+        "statements"
+      ],
+      "config": {
+        "listing": {
+          "page_size": 10
+        }
+      },
+      "routes": [
+        "/overview",
+        "/accounts",
+        "/payees",
+        "/transfers",
+        "/statements",
+        "/settings"
+      ],
+      "challenge": {
+        "route": "/statements",
+        "reserved_id": 1000
+      },
+      "generation": "overlay"
+    },
+    {
+      "id": "harbourline",
+      "family": "banking",
+      "variant": "harbourline",
+      "industry": "banking",
+      "product": "Harbourline",
+      "home": "/payments",
+      "layout": "top",
+      "modules": [
+        "auth",
+        "listing",
+        "chart",
+        "settings",
+        "activity",
+        "notifications",
+        "reports",
+        "accounts",
+        "payees",
+        "transfers",
+        "statements",
+        "payments"
+      ],
+      "config": {
+        "listing": {
+          "page_size": 10
+        }
+      },
+      "routes": [
+        "/payments",
+        "/payees",
+        "/transfers",
+        "/accounts",
+        "/statements"
+      ],
+      "challenge": {
+        "route": "/statements",
+        "reserved_id": 1000
+      },
+      "generation": "overlay"
+    },
+    {
+      "id": "marrow",
+      "family": "banking",
+      "variant": "marrow",
+      "industry": "banking",
+      "product": "Marrow Commercial",
+      "home": "/facilities",
+      "layout": "mast",
+      "modules": [
+        "auth",
+        "listing",
+        "chart",
+        "settings",
+        "activity",
+        "notifications",
+        "reports",
+        "accounts",
+        "payees",
+        "transfers",
+        "statements",
+        "facilities"
+      ],
+      "config": {
+        "listing": {
+          "page_size": 10
+        }
+      },
+      "routes": [
+        "/facilities",
+        "/accounts",
+        "/transfers",
+        "/statements",
+        "/notifications"
+      ],
+      "challenge": {
+        "route": "/statements",
+        "reserved_id": 1000
+      },
+      "generation": "overlay"
+    },
+    {
+      "id": "lumen",
+      "family": "ecommerce",
+      "variant": "lumen",
+      "industry": "ecommerce",
+      "product": "Lumen Atelier",
+      "home": "/shop",
+      "layout": "storefront",
+      "modules": [
+        "auth",
+        "listing",
+        "chart",
+        "settings",
+        "reports",
+        "catalog",
+        "cart",
+        "checkout",
+        "orders",
+        "wishlist"
+      ],
+      "config": {
+        "listing": {
+          "page_size": 8
+        }
+      },
+      "routes": [
+        "/shop",
+        "/wishlist",
+        "/cart",
+        "/checkout",
+        "/orders",
+        "/settings"
+      ],
+      "challenge": {
+        "route": "/orders",
+        "reserved_id": 1000
+      },
+      "generation": "overlay"
+    },
+    {
+      "id": "keel",
+      "family": "ecommerce",
+      "variant": "keel",
+      "industry": "ecommerce",
+      "product": "Keel Trade",
+      "home": "/catalog",
+      "layout": "trade",
+      "modules": [
+        "auth",
+        "listing",
+        "chart",
+        "settings",
+        "reports",
+        "catalog",
+        "cart",
+        "checkout",
+        "orders",
+        "purchase-orders"
+      ],
+      "config": {
+        "listing": {
+          "page_size": 8
+        }
+      },
+      "routes": [
+        "/catalog",
+        "/cart",
+        "/checkout",
+        "/purchase-orders",
+        "/orders",
+        "/settings"
+      ],
+      "challenge": {
+        "route": "/orders",
+        "reserved_id": 1000
+      },
+      "generation": "overlay"
+    },
+    {
+      "id": "folio",
+      "family": "ecommerce",
+      "variant": "folio",
+      "industry": "ecommerce",
+      "product": "Folio Market",
+      "home": "/discover",
+      "layout": "gallery",
+      "modules": [
+        "auth",
+        "listing",
+        "chart",
+        "settings",
+        "reports",
+        "catalog",
+        "cart",
+        "checkout",
+        "orders",
+        "library"
+      ],
+      "config": {
+        "listing": {
+          "page_size": 8
+        }
+      },
+      "routes": [
+        "/discover",
+        "/library",
+        "/cart",
+        "/checkout",
+        "/downloads",
+        "/settings"
+      ],
+      "challenge": {
+        "route": "/orders",
+        "reserved_id": 1000
+      },
+      "generation": "overlay"
+    },
+    {
+      "id": "meridian",
+      "family": "healthcare",
+      "variant": "meridian",
+      "industry": "healthcare",
+      "product": "Meridian Health",
+      "home": "/appointments",
+      "layout": "portal",
+      "modules": [
+        "auth",
+        "listing",
+        "chart",
+        "settings",
+        "activity",
+        "notifications",
+        "reports",
+        "lifecycle",
+        "scheduling",
+        "records",
+        "documents",
+        "billing"
+      ],
+      "config": {
+        "listing": {
+          "page_size": 8
+        }
+      },
+      "routes": [
+        "/appointments",
+        "/visit-notes",
+        "/documents",
+        "/billing",
+        "/settings"
+      ],
+      "challenge": {
+        "route": "/visit-notes",
+        "reserved_id": 1000
+      },
+      "generation": "overlay"
+    },
+    {
+      "id": "aster",
+      "family": "healthcare",
+      "variant": "aster",
+      "industry": "healthcare",
+      "product": "Aster Clinical",
+      "home": "/patients",
+      "layout": "clinic",
+      "modules": [
+        "auth",
+        "listing",
+        "chart",
+        "settings",
+        "activity",
+        "reports",
+        "directory",
+        "lifecycle",
+        "scheduling",
+        "records",
+        "referrals"
+      ],
+      "config": {
+        "listing": {
+          "page_size": 8
+        }
+      },
+      "routes": [
+        "/patients",
+        "/schedule",
+        "/referrals",
+        "/appointments",
+        "/visit-notes"
+      ],
+      "challenge": {
+        "route": "/visit-notes",
+        "reserved_id": 1000
+      },
+      "generation": "overlay"
+    },
+    {
+      "id": "helix",
+      "family": "healthcare",
+      "variant": "helix",
+      "industry": "healthcare",
+      "product": "Helix Diagnostics",
+      "home": "/lab-orders",
+      "layout": "lab",
+      "modules": [
+        "auth",
+        "listing",
+        "chart",
+        "settings",
+        "activity",
+        "reports",
+        "directory",
+        "lifecycle",
+        "records",
+        "documents",
+        "laboratory"
+      ],
+      "config": {
+        "listing": {
+          "page_size": 8
+        }
+      },
+      "routes": [
+        "/lab-orders",
+        "/specimens",
+        "/results",
+        "/activity",
+        "/settings"
+      ],
+      "challenge": {
+        "route": "/visit-notes",
+        "reserved_id": 1000
+      },
+      "generation": "overlay"
+    }
+  ]
 }
 ```
