@@ -88,6 +88,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `24-application-planning.md` | Local planner that turns a business requirement into a composition specification |
 | `25-factory-integration.md` | Standard, reference-variant and AI-composed generation in the factory |
 | `26-alpha-acceptance.md` | Internal alpha acceptance results, limitations and operating notes |
+| `27-alpha-stabilization.md` | Standard generation timings, custom presentation gap, and the proposed two-mode interface |
 
 ## Artifact and state model
 

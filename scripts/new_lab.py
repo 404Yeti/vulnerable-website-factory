@@ -631,6 +631,12 @@ def _healthcare_spec(vuln_class: str, difficulty: str, ctx: dict[str, str]) -> d
     }
 
 
+def _validation_python() -> str:
+    import build_challenge
+
+    return build_challenge.fidelity_python()
+
+
 def agent_prompt(lab: Path) -> str:
     """The build prompt for a generated lab: only the work that is left, with exact paths."""
     meta = json.loads((lab / "artifacts" / "lab.json").read_text(encoding="utf-8"))
@@ -690,14 +696,14 @@ def agent_prompt(lab: Path) -> str:
            "(Content-Disposition: attachment), never run."
            if meta["class"] == "V09" else ""),
         "",
-        "DONE WHEN both pass (run them and fix until they do):",
-        f"  python3 {ROOT / 'scripts' / 'check_lab.py'} {lab_abs}",
-        f"  python3 {ROOT / 'scripts' / 'verify_lab.py'} {lab_abs}",
-        *(
-            [f"  python3 {ROOT / 'scripts' / 'check_fidelity.py'} --url http://127.0.0.1:3000 --out {lab_abs}/artifacts/fidelity --lab {lab_abs}"]
-            if meta["industry"] in {"banking", "ecommerce", "healthcare"} else []
-        ),
-        "Report the two results briefly.",
+        "DONE WHEN the lab files are in place. The factory runs the mandatory gates with its configured "
+        f"validation Python ({_validation_python()}): check_lab.py and verify_lab.py"
+        + (
+            ", then check_fidelity.py"
+            if meta["industry"] in {"banking", "ecommerce", "healthcare"} else ""
+        )
+        + ". Do not rerun those gates and do not create a temporary Python environment.",
+        "Report the files you changed.",
     ]
     return "\n".join(lines)
 

@@ -105,6 +105,7 @@ class EcommerceSpecTests(unittest.TestCase):
         self.assertIn("already a complete ecommerce product", prompt)
         self.assertIn("Do not edit Dockerfile", prompt)
         self.assertIn("check_fidelity.py", prompt)
+        self.assertIn("Do not rerun those gates", prompt)
         self.assertNotIn("Rewrite the landing copy", prompt)
 
     def test_catalog_copy_and_stock_stay_consistent(self) -> None:

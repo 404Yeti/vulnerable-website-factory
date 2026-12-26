@@ -4,6 +4,72 @@
 
 ### Added
 
+- Custom storefront presentation. A commerce catalog needs four categories and
+  24 to 36 products. Header and shop navigation keep readable contrast against
+  the reference family stylesheet. The landing hero uses the application
+  wordmark, category list and featured products instead of an empty banner.
+  Product art follows the category when a matching reference image is absent.
+  The catalog toolbar follows the reference storefront, and the first page
+  shows eight products. The functional check rejects low header contrast, an
+  empty hero banner, identical featured images, and a sparse catalog page.
+  Risk: a planner that returns a thin catalog is asked to correct it, and a
+  catalog outside 24 to 36 products is not composed. Tests: presentation
+  acceptance and the planning fixture catalog.
+
+- Custom presentation acceptance. A commerce catalog needs at least three
+  categories and six products, with descriptions, summaries, and distinct
+  product images. A reference product image is reused only when its name
+  matches the product. Other products get a generated illustration labeled
+  with the product name. The composed landing uses the application wordmark
+  instead of the reference logo. A one-product catalog that uses only `/mark.svg` is rejected
+  before composition. Healthcare and finance plans must use the matching
+  reference family. The functional check fails a commerce landing or catalog
+  that has no featured products or product media. Plans without a catalog are
+  unchanged.
+  Risk: a planner that returns a thin catalog is asked to correct it, and a
+  catalog that stays thin is not composed. Tests: presentation acceptance,
+  family selection, and the planning fixture catalog.
+
+- Reference presentation for Custom generation. A composed specification
+  selects the closest reference family. Commerce catalogs reuse the ecommerce
+  storefront layout, family stylesheet, and product media. Product images that
+  were only `/mark.svg` are replaced with those media files. Healthcare and
+  banking themes reuse the matching landing and media when those assets exist.
+  The working reference applications are unchanged.
+  Risk: composed commerce still uses `/catalog` routes, so the Lumen `/shop`
+  pages are not copied verbatim. Tests: family selection, media assignment,
+  and planning presentation output.
+
+- Two console modes. The console offers Standard and Custom. Standard shows
+  industry and reference-variant selection. Custom accepts a business
+  requirement. The command line and API still accept `standard`, `variant`,
+  and `composed`. `custom` is an alias for `composed`. A Standard request that
+  names a variant uses the existing variant path.
+  Risk: older console bookmarks that posted `variant` or `composed` still work
+  through the API. Tests: console labels, custom alias, and Standard variant
+  selection.
+
+- Standard stage timing. A chassis build records environment setup, chassis
+  cache utilization, generation, agent time, retries, changed files, factory
+  verification and total seconds in `timing.json`. The agent prompt points at
+  the configured validation Python and leaves the mandatory gates to the
+  factory, so the agent does not install a temporary Playwright environment or
+  rerun those gates. Composed public deployment is disabled again: `--deploy`
+  exits before planning, and the console composed command does not deploy.
+  Risk: an operator who expected a composed Cloudflare URL will get a local
+  accepted lab only. Tests: timing helpers, prompt gate ownership, composed
+  deploy refusal, factory mode commands.
+
+- Alpha stabilization findings. Standard and custom generation were measured
+
+- Alpha stabilization findings. Standard and custom generation were measured
+  and compared with the reference applications. The findings, the proposed
+  two-mode interface, and the acceptance plan are in
+  `references/27-alpha-stabilization.md`. No generation path was changed.
+  Risk: the operator's 900-second Standard log was not available, so the agent
+  stage of that run is not split. Tests: stage timings on a finished Lumen lab;
+  package tests after the findings document was added.
+
 - Alpha acceptance. The factory was evaluated as an internal alpha after the
   factory-integration merge. Standard defaults, reference variants, composed
   generation, fail-closed gates, fidelity suites and stage timings are recorded

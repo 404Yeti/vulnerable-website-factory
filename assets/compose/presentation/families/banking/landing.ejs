@@ -1,0 +1,11 @@
+<%- include('partials/head', { title: brand.tagline || brand.product }) %>
+<section class="hero">
+  <p class="shop-kicker"><%= brand.product %></p>
+  <h1><%= brand.tagline || brand.product %></h1>
+  <p class="lead"><%= brand.product %> keeps the account workspace inside this application. Transfers stay simulated.</p>
+  <div class="cluster">
+    <% if (registration) { %><a class="btn btn--primary" href="/register">Open a workspace</a><% } %>
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+  </div>
+</section>
+<%- include('partials/foot') %>

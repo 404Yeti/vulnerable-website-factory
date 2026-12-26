@@ -1,0 +1,12 @@
+<%- include('partials/head', { title: brand.tagline || brand.product }) %>
+<section class="care-hero">
+  <p class="care-kicker"><%= brand.product %></p>
+  <h1><%= brand.tagline || brand.product %></h1>
+  <p><%= brand.product %> keeps the account workspace on the stored records for this application.</p>
+  <img src="/media/<%= brand.variant %>-banner.svg" alt="">
+  <div class="cluster">
+    <% if (registration) { %><a class="btn btn--primary" href="/register">Create an account</a><% } %>
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+  </div>
+</section>
+<%- include('partials/foot') %>

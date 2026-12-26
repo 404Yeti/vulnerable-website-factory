@@ -7,8 +7,8 @@ generation run only when selected explicitly.
 
 A composed application is a functional chassis lab. It is not a coverage-matrix
 challenge cell. Successful composed runs stay out of `coverage/registry.json`.
-Composed deployment stays disabled until end-to-end acceptance testing and an
-explicit approval.
+A composed build that passes the functional check stays local. `--deploy`
+exits before planning until acceptance testing enables composed deployment.
 
 ## Modes
 
@@ -20,19 +20,26 @@ explicit approval.
 
 Standard mode rejects `--variant` and a business requirement. Variant mode
 requires a known variant and rejects a variant from another industry. Composed
-mode requires a requirement. `--deploy` in composed mode exits before planning.
+mode requires a requirement. `--deploy` exits before planning. A failed plan,
+validation, image build or functional check does not register the lab.
 
 The console keeps the same default button. Generation starts on Standard.
-Advanced composition options stay collapsed until variant or composed mode is
-selected. Composed mode asks for a business requirement, hides the challenge
-selectors, and labels the button **Build composed app**. The activity log prints
-planning, specification validation, composition, image building and functional
-testing.
+Standard shows industry and reference-variant selection. Custom asks for a
+business requirement, hides the challenge selectors, and labels the button
+**Build**. The activity log prints planning, specification validation,
+composition, image building and functional testing. Custom deployment stays
+disabled.
 
 ## Fail-closed gates
 
 Every composed specification is validated before composition. The planner may
-ask for a bounded correction. A copied demonstration record name is rejected.
+ask for a bounded correction. A commerce catalog with fewer than four
+categories or fewer than 24 products, more than 36 products, repeated product
+images, or only the shared mark image, is rejected. Generated product art must
+follow the product category. The functional check also rejects a storefront
+header whose brand text fails contrast, an empty hero banner, fewer than six
+featured products, and a catalog page with fewer than six cards.
+A copied demonstration record name is rejected.
 An unsupported requirement, including monthly fees, stored cards or subscription
 renewal, is recorded as unsupported and is not composed. A planner timeout, an
 invalid specification, a failed image build or a failed functional check stops
@@ -107,8 +114,8 @@ Harbourline, Marrow, Lumen, Keel, Folio, Meridian, Aster and Helix.
 
 ## Known limitations
 
-- Composed deployment stays disabled. A composed lab is not registered as a
-  challenge and is not opened on a tunnel by this milestone.
+- A composed lab is not registered as a challenge. `--deploy` exits before
+  planning, so a passing composed lab is not stood up or opened on Cloudflare.
 - The local evaluation model still needs a placeholder shape. It invents record
   names, and Cedar Yard needed corrections before orders were selected.
 - Quiet Rooms, Northline Bikes and Cedar Yard used the layout slug `dashboard`.
@@ -137,5 +144,6 @@ reviewed, an acceptance pass should:
 6. Re-run the nine reference fidelity suites.
 7. Leave composed deployment disabled unless that acceptance pass is approved.
 
-The acceptance results are in `references/26-alpha-acceptance.md`. Composed
-deployment stayed disabled after that pass.
+The acceptance results are in `references/26-alpha-acceptance.md`. That pass
+left composed deployment disabled. Composed `--deploy` still exits before
+planning.

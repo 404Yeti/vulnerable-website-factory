@@ -1,0 +1,37 @@
+<%- include('partials/head', { title: brand.tagline || brand.product }) %>
+<section class="shop-hero">
+  <img src="/media/wordmark.svg" alt="<%= brand.product %>" width="240" height="48">
+  <p class="shop-kicker"><%= brand.product %></p>
+  <h1><%= brand.tagline || brand.product %></h1>
+  <p class="lead">Browse the current parts list. Prices and stock come from the catalog. Checkout is simulated.</p>
+  <div class="cluster">
+    <% if (registration) { %><a class="btn btn--primary" href="/register">Create an account</a><% } %>
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+    <% if (user) { %><a href="/catalog">Browse the catalog</a><% } %>
+  </div>
+</section>
+<% if (typeof categories !== 'undefined' && categories && categories.length) { %>
+<nav class="shop-categories shop-categories--cards" aria-label="Categories">
+  <% categories.forEach(function (item) { %>
+    <% if (user) { %><a href="/catalog?category=<%= item.slug %>"><% } else { %><span><% } %>
+      <strong><%= item.name %></strong>
+      <span><%= item.blurb %></span>
+    <% if (user) { %></a><% } else { %></span><% } %>
+  <% }) %>
+</nav>
+<% } %>
+<% if (featured && featured.length) { %>
+<section class="shop-grid shop-featured">
+  <% featured.forEach(function (row) { %>
+    <article class="shop-card">
+      <% if (user) { %><a href="/catalog/<%= row.slug %>"><% } %>
+        <img src="<%= row.image %>" alt="<%= row.name %>" width="640" height="480">
+        <h2><%= row.name %></h2>
+      <% if (user) { %></a><% } %>
+      <p><%= row.category_name %> · <%= money(row.price_cents) %></p>
+      <p><%= row.summary %></p>
+    </article>
+  <% }) %>
+</section>
+<% } %>
+<%- include('partials/foot') %>

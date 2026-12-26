@@ -20,6 +20,48 @@ FACTORY_WEB = ROOT / "scripts" / "factory_web.py"
 NEW_LAB = ROOT / "scripts" / "new_lab.py"
 
 
+def _shop_products() -> list[dict]:
+    rows = [
+        ("drivetrain", "chain-11", "Eleven speed chain", "Road chain for an eleven speed cassette.", "A nickel chain sized for the shop road group.", 2400, 3),
+        ("drivetrain", "cassette-11", "Eleven speed cassette", "Road cassette with a wide climbing range.", "A steel cassette for the same eleven speed group.", 6800, 2),
+        ("drivetrain", "chain-12", "Twelve speed chain", "Road chain for a twelve speed cassette.", "A narrow chain for the shop twelve speed group.", 2900, 4),
+        ("drivetrain", "cassette-12", "Twelve speed cassette", "Twelve speed cassette for steep climbs.", "A steel cassette with a bailout climbing cog.", 8200, 2),
+        ("drivetrain", "chainring-50", "Fifty tooth chainring", "Outer chainring for a compact crank.", "An aluminium chainring for steady road cadence.", 3600, 5),
+        ("drivetrain", "quick-link", "Chain quick link", "Reusable link for an eleven speed chain.", "A steel quick link for trailside chain repairs.", 700, 12),
+        ("brakes", "pad-road", "Road brake pad", "Replacement pad for a road caliper.", "A resin pad pair for dry road descents.", 1800, 8),
+        ("brakes", "rotor-160", "One sixty rotor", "Six bolt rotor for a road disc.", "A steel rotor sized for the shop disc frames.", 3200, 4),
+        ("brakes", "pad-wet", "Wet weather brake pad", "Pad compound for rainy road descents.", "A metallic pad pair for wet braking.", 2100, 7),
+        ("brakes", "rotor-140", "One forty rotor", "Smaller rotor for a lighter front wheel.", "A steel rotor for frames that clear one forty.", 2800, 3),
+        ("brakes", "cable-brake", "Road brake cable", "Stainless cable for a road caliper.", "A coated brake cable with a sealed housing end.", 1100, 9),
+        ("brakes", "housing-brake", "Brake cable housing", "Compressionless housing for road brakes.", "A length of housing cut for the shop road frames.", 1400, 6),
+        ("wheels", "tire-28", "Twenty eight tire", "Clincher tire for a daily road wheel.", "A puncture resistant tire for mixed city roads.", 4100, 6),
+        ("wheels", "tube-28", "Road inner tube", "Spare tube for a twenty eight tire.", "A butyl tube with a removable valve core.", 900, 10),
+        ("wheels", "tire-25", "Twenty five tire", "Narrow clincher for a fast road wheel.", "A supple tire for dry training roads.", 4500, 4),
+        ("wheels", "rim-tape", "Tubeless rim tape", "Tape for a tubeless ready road rim.", "A roll of tape sized for the shop road rims.", 1200, 8),
+        ("wheels", "spoke-kit", "Replacement spoke kit", "Spokes and nipples for a road wheel.", "A spoke kit for rebuilding a loose road wheel.", 1600, 5),
+        ("wheels", "valve-ext", "Valve extender", "Extender for a deep section road rim.", "A threaded extender for the shop deep rims.", 800, 11),
+        ("cockpit", "bar-tape", "Cork bar tape", "Tape for a drop handlebar.", "A cork tape pair for the shop road bars.", 1900, 7),
+        ("cockpit", "stem-100", "One hundred stem", "Stem for a road handlebar.", "An aluminium stem for the shop endurance frames.", 3400, 3),
+        ("cockpit", "saddle-road", "Road endurance saddle", "Saddle for longer training rides.", "A padded saddle for the shop endurance builds.", 5200, 4),
+        ("cockpit", "grip-bar", "Bar end plugs", "Plugs for a drop handlebar.", "A pair of plugs for finished road bar tape.", 400, 14),
+        ("cockpit", "pedal-road", "Road clipless pedal", "Pedal for a three bolt road shoe.", "A clipless pedal pair for the shop road bikes.", 6100, 2),
+        ("cockpit", "seatpost-27", "Twenty seven seatpost", "Seatpost for the shop road frames.", "An aluminium seatpost for the endurance frames.", 2700, 5),
+    ]
+    return [
+        {
+            "category": category,
+            "slug": slug,
+            "name": name,
+            "summary": summary,
+            "description": description,
+            "price_cents": price,
+            "stock": stock,
+            "image": "/mark.svg",
+        }
+        for category, slug, name, summary, description, price, stock in rows
+    ]
+
+
 def shop_spec() -> dict:
     return {
         "id": "northline-bikes",
@@ -72,17 +114,13 @@ def shop_spec() -> dict:
         "dataset_requirements": ["categories", "products"],
         "acceptance": ["A rider can place a simulated parts order", "Another account cannot read that order"],
         "dataset": {
-            "categories": [{"slug": "drivetrain", "name": "Drivetrain", "blurb": "Chains and cassettes."}],
-            "products": [{
-                "category": "drivetrain",
-                "slug": "chain-11",
-                "name": "Eleven speed chain",
-                "summary": "Road chain for an eleven speed cassette.",
-                "description": "A nickel chain sized for the shop road group.",
-                "price_cents": 2400,
-                "stock": 3,
-                "image": "/mark.svg",
-            }],
+            "categories": [
+                {"slug": "drivetrain", "name": "Drivetrain", "blurb": "Chains and cassettes."},
+                {"slug": "brakes", "name": "Brakes", "blurb": "Pads and rotors."},
+                {"slug": "wheels", "name": "Wheels", "blurb": "Rims and tires."},
+                {"slug": "cockpit", "name": "Cockpit", "blurb": "Bars, stems and contact points."},
+            ],
+            "products": _shop_products(),
         },
     }
 
@@ -274,7 +312,76 @@ class PlanningLoopTests(unittest.TestCase):
                 presentation = ROOT / presentation
             self.assertTrue((presentation / "views" / "catalog.ejs").is_file())
             self.assertTrue((presentation / "public" / "styles.css").is_file())
+            self.assertEqual(spec["branding"]["family"], "ecommerce")
+            self.assertEqual(spec["branding"]["variant"], "lumen")
+            catalog = (presentation / "views" / "catalog.ejs").read_text(encoding="utf-8")
+            landing = (presentation / "views" / "landing.ejs").read_text(encoding="utf-8")
+            self.assertIn("shop-card", catalog)
+            self.assertIn("shop-featured", landing)
+            self.assertTrue((presentation / "public" / "media" / "lumen-banner.svg").is_file())
+            self.assertTrue((presentation / "public" / "media" / "wordmark.svg").is_file())
+            self.assertNotIn("Lumen Atelier", (presentation / "public" / "media" / "wordmark.svg").read_text(encoding="utf-8"))
+            image = spec["dataset"]["products"][0]["image"]
+            self.assertTrue(image.startswith("/media/"))
+            self.assertNotEqual(image, "/mark.svg")
+            self.assertTrue((presentation / "public" / image.lstrip("/")).is_file())
+            illustration = (presentation / "public" / image.lstrip("/")).read_text(encoding="utf-8")
+            self.assertNotIn('r="78"', illustration)
+            self.assertIn("data-motif=", illustration)
+            stylesheet = (presentation / "public" / "styles.css").read_text(encoding="utf-8")
+            self.assertIn("variant-lumen .brand", stylesheet)
+            self.assertNotIn("shop-hero img{width:100%", stylesheet)
+            matched = plan_app.apply_reference({
+                **shop_spec(),
+                "dataset": {
+                    **shop_spec()["dataset"],
+                    "products": [{
+                        **shop_spec()["dataset"]["products"][0],
+                        "name": "Ash serving board",
+                        "slug": "ash-serving-board",
+                        "image": "/mark.svg",
+                    }, *shop_spec()["dataset"]["products"][1:]],
+                },
+            })
+            self.assertEqual(matched["dataset"]["products"][0]["image"], "/media/lumen-ash-serving-board.svg")
             self.assertEqual(compose_app.validate_spec(spec, compose_app.load_registry()), [])
+
+    def test_thin_commerce_catalog_fails_presentation_acceptance(self) -> None:
+        spec = shop_spec()
+        spec["dataset"]["categories"] = spec["dataset"]["categories"][:1]
+        spec["dataset"]["products"] = spec["dataset"]["products"][:1]
+        errors = plan_app.presentation_errors(spec)
+        self.assertTrue(any("4 categories" in item for item in errors))
+        self.assertTrue(any("24 products" in item for item in errors))
+        sparse = shop_spec()
+        sparse["dataset"]["products"] = sparse["dataset"]["products"][:6]
+        self.assertTrue(any("24 products" in item for item in plan_app.presentation_errors(sparse)))
+        rich = plan_app.apply_reference(shop_spec())
+        self.assertEqual(plan_app.presentation_errors(rich), [])
+        self.assertEqual(plan_app.presentation_errors(studio_spec()), [])
+        self.assertEqual(plan_app.family_presentation_errors(studio_spec()), [])
+        health = studio_spec()
+        health["branding"]["theme"] = "health"
+        health = plan_app.apply_reference(health)
+        self.assertTrue(any("2 resources" in item for item in plan_app.family_presentation_errors(health)))
+        health["dataset"]["resources"].append({"name": "West room", "kind": "studio", "location": "Court"})
+        health["dataset"]["documents"].append({
+            "title": "Visit notes",
+            "reference": "QR-NOTES",
+            "issued_at": "2026-06-02 09:00",
+            "body": "Bring the appointment card.",
+        })
+        self.assertEqual(plan_app.family_presentation_errors(health), [])
+
+    def test_reference_selection_follows_the_closest_family(self) -> None:
+        shop = shop_spec()
+        self.assertEqual(plan_app.select_reference(shop), {"family": "ecommerce", "variant": "lumen"})
+        shop["config"]["pricing"]["mode"] = "tier"
+        shop["config"]["catalog"]["pricing_mode"] = "tier"
+        self.assertEqual(plan_app.select_reference(shop)["variant"], "keel")
+        studio = studio_spec()
+        studio["branding"]["theme"] = "health"
+        self.assertEqual(plan_app.select_reference(studio), {"family": "healthcare", "variant": "meridian"})
 
     def test_unsupported_requirement_is_recorded_without_inventing_a_module(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

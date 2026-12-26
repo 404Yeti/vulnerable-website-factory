@@ -230,11 +230,13 @@ CLI owns your credentials), and the console and pipeline read it automatically. 
 "Next" line previews what the matrix will pick. A banner at the top shows whether your AI is
 connected, and the live tunnel URL appears in the page when the lab is up.
 
-Generation stays on **Standard** unless **Reference variant** or **AI composed** is selected.
-Standard keeps the current defaults. Variant mode builds one existing application. Composed
-mode asks for a business requirement, then plans, validates, composes and functionally tests
-the lab. Composed deployment stays disabled. See `references/25-factory-integration.md`
-and the alpha acceptance notes in `references/26-alpha-acceptance.md`.
+The console offers **Standard** and **Custom**. Standard keeps the coverage-cell defaults and
+can pin an industry and a reference variant. Custom asks for a business requirement, then
+plans, validates, composes and functionally tests the application. The command line still
+accepts `--mode standard`, `--mode variant`, `--mode composed`, and `--mode custom` as an
+alias for composed. Custom public deployment stays disabled. Standard builds write
+`timing.json` with setup, agent, retry, verify and total seconds. See
+`references/25-factory-integration.md` and `references/27-alpha-stabilization.md`.
 
 ```bash
 scripts/factory_setup.py          # once, to connect your AI (see above)

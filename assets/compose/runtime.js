@@ -68,6 +68,9 @@ module.exports = function composeRuntime(spec) {
       theme: spec.branding.theme,
       layout: spec.branding.layout || '',
       mark: spec.branding.mark || '',
+      family: spec.branding.family || '',
+      variant: spec.branding.variant || '',
+      navStyle: spec.branding.nav_style || '',
       footer: spec.identity.tagline || '',
     },
     cookieName: spec.identity.cookie || 'app.sid',
@@ -90,6 +93,17 @@ module.exports = function composeRuntime(spec) {
         if (has(spec, 'activity')) activity.recordHealthcare(db, orgId, kind, summary, stamp);
         if (has(spec, 'notifications')) notifications.notifyHealthcare(db, orgId, summary, stamp);
       }
+
+      router.get('/', (req, res) => {
+        if (!has(spec, 'catalog') || !tableExists(db, 'products')) return res.render('landing');
+        const featured = db.prepare(
+          `SELECT p.slug, p.name, p.summary, p.price_cents, p.image, c.name AS category_name
+           FROM products p JOIN categories c ON c.id = p.category_id
+           ORDER BY p.name LIMIT 6`
+        ).all();
+        const categories = db.prepare('SELECT slug, name, blurb FROM categories ORDER BY name').all();
+        return res.render('landing', { featured, categories });
+      });
 
       if (has(spec, 'auth') && serves(spec, 'GET', '/dashboard')) {
         router.get('/dashboard', requireAuth, (req, res) => {

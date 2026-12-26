@@ -19,6 +19,11 @@ Stages:
   6. register    append/promote a row in coverage/registry.json (so the next selection accounts for it)
   7. deploy      scripts/run-lab.sh [--tunnel] (optional)
 
+Chassis builds write <workdir>/timing.json with setup, cache, agent, retry,
+verification and total seconds. The factory keeps the mandatory gates; the
+agent prompt uses the configured validation Python and does not ask the agent
+to reinstall that environment.
+
 Examples:
   # plan only: choose the cell and write the prompt, do nothing else
   scripts/build_challenge.py --workdir runs --dry-run
@@ -35,6 +40,7 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shlex
@@ -279,11 +285,79 @@ def _interpreter_has_playwright(python: str) -> bool:
 
 
 def fidelity_python() -> str:
-    candidates = [sys.executable, "/tmp/pw/bin/python", shutil.which("python3") or ""]
+    candidates = [
+        sys.executable,
+        str(ROOT / ".venv" / "bin" / "python"),
+        shutil.which("python3") or "",
+        "/tmp/pw/bin/python",
+    ]
     for python in candidates:
-        if _interpreter_has_playwright(python):
+        if python and _interpreter_has_playwright(python):
             return python
     return sys.executable
+
+
+def _lab_snapshot(lab_dir: Path) -> dict[str, str]:
+    snapshot: dict[str, str] = {}
+    if not lab_dir.is_dir():
+        return snapshot
+    for path in sorted(lab_dir.rglob("*")):
+        if not path.is_file() or any(part in _SKIP_DIRS for part in path.parts):
+            continue
+        if "artifacts" in path.parts and path.suffix in {".png", ".json"}:
+            continue
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        snapshot[path.relative_to(lab_dir).as_posix()] = digest
+    return snapshot
+
+
+def _changed_files(before: dict[str, str], after: dict[str, str]) -> dict[str, list[str]]:
+    added = sorted(path for path in after if path not in before)
+    removed = sorted(path for path in before if path not in after)
+    modified = sorted(path for path in after if path in before and before[path] != after[path])
+    return {"added": added, "modified": modified, "removed": removed}
+
+
+def _write_timing(workdir: Path, record: dict) -> None:
+    workdir.mkdir(parents=True, exist_ok=True)
+    (workdir / "timing.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    cache = record.get("cache") or {}
+    print(
+        "timing  : "
+        f"setup {record.get('setup_seconds', 0):.1f}s, "
+        f"agent {record.get('agent_seconds', 0):.1f}s, "
+        f"retries {record.get('retries', 0)}, "
+        f"verify {record.get('verify_seconds', 0):.1f}s, "
+        f"total {record.get('total_seconds', 0):.1f}s, "
+        f"chassis cache {'hit' if cache.get('chassis_hit') else 'miss'}",
+        flush=True,
+    )
+
+
+def _environment_setup(use_chassis: bool) -> dict:
+    """Time the configured validation environment and the chassis cache check."""
+    started = time.monotonic()
+    python = fidelity_python()
+    playwright_ready = _interpreter_has_playwright(python)
+    chassis_hit = False
+    chassis_tag = ""
+    if use_chassis and shutil.which(verify_lab._docker()[0]):
+        chassis_tag = new_lab.chassis.image_tag()
+        want = new_lab.chassis.current_hash()
+        have = new_lab.chassis.installed_hash()
+        chassis_hit = have == want
+        if not chassis_hit and new_lab.chassis.ensure() != 0:
+            raise RuntimeError(f"chassis image {chassis_tag} could not be prepared")
+    return {
+        "setup_seconds": round(time.monotonic() - started, 3),
+        "validation_python": python,
+        "playwright_ready": playwright_ready,
+        "cache": {
+            "chassis_hit": chassis_hit,
+            "chassis_tag": chassis_tag,
+            "validation_environment": str(ROOT / ".venv"),
+        },
+    }
 
 
 def run_fidelity(lab_dir: Path) -> tuple[bool, str]:
@@ -400,8 +474,9 @@ def docker_available() -> bool:
 def fix_prompt(prompt: str, gate_output: str, attempt: int) -> str:
     tail = "\n".join(gate_output.rstrip().splitlines()[-GATE_TAIL_LINES:])
     return (
-        f"{prompt}\n\nFIX ROUND {attempt}: the lab already exists and the gate below failed. Fix the "
-        "causes in place (do not start over), rerun the checks until they pass, then report.\n\n"
+        f"{prompt}\n\nFIX ROUND {attempt}: the lab already exists and the factory gate below failed. Fix the "
+        "causes in place (do not start over). Do not create a temporary Python environment. "
+        "The factory reruns the mandatory gates.\n\n"
         f"GATE OUTPUT (last {GATE_TAIL_LINES} lines):\n{tail}\n"
     )
 
@@ -565,9 +640,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument(
         "--mode",
-        choices=("standard", "variant", "composed"),
+        choices=("standard", "variant", "composed", "custom"),
         default="standard",
-        help="standard keeps the current generator; variant and composed must be selected explicitly",
+        help="standard keeps the current generator; variant and composed must be selected explicitly; custom is an alias for composed",
     )
     ap.add_argument("--variant", help="reference application variant for --mode variant")
     ap.add_argument("--requirement", help="business requirement for --mode composed")
@@ -576,7 +651,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--plan-timeout", type=int, default=300, help="planner timeout in seconds for composed mode")
     args = ap.parse_args(argv)
 
-    if args.mode == "composed":
+    if args.mode in {"composed", "custom"}:
         import composed_generate
         return composed_generate.run(args)
     if args.mode == "standard" and (args.variant or args.requirement or args.requirement_file):
@@ -682,16 +757,54 @@ def main(argv: list[str] | None = None) -> int:
     print(f"slug    : {slug}")
 
     args.workdir.mkdir(parents=True, exist_ok=True)
+    timing = {
+        "mode": args.mode,
+        "slug": slug,
+        "setup_seconds": 0.0,
+        "generate_seconds": 0.0,
+        "agent_seconds": 0.0,
+        "retries": 0,
+        "verify_seconds": 0.0,
+        "deploy_seconds": 0.0,
+        "total_seconds": 0.0,
+        "attempts": [],
+        "changed_files": {"added": [], "modified": [], "removed": []},
+        "validation_python": fidelity_python(),
+        "playwright_ready": False,
+        "cache": {"chassis_hit": False, "chassis_tag": "", "validation_environment": str(ROOT / ".venv")},
+        "chassis": "",
+    }
+    if use_chassis and not args.dry_run:
+        try:
+            setup = _environment_setup(True)
+        except RuntimeError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        timing.update({
+            "setup_seconds": setup["setup_seconds"],
+            "validation_python": setup["validation_python"],
+            "playwright_ready": setup["playwright_ready"],
+            "cache": setup["cache"],
+        })
+        print(
+            f"setup   : validation python {timing['validation_python']}; "
+            f"chassis cache {'hit' if timing['cache']['chassis_hit'] else 'miss'} "
+            f"in {timing['setup_seconds']:.1f}s",
+            flush=True,
+        )
     if use_chassis and args.dry_run:
         prompt = chassis_prompt_preview(selection, target_lab_dir, variant)
         print("path    : chassis (fast) — the lab would be generated, then finished by the agent")
     elif use_chassis:
+        generated_at = time.monotonic()
         files = new_lab.generate(
             target_lab_dir, selection["class"], selection["industry"], selection["difficulty"], variant=variant,
         )
         prompt = new_lab.agent_prompt(target_lab_dir)
+        timing["generate_seconds"] = round(time.monotonic() - generated_at, 3)
+        timing["chassis"] = new_lab.chassis.image_tag()
         print(f"generate: {target_lab_dir} ({len(files)} files on {new_lab.chassis.image_tag()}) "
-              f"in {time.monotonic() - started:.1f}s", flush=True)
+              f"in {timing['generate_seconds']:.1f}s", flush=True)
     else:
         prompt = sc.build_prompt(
             selection,
@@ -714,6 +827,9 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     if not agent_cmd:
+        if not args.dry_run:
+            timing["total_seconds"] = round(time.monotonic() - started, 3)
+            _write_timing(args.workdir, timing)
         print("\nno --agent-cmd: plan/manual mode. Build the lab from the prompt, then resume with:")
         print(f"  scripts/build_challenge.py --verify-only {target_lab_dir} "
               f"--class {selection['class']} --industry {selection['industry']} "
@@ -727,6 +843,7 @@ def main(argv: list[str] | None = None) -> int:
 
     attempt = 0
     current_prompt = prompt_file
+    before = _lab_snapshot(target_lab_dir)
     while True:
         rendered = render_agent_cmd(
             agent_cmd,
@@ -744,8 +861,14 @@ def main(argv: list[str] | None = None) -> int:
             "FACTORY_SLUG": slug,
             "FACTORY_LAB_DIR": str(target_lab_dir),
         }
+        agent_started = time.monotonic()
         rc = run_agent(rendered, args.workdir, sub_env)
+        agent_seconds = round(time.monotonic() - agent_started, 3)
+        timing["agent_seconds"] = round(float(timing["agent_seconds"]) + agent_seconds, 3)
         if rc != 0:
+            timing["total_seconds"] = round(time.monotonic() - started, 3)
+            timing["changed_files"] = _changed_files(before, _lab_snapshot(target_lab_dir))
+            _write_timing(args.workdir, timing)
             print(f"error: agent build command exited {rc}", file=sys.stderr)
             return 1
 
@@ -753,17 +876,40 @@ def main(argv: list[str] | None = None) -> int:
         lab_dir = _find_lab_dir(args.workdir, slug)
         gate_started = time.monotonic()
         ok, out = verify(lab_dir)
+        verify_seconds = round(time.monotonic() - gate_started, 3)
+        timing["verify_seconds"] = round(float(timing["verify_seconds"]) + verify_seconds, 3)
+        timing["attempts"].append({
+            "attempt": attempt + 1,
+            "agent_seconds": agent_seconds,
+            "verify_seconds": verify_seconds,
+            "passed": ok,
+        })
         print(out.rstrip())
-        print(f"verify: {'PASS' if ok else 'FAIL'} ({lab_dir}) in {time.monotonic() - gate_started:.0f}s", flush=True)
+        print(f"verify: {'PASS' if ok else 'FAIL'} ({lab_dir}) in {verify_seconds:.1f}s", flush=True)
         if ok:
             break
         if attempt >= args.fix_rounds:
+            timing["retries"] = attempt
+            timing["total_seconds"] = round(time.monotonic() - started, 3)
+            timing["changed_files"] = _changed_files(before, _lab_snapshot(lab_dir))
+            _write_timing(args.workdir, timing)
             return 1
         attempt += 1
+        timing["retries"] = attempt
         current_prompt = args.workdir / "FIX_PROMPT.txt"
         current_prompt.write_text(fix_prompt(prompt, out, attempt) + "\n", encoding="utf-8")
         print(f"verify: sending the failures back to the agent (fix round {attempt} of {args.fix_rounds})", flush=True)
-    print(f"built   : {slug} in {time.monotonic() - started:.0f}s", flush=True)
+    timing["retries"] = attempt
+    timing["changed_files"] = _changed_files(before, _lab_snapshot(target_lab_dir))
+    timing["total_seconds"] = round(time.monotonic() - started, 3)
+    _write_timing(args.workdir, timing)
+    changed = timing["changed_files"]
+    print(
+        "changed : "
+        f"{len(changed['added'])} added, {len(changed['modified'])} modified, {len(changed['removed'])} removed",
+        flush=True,
+    )
+    print(f"built   : {slug} in {timing['total_seconds']:.0f}s", flush=True)
 
     # Stage 6: register.
     if args.register:
@@ -786,7 +932,12 @@ def main(argv: list[str] | None = None) -> int:
             no_tunnel=args.no_tunnel,
             allow_public_local_only=args.allow_public_local_only,
         )
-        return deploy(lab_dir, tunnel=use_tunnel, protocol=args.protocol)
+        deploy_started = time.monotonic()
+        code = deploy(lab_dir, tunnel=use_tunnel, protocol=args.protocol)
+        timing["deploy_seconds"] = round(time.monotonic() - deploy_started, 3)
+        timing["total_seconds"] = round(time.monotonic() - started, 3)
+        _write_timing(args.workdir, timing)
+        return code
     return 0
 
 

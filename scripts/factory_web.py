@@ -184,8 +184,7 @@ def options_payload() -> dict:
         "difficulties": [{"id": d["id"], "label": d["id"]} for d in tax["difficulties"]],
         "modes": [
             {"id": "standard", "label": "Standard"},
-            {"id": "variant", "label": "Reference variant"},
-            {"id": "composed", "label": "AI composed"},
+            {"id": "custom", "label": "Custom"},
         ],
         "variants": variants,
         "composed_deploy": False,
@@ -233,8 +232,12 @@ def build_cmd(options: dict) -> list[str]:
     (non-dry-run) build is asked for without FACTORY_AGENT_CMD configured."""
     workdir = options.get("workdir") or str(ROOT / "runs")
     mode = options.get("mode") or "standard"
+    if mode == "custom":
+        mode = "composed"
     if mode not in ("standard", "variant", "composed"):
-        raise ValueError("mode must be standard, variant or composed")
+        raise ValueError("mode must be standard, variant, composed or custom")
+    if mode == "standard" and options.get("variant"):
+        mode = "variant"
     # -u so build_challenge's stage output streams to the panel live instead of block-buffering
     # behind the pipe (which can leave the Activity log stuck on "Starting…" during a build).
     cmd = [sys.executable, "-u", str(SCRIPTS / "build_challenge.py"), "--workdir", workdir]
@@ -258,8 +261,8 @@ def build_cmd(options: dict) -> list[str]:
         if not isinstance(variant, str) or not variant.strip():
             raise ValueError("variant mode requires a reference variant")
         cmd += ["--mode", "variant", "--variant", variant.strip()]
-    elif options.get("variant") or options.get("requirement"):
-        raise ValueError("standard mode does not take a variant or a business requirement")
+    elif options.get("requirement"):
+        raise ValueError("standard mode does not take a business requirement")
     for flag, key in (("--industry", "industry"), ("--class", "vuln_class"), ("--difficulty", "difficulty")):
         val = options.get(key)
         if val:
@@ -880,18 +883,15 @@ pre{background:#0a0e16;border:1px solid var(--line);border-radius:8px;padding:12
 <div class="banner off" id="status"><span class="dot"></span><span id="statustext">Checking your AI&hellip;</span></div>
 
 <div class="card">
-  <div style="margin:0 0 12px"><label for="mode">Generation</label><select id="mode"><option value="standard">Standard</option><option value="variant">Reference variant</option><option value="composed">AI composed</option></select></div>
+  <div style="margin:0 0 12px"><label for="mode">Generation</label><select id="mode"><option value="standard">Standard</option><option value="custom">Custom</option></select></div>
   <div class="row" id="challenge-fields">
     <div><label for="industry">Industry</label><select id="industry"><option value="">Auto (least covered)</option></select></div>
     <div><label for="class">Vuln class</label><select id="class"><option value="">Auto</option></select></div>
     <div><label for="difficulty">Difficulty</label><select id="difficulty"><option value="">Auto</option></select></div>
   </div>
-  <details class="advanced" id="advanced">
-    <summary>Advanced composition options</summary>
-    <div id="variantbox" class="hidden" style="margin-top:10px"><label for="variant">Reference variant</label><select id="variant"><option value="">Choose a variant</option></select></div>
-    <div id="composebox" class="hidden" style="margin-top:10px"><label for="requirement">Business requirement</label><textarea id="requirement" maxlength="4000" placeholder="Describe the application to plan. Composed deployment stays disabled."></textarea>
-    <p class="muted" id="composednote" style="margin-top:8px">Composed mode plans, validates, composes and functionally tests the application. It does not deploy.</p></div>
-  </details>
+  <div id="variantbox" style="margin-top:10px"><label for="variant">Reference variant</label><select id="variant"><option value="">Family default</option></select></div>
+  <div id="composebox" class="hidden" style="margin-top:10px"><label for="requirement">Business requirement</label><textarea id="requirement" maxlength="4000" placeholder="Describe the application to plan and build."></textarea>
+  <p class="muted" id="composednote" style="margin-top:8px">Custom mode plans, validates, composes and functionally tests the application. It does not deploy.</p></div>
   <div class="controls">
     <button class="primary" id="build" type="button">Build &amp; deploy</button>
     <button class="ghost" id="preview" type="button">Preview pick</button>
@@ -929,11 +929,11 @@ function postHeaders(){return{'Content-Type':'application/json','X-Factory-CSRF'
 async function fetchJson(url,opts){const r=await fetch(url,opts);let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||('Request failed ('+r.status+')'));return d}
 let VARIANTS=[];
 async function loadOpts(){try{const d=await fetchJson('api/options');opt($('#industry'),d.industries||[]);opt($('#class'),d.classes||[]);opt($('#difficulty'),d.difficulties||[]);VARIANTS=d.variants||[];fillVariants()}catch(e){$('#log').textContent='Failed to load options: '+e.message}}
-function fillVariants(){const sel=$('#variant');const keep=sel.value;sel.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='Choose a variant';sel.appendChild(blank);const industry=$('#industry').value;for(const item of VARIANTS){if(industry&&item.industry!==industry)continue;const o=document.createElement('option');o.value=item.id;o.textContent=item.label;sel.appendChild(o)}if([...sel.options].some(o=>o.value===keep))sel.value=keep}
-function syncMode(){const mode=$('#mode').value;const composed=mode==='composed';$('#variantbox').classList.toggle('hidden',mode!=='variant');$('#composebox').classList.toggle('hidden',!composed);$('#challenge-fields').classList.toggle('hidden',composed);$('#preview').classList.toggle('hidden',composed);$('#fast').closest('label').classList.toggle('hidden',composed);$('#advanced').open=mode!=='standard';$('#build').textContent=composed?'Build composed app':'Build & deploy';if(composed)$('#pick').textContent=''}
+function fillVariants(){const sel=$('#variant');const keep=sel.value;sel.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='Family default';sel.appendChild(blank);const industry=$('#industry').value;for(const item of VARIANTS){if(industry&&item.industry!==industry)continue;const o=document.createElement('option');o.value=item.id;o.textContent=item.label;sel.appendChild(o)}if([...sel.options].some(o=>o.value===keep))sel.value=keep}
+function syncMode(){const mode=$('#mode').value;const custom=mode==='custom'||mode==='composed';$('#variantbox').classList.toggle('hidden',custom);$('#composebox').classList.toggle('hidden',!custom);$('#challenge-fields').classList.toggle('hidden',custom);$('#preview').classList.toggle('hidden',custom);$('#fast').closest('label').classList.toggle('hidden',custom);$('#build').textContent=custom?'Build':'Build & deploy';if(custom)$('#pick').textContent=''}
 async function loadCov(){try{const d=await fetchJson('api/coverage');$('#covsum').textContent=`${d.total_labs} labs built across ${d.total_cells} matrix cells`;const g=$('#cov');g.replaceChildren();for(const c of Object.keys(d.per_class||{})){const n=d.per_class[c];const el=document.createElement('div');el.className='cell '+(n?'some':'zero');const num=document.createElement('div');num.className='n';num.textContent=String(n);const lbl=document.createElement('div');lbl.textContent=c;el.append(num,lbl);g.appendChild(el)}}catch(e){$('#covsum').textContent='Failed to load coverage: '+e.message}}
 async function loadStatus(){try{const d=await fetchJson('api/status');const b=$('#status'),t=$('#statustext');t.replaceChildren();if(d.connected){b.className='banner on';const bold=document.createElement('b');bold.textContent=d.label||d.provider||'custom command';t.append(document.createTextNode('AI connected: '),bold,document.createTextNode(' \u2014 ready to build & deploy.'))}else{b.className='banner off';const code=document.createElement('code');code.textContent=d.setup_cmd||'scripts/factory_setup.py';t.append(document.createTextNode('No AI connected. Run '),code,document.createTextNode(' to pick your AI and sign in. Preview and dry run still work without it.'))}}catch(e){}}
-async function preview(){if($('#mode').value==='composed'){$('#pick').textContent='';return}try{const q=new URLSearchParams(sel());const d=await fetchJson('api/plan?'+q);const s=d.selection;const p=$('#pick');p.replaceChildren();const bold=document.createElement('b');bold.textContent=s.class;p.append(document.createTextNode('Next: '),bold,document.createTextNode(` \u00b7 ${s.industry} \u00b7 ${s.difficulty}`));if(d.local_only){const badge=document.createElement('span');badge.className='badge';badge.textContent='local only (no public tunnel)';p.appendChild(badge)}}catch(e){$('#pick').textContent=e.message}}
+async function preview(){if($('#mode').value==='custom'||$('#mode').value==='composed'){$('#pick').textContent='';return}try{const q=new URLSearchParams(sel());const d=await fetchJson('api/plan?'+q);const s=d.selection;const p=$('#pick');p.replaceChildren();const bold=document.createElement('b');bold.textContent=s.class;p.append(document.createTextNode('Next: '),bold,document.createTextNode(` \u00b7 ${s.industry} \u00b7 ${s.difficulty}`));if(d.local_only){const badge=document.createElement('span');badge.className='badge';badge.textContent='local only (no public tunnel)';p.appendChild(badge)}}catch(e){$('#pick').textContent=e.message}}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function ago(t){const s=Math.max(0,Math.floor(Date.now()/1000)-t);if(s<60)return s+'s';if(s<3600)return Math.floor(s/60)+'m';return Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m'}
 function clock(t){const d=t?new Date(t*1000):new Date();return d.toLocaleTimeString([], {hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})}
@@ -975,7 +975,7 @@ async function poll(id,since,gen){
   if(d.ready||d.probe_done||d.status!=='running'){resetBtn();if(d.status!=='running'&&!d.url){currentJob=null;setStopState(false,'Stop lab')}loadCov();preview();loadLabs();return}
   timer=setTimeout(()=>poll(id,since,gen),1000);
 }
-async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent=clock()+'  Starting\u2026';const body={...sel(),mode:$('#mode').value,variant:$('#variant').value,requirement:$('#requirement').value,dry_run:$('#dry').checked,chassis:$('#fast').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\\n':'')+e.message;resetBtn()}}
+async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent=clock()+'  Starting\u2026';const chosen=$('#mode').value;const mode=chosen==='custom'?'composed':(chosen==='standard'&&$('#variant').value?'variant':chosen);const body={...sel(),mode:mode,variant:$('#variant').value,requirement:$('#requirement').value,dry_run:$('#dry').checked,chassis:$('#fast').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\\n':'')+e.message;resetBtn()}}
 async function resume(){try{const d=await fetchJson('api/build/current');if(!d.job_id||currentJob)return;currentJob=d.job_id;$('#build').disabled=true;$('#log').textContent=clock()+'  Reconnected to the current build';setStopState(true,'Cancel build');poll(d.job_id,0,++pollGen)}catch(e){}}
 $('#preview').onclick=preview;$('#build').onclick=build;$('#stop').onclick=stopLab;
 $('#mode').onchange=syncMode;$('#industry').onchange=fillVariants;syncMode();

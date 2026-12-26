@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -28,6 +29,12 @@ import compose_app  # noqa: E402
 import factory_setup  # noqa: E402
 
 PRESENTATION_VIEWS = ROOT / "assets" / "compose" / "presentation" / "views"
+FAMILY_VIEWS = ROOT / "assets" / "compose" / "presentation" / "families"
+REFERENCE_MEDIA = {
+    "ecommerce": ROOT / "assets" / "chassis" / "ecommerce" / "public",
+    "healthcare": ROOT / "assets" / "chassis" / "healthcare" / "public",
+    "banking": ROOT / "assets" / "chassis" / "banking" / "public",
+}
 PLACEHOLDER_PRESENTATION = "assets/applications/reed-workshop"
 LAYOUT_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -499,6 +506,88 @@ def _product_errors(dataset: dict) -> list[str]:
     return errors
 
 
+def select_reference(spec: dict) -> dict[str, str] | None:
+    """Choose the closest reference design family for a composed specification."""
+    modules = set(spec.get("modules") or [])
+    branding = spec.get("branding") if isinstance(spec.get("branding"), dict) else {}
+    theme = str(branding.get("theme") or "")
+    if "catalog" in modules:
+        pricing = ((spec.get("config") or {}).get("pricing") or {}).get("mode")
+        variant = "keel" if pricing == "tier" else "lumen"
+        return {"family": "ecommerce", "variant": variant}
+    if theme == "health":
+        return {"family": "healthcare", "variant": "meridian"}
+    if theme == "finance":
+        return {"family": "banking", "variant": "northgate"}
+    return None
+
+
+def apply_reference(spec: dict) -> dict:
+    """Stamp the selected reference family and reuse its product media when present."""
+    chosen = select_reference(spec)
+    if chosen is None:
+        return spec
+    branding = dict(spec.get("branding") or {})
+    branding["family"] = chosen["family"]
+    branding["variant"] = chosen["variant"]
+    updated = dict(spec)
+    updated["branding"] = branding
+    if chosen["family"] != "ecommerce":
+        return updated
+    config = dict(updated.get("config") or {})
+    listing = dict(config.get("listing") or {})
+    page_size = listing.get("page_size")
+    if not isinstance(page_size, int) or page_size < 8:
+        listing["page_size"] = 8
+        config["listing"] = listing
+        updated["config"] = config
+    media = _product_media(chosen["variant"])
+    if not media:
+        return updated
+    dataset = dict(updated.get("dataset") or {})
+    products = []
+    for index, row in enumerate(dataset.get("products") or []):
+        if not isinstance(row, dict):
+            products.append(row)
+            continue
+        item = dict(row)
+        image = str(item.get("image") or "")
+        if image in {"", "/mark.svg"} or not image.startswith("/media/"):
+            matched = _compatible_media(item, media)
+            if matched:
+                item["image"] = "/media/" + matched
+            else:
+                slug = re.sub(r"[^a-z0-9-]", "", str(item.get("slug") or f"item-{index}")) or f"item-{index}"
+                item["image"] = f"/media/product-{slug}.svg"
+        products.append(item)
+    dataset["products"] = products
+    updated["dataset"] = dataset
+    return updated
+
+
+def _compatible_media(product: dict, media: list[str]) -> str | None:
+    tokens = set(re.findall(r"[a-z0-9]+", f"{product.get('name') or ''} {product.get('slug') or ''}".lower()))
+    tokens -= {"the", "and", "for", "with"}
+    for name in media:
+        parts = set(name.removesuffix(".svg").split("-")[1:])
+        parts -= {"the", "and", "for", "with"}
+        if parts and parts <= tokens:
+            return name
+    return None
+
+
+def _product_media(variant: str) -> list[str]:
+    folder = REFERENCE_MEDIA["ecommerce"] / "media"
+    if not folder.is_dir():
+        return []
+    names = []
+    for path in sorted(folder.glob(f"{variant}-*.svg")):
+        if path.name.endswith("-logo.svg") or path.name.endswith("-banner.svg"):
+            continue
+        names.append(path.name)
+    return names
+
+
 def write_presentation(spec: dict, destination: Path) -> Path:
     views = destination / "views"
     public = destination / "public"
@@ -510,8 +599,12 @@ def write_presentation(spec: dict, destination: Path) -> Path:
             name = compose_app.ROUTE_VIEWS.get(str(route.get("path") or ""))
             if name:
                 needed.add(f"{name}.ejs")
+    chosen = select_reference(spec)
+    family_views = FAMILY_VIEWS / chosen["family"] if chosen else None
     for name in sorted(needed):
         source = PRESENTATION_VIEWS / name
+        if family_views is not None and (family_views / name).is_file():
+            source = family_views / name
         if not source.is_file():
             raise ValueError(f"presentation template is missing {name}")
         (views / name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
@@ -520,7 +613,86 @@ def write_presentation(spec: dict, destination: Path) -> Path:
     if isinstance(branding.get("palette"), dict):
         palette.update(branding["palette"])
     layout = str(branding.get("layout") or "planned")
-    (public / "styles.css").write_text(_stylesheet(layout, palette), encoding="utf-8")
+    stylesheet = _stylesheet(layout, palette)
+    if chosen and chosen["family"] == "ecommerce":
+        stylesheet += (
+            "\nbody.family-ecommerce .shop-grid{display:grid;"
+            "grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}\n"
+            "body.family-ecommerce .shop-card img,body.family-ecommerce .shop-product img,"
+            "body.family-ecommerce .shop-hero__banner{width:100%;height:auto}\n"
+            "body.family-ecommerce .shop-hero > img:not(.shop-hero__banner){width:240px;max-width:100%;height:auto}\n"
+            "body.family-ecommerce.variant-lumen .topbar,"
+            "body.family-ecommerce.variant-lumen .topbar a,"
+            "body.family-ecommerce.variant-lumen .brand,"
+            "body.family-ecommerce.variant-lumen .topbar__who,"
+            "body.family-ecommerce.variant-lumen .topbar .btn--ghost,"
+            "body.family-ecommerce.variant-lumen .shop-nav a{color:#2b241c}\n"
+            "body.family-ecommerce.variant-lumen .brand__mark{background:#9a4a24;color:#fffaf4}\n"
+            "body.family-ecommerce.variant-lumen h1{font-size:40px;line-height:1.15;margin:8px 0 12px}\n"
+            "body.family-ecommerce.variant-lumen .shop-hero{margin-top:12px;margin-bottom:20px}\n"
+            "body.family-ecommerce.variant-lumen .shop-categories--cards{display:grid;"
+            "grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:8px auto 16px;"
+            "width:min(1120px,calc(100% - 32px))}\n"
+            "body.family-ecommerce.variant-lumen .shop-categories--cards a,"
+            "body.family-ecommerce.variant-lumen .shop-categories--cards > span{display:block;color:#2b241c;text-decoration:none}\n"
+            "body.family-ecommerce.variant-lumen .shop-categories--cards strong,"
+            "body.family-ecommerce.variant-lumen .shop-categories--cards strong + span{display:block}\n"
+            "body.family-ecommerce.variant-keel .topbar a,body.family-ecommerce.variant-keel .brand{color:#f4f7f8}\n"
+            "body.family-ecommerce.variant-folio .topbar a,body.family-ecommerce.variant-folio .brand{color:#f4efe6}\n"
+            "@media (max-width:720px){body.family-ecommerce .shop-grid,"
+            "body.family-ecommerce.variant-lumen .shop-categories--cards{grid-template-columns:1fr}}\n"
+        )
+        reference = REFERENCE_MEDIA["ecommerce"]
+        styles = reference / "styles.css"
+        if styles.is_file():
+            stylesheet += "\n" + styles.read_text(encoding="utf-8")
+        media_dir = public / "media"
+        media_dir.mkdir(parents=True, exist_ok=True)
+        source_media = reference / "media"
+        variant = chosen["variant"]
+        if source_media.is_dir():
+            banner = source_media / f"{variant}-banner.svg"
+            if banner.is_file():
+                (media_dir / banner.name).write_bytes(banner.read_bytes())
+            wanted = {
+                str(row.get("image") or "").rsplit("/", 1)[-1]
+                for row in (spec.get("dataset") or {}).get("products") or []
+                if isinstance(row, dict)
+            }
+            for path in sorted(source_media.glob(f"{variant}-*.svg")):
+                if path.name in wanted:
+                    (media_dir / path.name).write_bytes(path.read_bytes())
+        product = str(branding.get("product") or (spec.get("identity") or {}).get("product") or "Shop")
+        (media_dir / "wordmark.svg").write_text(_wordmark_svg(product, palette), encoding="utf-8")
+        categories = {
+            str(row.get("slug") or ""): str(row.get("name") or "")
+            for row in (spec.get("dataset") or {}).get("categories") or []
+            if isinstance(row, dict)
+        }
+        for row in (spec.get("dataset") or {}).get("products") or []:
+            if not isinstance(row, dict):
+                continue
+            image = str(row.get("image") or "")
+            name = image.rsplit("/", 1)[-1]
+            if name.startswith("product-") and name.endswith(".svg"):
+                category = categories.get(str(row.get("category") or ""), str(row.get("category") or ""))
+                (media_dir / name).write_text(
+                    _product_svg(str(row.get("name") or name), palette, category),
+                    encoding="utf-8",
+                )
+    elif chosen:
+        reference = REFERENCE_MEDIA[chosen["family"]]
+        media_dir = public / "media"
+        source_media = reference / "media"
+        if source_media.is_dir():
+            media_dir.mkdir(parents=True, exist_ok=True)
+            variant = chosen["variant"]
+            for path in sorted(source_media.glob(f"{variant}-*.svg")):
+                (media_dir / path.name).write_bytes(path.read_bytes())
+        styles = reference / "styles.css"
+        if styles.is_file():
+            stylesheet += "\n" + styles.read_text(encoding="utf-8")
+    (public / "styles.css").write_text(stylesheet, encoding="utf-8")
     mark = str(branding.get("mark") or "A")[:2]
     (public / "mark.svg").write_text(_mark_svg(mark, palette), encoding="utf-8")
     return destination
@@ -611,6 +783,90 @@ img {{
   }}
 }}
 """
+
+
+def _safe_label(text: str, limit: int) -> str:
+    cleaned = "".join(ch for ch in text if ch.isalnum() or ch in " -")[:limit].strip() or "Item"
+    return cleaned.replace("&", "&amp;").replace("<", "&lt;")
+
+
+def _wordmark_svg(product: str, palette: dict) -> str:
+    label = _safe_label(product, 22)
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 48" role="img">'
+        f'<rect width="240" height="48" fill="{palette["page"]}"/>'
+        f'<rect x="4" y="8" width="32" height="32" fill="{palette["accent"]}"/>'
+        f'<text x="48" y="32" font-family="Georgia, serif" font-size="18" fill="{palette["ink"]}">{label}</text>'
+        "</svg>\n"
+    )
+
+
+def _motif_for(name: str, category: str) -> str:
+    text = f"{category} {name}".lower()
+    rules = (
+        ("cassette", ("cassette", "chainring")),
+        ("chain", ("chain", "link", "drivetrain")),
+        ("brake", ("brake", "pad", "rotor", "caliper")),
+        ("wheel", ("wheel", "tire", "tube", "rim", "spoke", "valve")),
+        ("cockpit", ("bar", "stem", "saddle", "grip", "pedal", "seatpost", "cockpit", "tape")),
+    )
+    for motif, tokens in rules:
+        if any(token in text for token in tokens):
+            return motif
+    return "part"
+
+
+def _motif_art(motif: str, palette: dict) -> str:
+    ink = palette["accent"]
+    mark = palette["ink"]
+    if motif == "cassette":
+        rings = "".join(
+            f'<circle cx="320" cy="200" r="{28 + index * 16}" fill="none" stroke="{ink}" stroke-width="8"/>'
+            for index in range(4)
+        )
+        return rings + f'<circle cx="320" cy="200" r="12" fill="{mark}"/>'
+    if motif == "chain":
+        links = "".join(
+            f'<ellipse cx="{150 + index * 68}" cy="210" rx="34" ry="22" fill="none" stroke="{ink}" stroke-width="14"/>'
+            for index in range(6)
+        )
+        return links + f'<circle cx="320" cy="210" r="18" fill="{mark}"/>'
+    if motif == "brake":
+        return (
+            f'<circle cx="300" cy="200" r="92" fill="none" stroke="{ink}" stroke-width="22"/>'
+            f'<circle cx="300" cy="200" r="28" fill="{mark}"/>'
+            f'<rect x="390" y="150" width="70" height="100" rx="12" fill="{ink}"/>'
+        )
+    if motif == "wheel":
+        spokes = "".join(
+            f'<line x1="320" y1="200" x2="{320 + int(78 * math.cos(index * 0.785))}" '
+            f'y2="{200 + int(78 * math.sin(index * 0.785))}" stroke="{mark}" stroke-width="4"/>'
+            for index in range(8)
+        )
+        return f'<circle cx="320" cy="200" r="108" fill="none" stroke="{ink}" stroke-width="18"/>{spokes}'
+    if motif == "cockpit":
+        return (
+            f'<path d="M140 250 C180 120 460 120 500 250" fill="none" stroke="{ink}" stroke-width="22"/>'
+            f'<rect x="292" y="168" width="56" height="120" rx="10" fill="{mark}"/>'
+            f'<circle cx="320" cy="150" r="16" fill="{ink}"/>'
+        )
+    return (
+        f'<rect x="180" y="120" width="280" height="160" rx="18" fill="none" stroke="{ink}" stroke-width="16"/>'
+        f'<rect x="230" y="160" width="180" height="28" fill="{mark}"/>'
+    )
+
+
+def _product_svg(name: str, palette: dict, category: str = "") -> str:
+    label = _safe_label(name, 28)
+    motif = _motif_for(name, category)
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" data-motif="{motif}">'
+        f'<rect width="640" height="480" fill="{palette["page"]}"/>'
+        f'<rect x="36" y="36" width="568" height="408" fill="#efe4d4"/>'
+        f'{_motif_art(motif, palette)}'
+        f'<text x="320" y="420" text-anchor="middle" font-family="Georgia, serif" font-size="26" fill="{palette["ink"]}">{label}</text>'
+        "</svg>\n"
+    )
 
 
 def _mark_svg(mark: str, palette: dict) -> str:
@@ -706,6 +962,12 @@ def plan(
         errors.extend(unsupported)
         if isinstance(spec, dict):
             errors.extend(diversity_errors(spec))
+            if not errors:
+                spec = apply_reference(spec)
+                errors.extend(presentation_errors(spec))
+                errors.extend(family_presentation_errors(spec))
+                parsed = dict(parsed)
+                parsed["spec"] = spec
         validation_seconds += time.monotonic() - started
         previous = parsed
         if unsupported:
@@ -724,6 +986,10 @@ def plan(
         assert isinstance(spec, dict)
         presentation = out / "presentation"
         write_presentation(spec, presentation)
+        art_errors = illustration_errors(spec, presentation)
+        if art_errors:
+            errors = art_errors
+            continue
         spec = dict(spec)
         spec["presentation"] = _presentation_ref(presentation)
         (out / "spec.json").write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
@@ -774,13 +1040,13 @@ def _prompt(requirement: str, context: dict, errors: list[str], previous: dict |
         "cookie is a short token such as shop.sid. layout is a short lowercase slug. mark is one letter.",
         "branding has theme, layout and mark. theme is one of: " + ", ".join(context["themes"]) + ".",
         "dataset uses categories and products for a catalog, resources and slots for reservations, and documents for papers.",
-        "Do not invent dataset keys. A catalog product image is /mark.svg.",
+        "Do not invent dataset keys. A catalog product image may be /mark.svg; the factory replaces that mark with a reference media file when the selected family has one.",
         "modules is a list of ids. Include every required dependency.",
         "Composable modules: " + modules + ".",
         "Unavailable modules: " + unavailable + ".",
         "acceptance is a list of strings.",
-        "If catalog is selected, dataset needs categories and products. Each category needs slug, name and blurb. product.category is that slug.",
-        "Each product needs category, slug, name, summary, description, price_cents, stock and image /mark.svg.",
+        "If catalog is selected, dataset needs at least 4 categories and 24 to 36 products. Each category needs slug, name and blurb. product.category is that slug. Descriptions must say what the product is for. Give every product its own name and a distinct image path.",
+        "Each product needs category, slug, name, summary, description, price_cents, stock and an image path.",
         "If the requirement mentions orders, select the orders module. If it mentions stock, select inventory.",
         "If the requirement mentions a profile, select settings.",
         "config.pricing is {\"mode\": \"variant\"} or {\"mode\": \"tier\"}. config.catalog.pricing_mode matches pricing.mode. config.inventory is {\"mode\": \"product\"}.",
@@ -850,18 +1116,27 @@ def _shop_shape() -> dict:
                 "cart", "checkout", "orders", "activity", "notifications", "reports",
             ],
             "config": {
-                "listing": {"page_size": 4},
+                "listing": {"page_size": 8},
                 "catalog": {"pricing_mode": "variant", "stock_mode": "product"},
                 "pricing": {"mode": "variant"},
                 "inventory": {"mode": "product"},
             },
             "workflow": {},
             "dataset": {
-                "categories": [{"slug": "VALUE", "name": "VALUE", "blurb": "VALUE"}],
-                "products": [{
-                    "category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE",
-                    "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg",
-                }],
+                "categories": [
+                    {"slug": "VALUE", "name": "VALUE", "blurb": "VALUE"},
+                    {"slug": "VALUE", "name": "VALUE", "blurb": "VALUE"},
+                    {"slug": "VALUE", "name": "VALUE", "blurb": "VALUE"},
+                    {"slug": "VALUE", "name": "VALUE", "blurb": "VALUE"},
+                ],
+                "products": [
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                ],
             },
             "acceptance": ["VALUE"],
         },
@@ -896,7 +1171,7 @@ def _yard_shape() -> dict:
         "activity", "notifications", "reports",
     ]
     spec["config"] = {
-        "listing": {"page_size": 4},
+        "listing": {"page_size": 8},
         "catalog": {"pricing_mode": "tier", "stock_mode": "product"},
         "pricing": {"mode": "tier"},
         "inventory": {"mode": "product"},
@@ -932,6 +1207,88 @@ EXAMPLE_NAMES = {
     "Quiet study",
     "Practice room",
 }
+
+
+def presentation_errors(spec: dict) -> list[str]:
+    """Reject a composed catalog that is functionally present but visually empty."""
+    modules = set(spec.get("modules") or [])
+    if "catalog" not in modules:
+        return []
+    dataset = spec.get("dataset") if isinstance(spec.get("dataset"), dict) else {}
+    categories = [row for row in dataset.get("categories") or [] if isinstance(row, dict)]
+    products = [row for row in dataset.get("products") or [] if isinstance(row, dict)]
+    errors: list[str] = []
+    if len(categories) < 4:
+        errors.append("presentation: commerce catalog needs at least 4 categories")
+    if len(products) < 24:
+        errors.append("presentation: commerce catalog needs at least 24 products")
+    if len(products) > 36:
+        errors.append("presentation: commerce catalog needs at most 36 products")
+    images = []
+    for row in products:
+        description = str(row.get("description") or "")
+        summary = str(row.get("summary") or "")
+        if len(description) < 24 or len(summary) < 16:
+            errors.append("presentation: product description is too short")
+            break
+        images.append(str(row.get("image") or ""))
+    distinct = {image for image in images if image and image != "/mark.svg"}
+    if products and len(distinct) < len(products):
+        errors.append("presentation: commerce catalog needs distinct product images")
+    if products and all(image == "/mark.svg" for image in images):
+        errors.append("presentation: commerce catalog cannot use only the shared mark")
+    branding = spec.get("branding") if isinstance(spec.get("branding"), dict) else {}
+    if products and (branding.get("family") != "ecommerce" or not branding.get("variant")):
+        errors.append("presentation: commerce catalog needs the ecommerce reference family")
+    return errors
+
+
+def illustration_errors(spec: dict, presentation: Path) -> list[str]:
+    """Reject generated product art that repeats one geometric placeholder."""
+    if "catalog" not in set(spec.get("modules") or []):
+        return []
+    media = presentation / "public" / "media"
+    bodies: list[str] = []
+    motifs: set[str] = set()
+    for row in (spec.get("dataset") or {}).get("products") or []:
+        if not isinstance(row, dict):
+            continue
+        image = str(row.get("image") or "")
+        name = image.rsplit("/", 1)[-1]
+        if not name.startswith("product-"):
+            continue
+        path = media / name
+        if not path.is_file():
+            return ["presentation: generated product illustration is missing"]
+        text = path.read_text(encoding="utf-8")
+        if 'r="78"' in text or "data-motif=" not in text:
+            return ["presentation: product art cannot use a shared geometric placeholder"]
+        bodies.append(text)
+        marker = text.split('data-motif="', 1)[-1].split('"', 1)[0]
+        motifs.add(marker)
+    if bodies and len(set(bodies)) < len(bodies):
+        return ["presentation: product illustrations must differ"]
+    if bodies and len(motifs) < 2:
+        return ["presentation: product illustrations must follow the product category"]
+    return []
+
+
+def family_presentation_errors(spec: dict) -> list[str]:
+    """Reject a family plan that stays thinner than the matching reference application."""
+    modules = set(spec.get("modules") or [])
+    branding = spec.get("branding") if isinstance(spec.get("branding"), dict) else {}
+    dataset = spec.get("dataset") if isinstance(spec.get("dataset"), dict) else {}
+    errors: list[str] = []
+    if branding.get("family") == "healthcare":
+        if "scheduling" in modules and len([row for row in dataset.get("resources") or [] if isinstance(row, dict)]) < 2:
+            errors.append("presentation: healthcare schedule needs at least 2 resources")
+        if "documents" in modules and len([row for row in dataset.get("documents") or [] if isinstance(row, dict)]) < 2:
+            errors.append("presentation: healthcare papers need at least 2 documents")
+    if str(branding.get("theme") or "") == "health" and branding.get("family") != "healthcare":
+        errors.append("presentation: a health application needs the healthcare reference family")
+    if str(branding.get("theme") or "") == "finance" and "catalog" not in modules and branding.get("family") != "banking":
+        errors.append("presentation: a finance application needs the banking reference family")
+    return errors
 
 
 def diversity_errors(spec: dict) -> list[str]:
