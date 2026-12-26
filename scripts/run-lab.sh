@@ -43,6 +43,7 @@ sha256_prefix() {
 
 LAB_DIR=""
 HOST_PORT=""
+PORT_PINNED=0
 CONTAINER_PORT="3000"
 WANT_TUNNEL=0
 PROTOCOL="auto"
@@ -53,7 +54,7 @@ DO_BUILD=1
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --port) [ $# -ge 2 ] || die "--port requires a value"; HOST_PORT="$2"; shift 2 ;;
+    --port) [ $# -ge 2 ] || die "--port requires a value"; HOST_PORT="$2"; PORT_PINNED=1; shift 2 ;;
     --tunnel) WANT_TUNNEL=1; shift ;;
     --protocol) [ $# -ge 2 ] || die "--protocol requires a value"; PROTOCOL="$2"; shift 2 ;;
     --slots) [ $# -ge 2 ] || die "--slots requires a value"; SLOTS="$2"; shift 2 ;;
@@ -180,8 +181,27 @@ else
     python3 "$(dirname "$0")/chassis.py" ensure || die "could not build the lab chassis image"
   fi
   if [ "$DO_BUILD" -eq 1 ]; then ( cd "$LAB_DIR" && docker build -t "$NAME" . ); fi
-  docker rm -f -- "$NAME" >/dev/null 2>&1 || true
-  LAB_FLAG="$FLAG" docker run -d --name "$NAME" --label "vwf.lab=$NAME" -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" -e LAB_FLAG "$NAME" >/dev/null
+  # Docker Desktop (especially on WSL) sometimes fails to publish a port that was free a moment
+  # ago ("ports are not available" / "/forwards/expose ... 500"). Unless the caller pinned a
+  # port, pick another free port and try again instead of failing a finished build.
+  attempt=1
+  while :; do
+    docker rm -f -- "$NAME" >/dev/null 2>&1 || true
+    if run_err="$(LAB_FLAG="$FLAG" docker run -d --name "$NAME" --label "vwf.lab=$NAME" \
+        -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" -e LAB_FLAG "$NAME" 2>&1 >/dev/null)"; then
+      break
+    fi
+    printf '%s\n' "$run_err" >&2
+    if [ "$PORT_PINNED" -eq 0 ] && [ "$attempt" -lt 5 ] \
+        && printf '%s' "$run_err" | grep -qiE 'ports are not available|port is already allocated|address already in use|/forwards/expose'; then
+      attempt=$((attempt + 1))
+      HOST_PORT="$(free_port)"
+      LOCAL_URL="http://127.0.0.1:${HOST_PORT}"
+      echo "docker could not publish that port; retrying on ${HOST_PORT} (attempt ${attempt}/5)"
+      continue
+    fi
+    die "docker run failed"
+  done
 fi
 
 printf 'waiting for %s/healthz ' "$LOCAL_URL"

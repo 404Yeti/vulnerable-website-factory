@@ -33,8 +33,9 @@ and the impact. We aim to acknowledge within a few working days.
 
 - Treat every lab as hostile. Run it on an isolated host or disposable VM; never on a machine
   with real credentials or data in reach.
-- `V05` (SSRF), `V07` (command injection) and `V09` (upload) labs can escape a weak sandbox —
-  keep them strictly local and behind a tunnel only you control.
+- `V05` (SSRF) and `V07` (command injection) labs can escape a weak sandbox — keep them
+  strictly local. `V09` (upload) labs may use the factory's short-lived tunnel; uploads must
+  stay non-executable and be served only as downloads.
 - Flags are injected at runtime via `LAB_FLAG` and are per-run; never bake them into an image.
 - The web console executes build/deploy commands. Keep it on `127.0.0.1`, or gate it with
   `FACTORY_WEB_TOKEN` behind TLS. Do not expose an unauthenticated instance to the internet.

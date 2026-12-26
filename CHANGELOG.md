@@ -4,6 +4,16 @@
 
 ### Added
 
+- The console Activity log prefixes every line with the local time it arrived, so a build's
+  duration is visible without watching the clock.
+- Upload labs (V09) are deployed on the public Cloudflare tunnel like the other classes.
+  SSRF (V05) and command injection (V07) stay local-only.
+- **Chassis fast path** for console and `factory-build.sh` builds. Non-expert cells generate a
+  runnable lab first, the AI gets a short prompt (`references/15-chassis-lab.md`) covering only
+  the vulnerability, the exploit and the product design, and the gate is `check_lab.py` plus
+  `verify_lab.py`. A failed gate is sent back to the AI for up to two fix rounds
+  (`--fix-rounds`). Uncheck **fast (chassis)** or pass `--no-chassis` to build from scratch.
+- Chassis image now includes `multer`, so upload labs (V09) can accept multipart forms.
 - **Lab chassis** for fast single-container labs. `assets/chassis` is a pre-built Node runtime
   (Express, EJS, HTMX, SQLite, sign-up/sign-in, bounded sessions, CSP and security headers, error
   pages, design-kit themes, build-time slot selection) shipped as one base image,
@@ -33,6 +43,9 @@
 
 ### Fixed
 
+- Deploy retries on another free port when Docker refuses to publish one (`ports are not
+  available` / `/forwards/expose` 500, common with Docker Desktop on WSL). A pinned `--port`
+  still fails immediately. `verify_lab.py` retries the same way.
 - Console: Claude Code builds now stream progress into the Activity log (`--output-format stream-json`),
   a reloaded page reconnects to the current build, and a failed build is labelled as such.
   Existing setups: re-run `scripts/factory_setup.py` to pick up the new Claude command.
