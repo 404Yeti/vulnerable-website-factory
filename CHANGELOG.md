@@ -14,6 +14,12 @@
   tests; nine reference fidelity suites; five composed requirements on the
   local planner.
 
+### Fixed
+
+- Playwright lookup. A missing helper interpreter no longer crashes the
+  fidelity gate. `start.sh` now warns when Playwright is not installed for the
+  Python that runs the factory.
+
 ## 1.14.0 — 2026-12-26
 
 ### Added
