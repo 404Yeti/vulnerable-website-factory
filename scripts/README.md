@@ -273,7 +273,8 @@ scripts/build_challenge.py --verify-only runs/education-v05 \
 
 Omitting `--mode` keeps standard generation. `--mode variant --variant harbourline` builds
 that reference application. `--mode composed --requirement-file brief.txt` plans and
-functionally tests a composed lab. Composed mode does not deploy.
+functionally tests a composed lab. Composed mode does not deploy. Alpha
+acceptance results are in `references/26-alpha-acceptance.md`.
 
 ## `factory-build.sh`
 

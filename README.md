@@ -231,7 +231,8 @@ connected, and the live tunnel URL appears in the page when the lab is up.
 Generation stays on **Standard** unless **Reference variant** or **AI composed** is selected.
 Standard keeps the current defaults. Variant mode builds one existing application. Composed
 mode asks for a business requirement, then plans, validates, composes and functionally tests
-the lab. Composed deployment stays disabled. See `references/25-factory-integration.md`.
+the lab. Composed deployment stays disabled. See `references/25-factory-integration.md`
+and the alpha acceptance notes in `references/26-alpha-acceptance.md`.
 
 ```bash
 scripts/factory_setup.py          # once, to connect your AI (see above)
@@ -370,4 +371,4 @@ lists the additions: independent QA outcomes, difficulty calibration, chains, sy
 zero-day-like classes, whitebox-after-score learning, portability, stricter scoring/flag
 definitions, and controlled local/internet deployment.
 
-Version: **1.14.0** · See [CHANGELOG.md](CHANGELOG.md).
+Version: **1.15.0** · See [CHANGELOG.md](CHANGELOG.md).

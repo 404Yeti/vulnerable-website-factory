@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.15.0 — 2026-12-26
+
+### Added
+
+- Alpha acceptance. The factory was evaluated as an internal alpha after the
+  factory-integration merge. Standard defaults, reference variants, composed
+  generation, fail-closed gates, fidelity suites and stage timings are recorded
+  in `references/26-alpha-acceptance.md`. Composed deployment stays disabled.
+  Risk: composed pages still have visual defects, including the Quiet Rooms
+  account button contrast, and those defects are listed separately from the
+  fail-closed gates. Tests: 421 package tests with 4 skipped; 11 deployment
+  tests; nine reference fidelity suites; five composed requirements on the
+  local planner.
+
 ## 1.14.0 — 2026-12-26
 
 ### Added
