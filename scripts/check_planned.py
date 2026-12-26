@@ -19,6 +19,34 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_fidelity  # noqa: E402
 
 
+def _rgb(value: str) -> tuple[int, int, int] | None:
+    text = value.strip().lower()
+    if text.startswith("rgb"):
+        parts = text[text.find("(") + 1 : text.find(")")].split(",")
+        if len(parts) >= 3:
+            return tuple(int(float(part)) for part in parts[:3])  # type: ignore[return-value]
+    return None
+
+
+def _contrast_ok(foreground: str, background: str) -> bool:
+    front = _rgb(foreground)
+    back = _rgb(background)
+    if front is None or back is None:
+        return False
+
+    def channel(value: int) -> float:
+        scaled = value / 255
+        return scaled / 12.92 if scaled <= 0.04045 else ((scaled + 0.055) / 1.055) ** 2.4
+
+    def luminance(color: tuple[int, int, int]) -> float:
+        red, green, blue = (channel(part) for part in color)
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    lighter = max(luminance(front), luminance(back))
+    darker = min(luminance(front), luminance(back))
+    return (lighter + 0.05) / (darker + 0.05) >= 4.5
+
+
 def run(url: str, spec: dict, out: Path) -> dict:
     from playwright.sync_api import sync_playwright
 
@@ -59,10 +87,20 @@ def run(url: str, spec: dict, out: Path) -> dict:
         branding = spec.get("branding") if isinstance(spec.get("branding"), dict) else {}
         if "catalog" in modules:
             check("commerce landing uses the reference storefront", "shop-hero" in landing and "shop-featured" in landing)
-            check("commerce landing shows featured products", desktop.locator(".shop-featured .shop-card").count() >= 3)
-            check("commerce landing shows product images", desktop.locator(".shop-featured img").count() >= 3)
+            products = ((spec.get("dataset") or {}).get("products") or []) if isinstance(spec.get("dataset"), dict) else []
+            featured_floor = 6 if len(products) >= 24 else 3
+            check("commerce landing shows featured products", desktop.locator(".shop-featured .shop-card").count() >= featured_floor)
+            check("commerce landing shows product images", desktop.locator(".shop-featured img").count() >= featured_floor)
+            check("commerce landing lists categories", desktop.locator(".shop-categories").count() >= 1)
+            check("commerce landing does not use an empty hero banner", desktop.locator(".shop-hero__banner").count() == 0)
             featured_srcs = desktop.locator(".shop-featured img").evaluate_all("els => els.map(el => el.getAttribute('src') || '')")
             check("commerce landing does not use only the shared mark", any(src.startswith("/media/") for src in featured_srcs))
+            check("commerce landing product images differ", len(set(featured_srcs)) >= featured_floor)
+            brand_color = desktop.locator(".brand").evaluate("el => getComputedStyle(el).color")
+            bar_color = desktop.locator(".topbar").evaluate("el => getComputedStyle(el).backgroundColor")
+            check("commerce header branding has readable contrast", _contrast_ok(brand_color, bar_color))
+            wordmark = desktop.locator(".shop-hero img").first.bounding_box()
+            check("commerce wordmark stays within the header scale", bool(wordmark) and wordmark["width"] <= 280)
         if branding.get("family") == "healthcare":
             check("healthcare landing uses the reference family", "care-hero" in landing)
             check("healthcare landing shows family media", desktop.locator("img[src*='-banner.svg']").count() >= 1)
@@ -98,6 +136,16 @@ def run(url: str, spec: dict, out: Path) -> dict:
             check(f"{path} does not expose a flag", "FLAG{" not in body)
             if "catalog" not in modules:
                 check(f"{path} omits commerce navigation", "/cart" not in body and "/catalog" not in body)
+            if path == "/catalog":
+                products = ((spec.get("dataset") or {}).get("products") or []) if isinstance(spec.get("dataset"), dict) else []
+                card_floor = 6 if len(products) >= 24 else 3
+                check("catalog shows a full first page of products", desktop.locator(".shop-card").count() >= card_floor)
+                check("catalog uses the storefront toolbar", desktop.locator(".shop-toolbar").count() == 1)
+                nav_color = desktop.locator(".shop-nav a").first.evaluate("el => getComputedStyle(el).color")
+                nav_bar = desktop.locator(".shop-nav").evaluate("el => getComputedStyle(el).backgroundColor")
+                check("catalog navigation has readable contrast", _contrast_ok(nav_color, nav_bar))
+                heading = desktop.locator("h1").evaluate("el => parseFloat(getComputedStyle(el).fontSize)")
+                check("catalog heading keeps the storefront hierarchy", heading >= 26)
             desktop.screenshot(path=str(shots / (path.strip("/").replace("/", "-") + "-desktop.png")), full_page=True)
             visit(mobile, path)
             mobile.screenshot(path=str(shots / (path.strip("/").replace("/", "-") + "-mobile.png")), full_page=True)

@@ -115,6 +115,13 @@ def run(args: argparse.Namespace) -> int:
         if not destination.is_absolute():
             destination = plan_app.ROOT / destination
         plan_app.write_presentation(spec, destination)
+        art_errors = plan_app.illustration_errors(spec, destination)
+        if art_errors:
+            record["status"] = "rejected"
+            record["errors"] = art_errors
+            _write_record(workdir, record)
+            print("error: specification failed validation; no application was composed", file=sys.stderr)
+            return 1
     spec_path.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
 
     print("stage   : composition", flush=True)

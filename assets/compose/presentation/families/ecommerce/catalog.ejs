@@ -8,17 +8,17 @@
     <a href="/catalog?category=<%= item.slug %>"><%= item.name %></a>
   <% }) %>
 </nav>
-<form class="plan-filters" method="get" action="/catalog">
-  <label for="q">Search</label>
-  <input class="input" id="q" name="q" value="<%= q %>" maxlength="80">
-  <label for="category">Category</label>
-  <select class="input" id="category" name="category">
-    <option value="">All categories</option>
-    <% categories.forEach(function (item) { %>
-      <option value="<%= item.slug %>" <%= category === item.slug ? 'selected' : '' %>><%= item.name %></option>
-    <% }) %>
-  </select>
-  <button class="btn btn--secondary" type="submit">Filter</button>
+<form class="shop-toolbar" method="get" action="/catalog">
+  <label>Search <input class="input" name="q" value="<%= q %>" maxlength="80"></label>
+  <label>Category
+    <select class="input" name="category">
+      <option value="">All categories</option>
+      <% categories.forEach(function (item) { %>
+        <option value="<%= item.slug %>" <%= category === item.slug ? 'selected' : '' %>><%= item.name %></option>
+      <% }) %>
+    </select>
+  </label>
+  <button class="btn btn--primary" type="submit">Apply</button>
 </form>
 <% if (!rows.length) { %>
   <p>No items match that search.</p>

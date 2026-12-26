@@ -33,8 +33,12 @@ disabled.
 ## Fail-closed gates
 
 Every composed specification is validated before composition. The planner may
-ask for a bounded correction. A commerce catalog with fewer than three
-categories or six products, or with only the shared mark image, is rejected.
+ask for a bounded correction. A commerce catalog with fewer than four
+categories or fewer than 24 products, more than 36 products, repeated product
+images, or only the shared mark image, is rejected. Generated product art must
+follow the product category. The functional check also rejects a storefront
+header whose brand text fails contrast, an empty hero banner, fewer than six
+featured products, and a catalog page with fewer than six cards.
 A copied demonstration record name is rejected.
 An unsupported requirement, including monthly fees, stored cards or subscription
 renewal, is recorded as unsupported and is not composed. A planner timeout, an
