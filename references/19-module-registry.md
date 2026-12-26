@@ -37,8 +37,8 @@ scheduling description records by keeping slots shared.
 
 The registry lists Northgate, Harbourline, Marrow, Lumen, Keel, Folio, Meridian, Aster and
 Helix. Each description records the family, variant, product, home, layout, selected modules
-and challenge route. `generation` is `overlay`, which means the current family overlay still
-writes the lab.
+and challenge route. Ecommerce descriptions also record pricing and inventory modes.
+`generation` is `overlay`, which means the current family overlay still writes the lab.
 
 One-click generation still calls `new_lab.generate` with class, industry and difficulty, and
 still defaults to Northgate, Lumen and Meridian. The registry sits outside `assets/chassis`.
@@ -53,4 +53,5 @@ current overlays.
 ## Out of scope
 
 The registry itself does not generate labs, compose Reed Workshop, or start logistics or
-another family. Helper extraction is described in `references/20-shared-utilities.md`.
+another family. Helper extraction is described in `references/20-shared-utilities.md`. Business module
+contracts, configuration and data ownership are described in `references/21-business-modules.md`.
