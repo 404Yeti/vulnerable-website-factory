@@ -8,7 +8,7 @@ import os
 import subprocess
 import sys
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
@@ -77,6 +77,12 @@ class RegisterTest(unittest.TestCase):
         reg = {"labs": [{"id": "banking-v01-easy"}, {"id": "banking-v01-easy-2"}]}
         self.assertEqual(bc._unique_slug(reg, "banking", "V01", "hard"), "banking-v01-hard")
         self.assertEqual(bc._unique_slug(reg, "banking", "V01", "easy"), "banking-v01-easy-3")
+
+    def test_unique_slug_also_avoids_an_existing_folder(self) -> None:
+        with TemporaryDirectory() as d:
+            (Path(d) / "banking-v01-hard").mkdir()
+            self.assertEqual(bc._unique_slug({"labs": []}, "banking", "V01", "hard", workdir=Path(d)),
+                             "banking-v01-hard-2")
 
 
 class RenderAgentCmdTest(unittest.TestCase):
@@ -154,16 +160,54 @@ class PlanAndPipelineTest(unittest.TestCase):
         else:
             os.environ.pop("FACTORY_AGENT_CMD", None)
 
-    def test_plan_mode_writes_prompt_and_exits_zero(self) -> None:
+    def _empty_registry(self, d: str) -> str:
+        reg = Path(d) / "registry.json"
+        reg.write_text(json.dumps({"labs": []}) + "\n", encoding="utf-8")
+        return str(reg)
+
+    def test_plan_mode_generates_the_chassis_lab_and_a_short_prompt(self) -> None:
         with TemporaryDirectory() as d:
             wd = Path(d) / "runs"
             buf = io.StringIO()
             with redirect_stdout(buf):
-                rc = bc.main(["--workdir", str(wd), "--difficulty", "easy"])
+                rc = bc.main(["--workdir", str(wd), "--registry", self._empty_registry(d),
+                              "--class", "V04", "--industry", "insurance", "--difficulty", "easy"])
             self.assertEqual(rc, 0)
-            self.assertTrue((wd / "BUILD_PROMPT.txt").is_file())
+            lab = wd / "insurance-v04-easy"
+            self.assertTrue((lab / "Dockerfile").is_file())
+            self.assertTrue((lab / "src" / "slots" / "record-read.secure.js").is_file())
+            prompt = (wd / "BUILD_PROMPT.txt").read_text(encoding="utf-8")
+            self.assertIn("15-chassis-lab.md", prompt)
+            self.assertIn("record-read.vulnerable.js", prompt)
+            self.assertIn(str(lab.resolve()), prompt)
             self.assertIn("selected:", buf.getvalue())
+            self.assertIn("generate:", buf.getvalue())
             self.assertIn("--verify-only", buf.getvalue())
+
+    def test_dry_run_writes_the_chassis_prompt_without_a_lab_folder(self) -> None:
+        with TemporaryDirectory() as d:
+            wd = Path(d) / "runs"
+            rc = bc.main(["--workdir", str(wd), "--registry", self._empty_registry(d),
+                          "--class", "V04", "--industry", "insurance",
+                          "--difficulty", "easy", "--dry-run"])
+            self.assertEqual(rc, 0)
+            self.assertFalse((wd / "insurance-v04-easy").exists())
+            prompt = (wd / "BUILD_PROMPT.txt").read_text(encoding="utf-8")
+            self.assertIn(str((wd / "insurance-v04-easy").resolve()), prompt)
+
+    def test_no_chassis_and_expert_keep_the_full_prompt(self) -> None:
+        with TemporaryDirectory() as d:
+            wd = Path(d) / "runs"
+            reg = self._empty_registry(d)
+            rc = bc.main(["--workdir", str(wd), "--registry", reg, "--class", "V04",
+                          "--industry", "insurance", "--difficulty", "easy",
+                          "--no-chassis", "--dry-run"])
+            self.assertEqual(rc, 0)
+            self.assertIn("standalone single-container lab", (wd / "BUILD_PROMPT.txt").read_text())
+            rc = bc.main(["--workdir", str(wd), "--registry", reg, "--difficulty", "expert", "--dry-run"])
+            self.assertEqual(rc, 0)
+            self.assertIn("enterprise base", (wd / "BUILD_PROMPT.txt").read_text())
+            self.assertFalse(any(p.name.endswith("-expert") for p in wd.iterdir() if p.is_dir()))
 
     def test_autoloads_agent_env_and_dry_run_skips_it(self) -> None:
         fs.write_agent_env(
@@ -178,12 +222,15 @@ class PlanAndPipelineTest(unittest.TestCase):
             wd_real = Path(d) / "real"
             reg = Path(d) / "registry.json"
             reg.write_text(json.dumps({"labs": []}) + "\n", encoding="utf-8")
-            with mock.patch.object(bc, "verify", return_value=(True, "PASS")):
+            with mock.patch.object(bc, "docker_available", return_value=True), \
+                    mock.patch.object(bc, "verify", return_value=(True, "PASS")):
                 rc_real = bc.main(["--workdir", str(wd_real), "--registry", str(reg),
                                    "--class", "V01", "--industry", "banking", "--difficulty", "easy",
                                    "--register"])
             self.assertEqual(rc_real, 0)
             self.assertTrue((wd_real / "banking-v01-easy" / "built").is_file())
+            # The chassis lab was generated before the agent ran.
+            self.assertTrue((wd_real / "banking-v01-easy" / "src" / "app.js").is_file())
             labs = json.loads(reg.read_text())["labs"]
             self.assertEqual(labs[-1]["id"], "banking-v01-easy")
 
@@ -199,6 +246,7 @@ class PlanAndPipelineTest(unittest.TestCase):
             reg = Path(d) / "registry.json"
             reg.write_text(json.dumps({"labs": []}) + "\n", encoding="utf-8")
             with (
+                mock.patch.object(bc, "docker_available", return_value=True),
                 mock.patch.object(bc, "verify", return_value=(True, "PASS")),
                 mock.patch.object(bc, "deploy", side_effect=fake_deploy),
             ):
@@ -225,6 +273,99 @@ class PlanAndPipelineTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as ctx:
             bc.main(["--protocol", "invalid"])
         self.assertEqual(ctx.exception.code, 2)
+
+
+class FixRoundTest(PlanAndPipelineTest):
+    def _registry(self, d: str) -> Path:
+        reg = Path(d) / "registry.json"
+        reg.write_text(json.dumps({"labs": []}) + "\n", encoding="utf-8")
+        return reg
+
+    def test_failed_gate_gets_fix_rounds_and_can_still_pass(self) -> None:
+        with TemporaryDirectory() as d:
+            wd = Path(d) / "runs"
+            outcomes = iter([(False, "ERROR  exploit() not written\nFAIL"), (True, "PASS")])
+            with mock.patch.object(bc, "docker_available", return_value=True), \
+                    mock.patch.object(bc, "verify", side_effect=lambda lab: next(outcomes)):
+                rc = bc.main(["--workdir", str(wd), "--registry", str(self._registry(d)),
+                              "--class", "V04", "--industry", "insurance", "--difficulty", "easy",
+                              "--agent-cmd", "true", "--register"])
+            self.assertEqual(rc, 0)
+            fix = (wd / "FIX_PROMPT.txt").read_text(encoding="utf-8")
+            self.assertIn("FIX ROUND 1", fix)
+            self.assertIn("exploit() not written", fix)
+            self.assertIn("15-chassis-lab.md", fix)
+
+    def test_fix_rounds_are_bounded(self) -> None:
+        calls = []
+
+        def always_fail(lab):
+            calls.append(lab)
+            return False, "FAIL  still broken"
+
+        with TemporaryDirectory() as d:
+            with mock.patch.object(bc, "docker_available", return_value=True), \
+                    mock.patch.object(bc, "verify", side_effect=always_fail):
+                rc = bc.main(["--workdir", str(Path(d) / "runs"), "--registry", str(self._registry(d)),
+                              "--class", "V04", "--industry", "insurance", "--difficulty", "easy",
+                              "--agent-cmd", "true", "--fix-rounds", "1"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(len(calls), 2)
+
+    def test_chassis_build_needs_docker(self) -> None:
+        with TemporaryDirectory() as d:
+            buf = io.StringIO()
+            err = io.StringIO()
+            with mock.patch.object(bc, "docker_available", return_value=False), \
+                    redirect_stdout(buf), redirect_stderr(err):
+                rc = bc.main(["--workdir", str(Path(d) / "runs"), "--registry", str(self._registry(d)),
+                              "--class", "V04", "--industry", "insurance", "--difficulty", "easy",
+                              "--agent-cmd", "true"])
+            self.assertEqual(rc, 2)
+            self.assertIn("docker", err.getvalue())
+
+
+class ChassisGateTest(unittest.TestCase):
+    def test_verify_runs_the_dual_oracle_only_for_chassis_labs(self) -> None:
+        import verify_lab
+
+        def fake_run(cmd, **kw):
+            script = Path(cmd[1]).name
+            return subprocess.CompletedProcess(cmd, 0, f"{script} ok\n", "")
+
+        with TemporaryDirectory() as d:
+            lab = Path(d) / "chassis-lab"
+            lab.mkdir()
+            (lab / "Dockerfile").write_text("ARG CHASSIS_IMAGE=vwf-chassis:1\nFROM ${CHASSIS_IMAGE}\n", encoding="utf-8")
+            self.assertTrue(verify_lab.uses_chassis(lab))
+            with mock.patch.object(bc.subprocess, "run", side_effect=fake_run) as run:
+                ok, out = bc.verify(lab)
+            self.assertTrue(ok)
+            self.assertIn("check_lab.py ok", out)
+            self.assertIn("verify_lab.py ok", out)
+            self.assertEqual(run.call_count, 2)
+
+            plain = Path(d) / "plain-lab"
+            plain.mkdir()
+            (plain / "Dockerfile").write_text("FROM node:20\n", encoding="utf-8")
+            with mock.patch.object(bc.subprocess, "run", side_effect=fake_run) as run:
+                ok, out = bc.verify(plain)
+            self.assertTrue(ok)
+            self.assertNotIn("verify_lab.py", out)
+            self.assertEqual(run.call_count, 1)
+
+    def test_failed_static_gate_skips_the_docker_pass(self) -> None:
+        def fake_run(cmd, **kw):
+            return subprocess.CompletedProcess(cmd, 1, "ERROR  nothing is declared vulnerable\n", "")
+
+        with TemporaryDirectory() as d:
+            lab = Path(d) / "chassis-lab"
+            lab.mkdir()
+            (lab / "Dockerfile").write_text("FROM vwf-chassis:1\n", encoding="utf-8")
+            with mock.patch.object(bc.subprocess, "run", side_effect=fake_run) as run:
+                ok, out = bc.verify(lab)
+            self.assertFalse(ok)
+            self.assertEqual(run.call_count, 1)
 
 
 class VerifyOnlyTest(unittest.TestCase):

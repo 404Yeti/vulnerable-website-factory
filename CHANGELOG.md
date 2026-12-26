@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Chassis fast path** for console and `factory-build.sh` builds. Non-expert cells generate a
+  runnable lab first, the AI gets a short prompt (`references/15-chassis-lab.md`) covering only
+  the vulnerability, the exploit and the product design, and the gate is `check_lab.py` plus
+  `verify_lab.py`. A failed gate is sent back to the AI for up to two fix rounds
+  (`--fix-rounds`). Uncheck **fast (chassis)** or pass `--no-chassis` to build from scratch.
+- Chassis image now includes `multer`, so upload labs (V09) can accept multipart forms.
 - **Lab chassis** for fast single-container labs. `assets/chassis` is a pre-built Node runtime
   (Express, EJS, HTMX, SQLite, sign-up/sign-in, bounded sessions, CSP and security headers, error
   pages, design-kit themes, build-time slot selection) shipped as one base image,

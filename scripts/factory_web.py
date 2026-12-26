@@ -2,9 +2,11 @@
 """Local control panel (the "button") for the factory.
 
 Open it in a browser, optionally pick an industry/class/difficulty, and click Build. The machine
-then does the deterministic loop for you: pick the least-covered coverage cell -> generate the
-prompt -> run your headless coding agent (FACTORY_AGENT_CMD) to build the lab -> verify with
-check_lab.py -> register -> stand it up on a Cloudflare tunnel. The live URL appears in the page.
+then does the deterministic loop for you: pick the least-covered coverage cell -> generate a
+runnable chassis lab (everything but the vulnerability) -> run your headless coding agent
+(FACTORY_AGENT_CMD) to finish it -> verify with check_lab.py and verify_lab.py -> register ->
+stand it up on a Cloudflare tunnel. The live URL appears in the page. Uncheck "fast (chassis)"
+to build from scratch instead.
 
 Run:
   scripts/factory_web.py                 # serves on http://127.0.0.1:8099
@@ -222,6 +224,8 @@ def build_cmd(options: dict) -> list[str]:
     if protocol is not None and protocol != "":
         if not isinstance(protocol, str) or protocol not in VALID_PROTOCOLS:
             raise ValueError(f"invalid protocol: {protocol!r} (must be one of {', '.join(VALID_PROTOCOLS)})")
+    if options.get("chassis") is False:
+        cmd.append("--no-chassis")
     if options.get("dry_run"):
         cmd.append("--dry-run")
         return cmd  # plan mode: no agent, no side effects
@@ -820,6 +824,7 @@ pre{background:#0a0e16;border:1px solid var(--line);border-radius:8px;padding:12
     <button class="primary" id="build" type="button">Build &amp; deploy</button>
     <button class="ghost" id="preview" type="button">Preview pick</button>
     <button class="danger" id="stop" type="button" disabled>Stop lab</button>
+    <label class="check" for="fast"><input type="checkbox" id="fast" checked> fast (chassis)</label>
     <label class="check" for="dry"><input type="checkbox" id="dry"> dry run (plan only, no agent)</label>
   </div>
   <p class="pick" id="pick"></p>
@@ -892,7 +897,7 @@ async function poll(id,since,gen){
   if(d.ready||d.probe_done||d.status!=='running'){resetBtn();if(d.status!=='running'&&!d.url){currentJob=null;setStopState(false,'Stop lab')}loadCov();preview();loadLabs();return}
   timer=setTimeout(()=>poll(id,since,gen),1000);
 }
-async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent='Starting\u2026';const body={...sel(),dry_run:$('#dry').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\\n':'')+e.message;resetBtn()}}
+async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent='Starting\u2026';const body={...sel(),dry_run:$('#dry').checked,chassis:$('#fast').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\\n':'')+e.message;resetBtn()}}
 async function resume(){try{const d=await fetchJson('api/build/current');if(!d.job_id||currentJob)return;currentJob=d.job_id;$('#build').disabled=true;$('#log').textContent='Reconnected to the current build';setStopState(true,'Cancel build');poll(d.job_id,0,++pollGen)}catch(e){}}
 $('#preview').onclick=preview;$('#build').onclick=build;$('#stop').onclick=stopLab;
 $('#labsrefresh').onclick=loadLabs;$('#stopall').onclick=stopAll;

@@ -95,6 +95,7 @@ class PackageTests(unittest.TestCase):
             "examples/ledgerly-idor/src/slots/invoice-read.secure.js",
             "examples/ledgerly-idor/src/slots/invoice-read.vulnerable.js",
             "references/14-enterprise-profile.md",
+            "references/15-chassis-lab.md",
             "assets/enterprise-base/README.md",
             "assets/enterprise-base/Dockerfile",
             "assets/enterprise-base/compose.yaml",

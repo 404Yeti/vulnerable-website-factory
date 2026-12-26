@@ -59,6 +59,7 @@ class ChassisContextTests(unittest.TestCase):
         for theme in ("finance", "commerce", "health", "saas", "civic"):
             self.assertIn(f"kit/themes/{theme}.css", files)
         self.assertFalse([f for f in files if f.startswith(("scaffold/", "node_modules/"))])
+        self.assertIn("multer", (Path(ROOT / "assets" / "chassis" / "package.json").read_text()))
 
     def test_hash_is_stable_and_tracks_content(self) -> None:
         self.assertEqual(chassis.current_hash(), chassis.current_hash())
@@ -141,6 +142,15 @@ class NewLabTests(unittest.TestCase):
             new_lab.generate(self.tmp / "Bad_Name", "V02", "ecommerce", "easy")
         with self.assertRaises(ValueError):
             new_lab.generate(self.tmp / "x-v99", "V99", "ecommerce", "easy")
+
+    def test_agent_prompt_names_the_remaining_work(self) -> None:
+        lab = self.tmp / "healthcare-v09-hard"
+        new_lab.generate(lab, "V09", "healthcare", "hard")
+        prompt = new_lab.agent_prompt(lab)
+        for needle in ("attachment-upload.vulnerable.js", "slots.attachmentUpload", "exploit()",
+                       "<FILL_...>", "check_lab.py", "verify_lab.py", "15-chassis-lab.md", str(lab.resolve())):
+            self.assertIn(needle, prompt)
+        self.assertNotIn("{{", prompt)
 
     def test_cli_reports_what_is_left(self) -> None:
         out = subprocess.run([sys.executable, str(ROOT / "scripts" / "new_lab.py"), "--class", "V06",

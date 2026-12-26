@@ -314,6 +314,12 @@ class BuildCmdTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             fw.build_cmd({"protocol": "tcp"})
 
+    def test_fast_path_is_default_and_can_be_turned_off(self) -> None:
+        os.environ["FACTORY_AGENT_CMD"] = "my-agent"
+        self.assertNotIn("--no-chassis", fw.build_cmd({"difficulty": "easy"}))
+        self.assertIn("--no-chassis", fw.build_cmd({"difficulty": "easy", "chassis": False}))
+        self.assertNotIn("--no-chassis", fw.build_cmd({"difficulty": "easy", "chassis": True, "dry_run": True}))
+
     def test_no_deploy_and_no_register(self) -> None:
         os.environ["FACTORY_AGENT_CMD"] = "my-agent"
         cmd = fw.build_cmd({"difficulty": "easy", "deploy": False, "register": False})
