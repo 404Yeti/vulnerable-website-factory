@@ -544,6 +544,7 @@ def _atomic_write_json(path: Path, data: dict) -> None:
 
 def register(registry_path: Path, lab_id: str, cls: str, industry: str, difficulty: str,
              shape: str = "single", status: str = "built") -> bool:
+    sc.ensure_registry(registry_path)
     data = json.loads(registry_path.read_text(encoding="utf-8"))
     labs = data.setdefault("labs", [])
     for lab in labs:
@@ -713,7 +714,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # Stages 1-3: select a cell, generate the chassis lab, emit the prompt.
-    registry = sc._load(args.registry)
+    registry = sc.ensure_registry(args.registry)
     industry = args.industry
     if args.mode == "variant":
         family = _variant_industry(args.variant)

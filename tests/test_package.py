@@ -126,6 +126,7 @@ class PackageTests(unittest.TestCase):
             "scripts/factory-build.sh",
             "scripts/factory_setup.py",
             "scripts/factory_web.py",
+            "scripts/reset_coverage.py",
             "scripts/chassis.py",
             "scripts/new_lab.py",
             "scripts/verify_lab.py",
@@ -136,7 +137,7 @@ class PackageTests(unittest.TestCase):
             "assets/chassis/scaffold/src/app.js",
             "assets/chassis/scaffold/oracle/oracle.py",
             "coverage/taxonomy.json",
-            "coverage/registry.json",
+            "coverage/reference-labs.json",
             ".github/workflows/ci.yml",
             "dist/vulnerable-website-factory.full.md",
         ]
