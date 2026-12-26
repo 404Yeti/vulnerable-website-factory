@@ -106,6 +106,21 @@ class VariantModeTests(unittest.TestCase):
 
 
 class ComposedModeTests(unittest.TestCase):
+    def test_custom_mode_is_an_alias_for_composed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rc = bc.main([
+                "--workdir", str(Path(tmp) / "runs"), "--mode", "custom", "--dry-run",
+            ])
+            self.assertEqual(rc, 2)
+            workdir = Path(tmp) / "custom-runs"
+            rc = bc.main([
+                "--workdir", str(workdir), "--mode", "custom",
+                "--requirement", "Sell bicycle parts.", "--dry-run",
+            ])
+            self.assertEqual(rc, 0)
+            record = json.loads((workdir / "generation.json").read_text(encoding="utf-8"))
+            self.assertEqual(record["status"], "dry-run")
+
     def test_composed_mode_requires_a_requirement(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             rc = bc.main([
@@ -301,6 +316,24 @@ class FactoryModeTests(unittest.TestCase):
         self.assertNotIn("--requirement", cmd)
         self.assertIn("--deploy", cmd)
 
+    def test_standard_variant_selection_uses_the_variant_command(self) -> None:
+        cmd = fw.build_cmd({
+            "mode": "standard", "variant": "harbourline", "industry": "banking", "difficulty": "easy",
+        })
+        self.assertIn("--mode", cmd)
+        self.assertIn("variant", cmd)
+        self.assertIn("harbourline", cmd)
+
+    def test_custom_mode_keeps_the_composed_command(self) -> None:
+        cmd = fw.build_cmd({
+            "mode": "custom",
+            "requirement": "Sell bicycle parts and keep rider orders private.",
+        })
+        self.assertIn("--mode", cmd)
+        self.assertIn("composed", cmd)
+        self.assertNotIn("custom", cmd)
+        self.assertNotIn("--deploy", cmd)
+
     def test_variant_build_command_is_explicit(self) -> None:
         cmd = fw.build_cmd({
             "mode": "variant", "variant": "harbourline", "industry": "banking", "difficulty": "easy",
@@ -337,13 +370,15 @@ class FactoryModeTests(unittest.TestCase):
         self.assertIn('id="mode"', html)
         self.assertIn('value="standard"', html)
         self.assertIn("Standard", html)
+        self.assertIn("Custom", html)
         self.assertIn("Reference variant", html)
-        self.assertIn("AI composed", html)
+        self.assertNotIn("AI composed", html)
+        self.assertNotIn('value="composed"', html)
         self.assertNotIn("innerHTML", html)
 
     def test_options_list_modes_and_reference_variants(self) -> None:
         options = fw.options_payload()
-        self.assertEqual(options["modes"][0]["id"], "standard")
+        self.assertEqual([item["id"] for item in options["modes"]], ["standard", "custom"])
         variant_ids = {item["id"] for item in options["variants"]}
         self.assertIn("northgate", variant_ids)
         self.assertIn("harbourline", variant_ids)

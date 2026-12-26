@@ -4,6 +4,15 @@
 
 ### Added
 
+- Two console modes. The console offers Standard and Custom. Standard shows
+  industry and reference-variant selection. Custom accepts a business
+  requirement. The command line and API still accept `standard`, `variant`,
+  and `composed`. `custom` is an alias for `composed`. A Standard request that
+  names a variant uses the existing variant path.
+  Risk: older console bookmarks that posted `variant` or `composed` still work
+  through the API. Tests: console labels, custom alias, and Standard variant
+  selection.
+
 - Standard stage timing. A chassis build records environment setup, chassis
   cache utilization, generation, agent time, retries, changed files, factory
   verification and total seconds in `timing.json`. The agent prompt points at
