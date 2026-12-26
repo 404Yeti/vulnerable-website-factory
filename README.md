@@ -231,10 +231,10 @@ CLI owns your credentials), and the console and pipeline read it automatically. 
 connected, and the live tunnel URL appears in the page when the lab is up.
 
 The console offers **Standard** and **Custom**. Standard keeps the coverage-cell defaults and
-can pin an industry and a reference variant. Custom asks for a business requirement, then
-plans, validates, composes and functionally tests the application. The command line still
+can pin an industry. Custom asks for a business requirement, then
+plans, validates, composes, functionally tests, and deploys the application. The command line still
 accepts `--mode standard`, `--mode variant`, `--mode composed`, and `--mode custom` as an
-alias for composed. Custom public deployment stays disabled. Standard builds write
+alias for composed. A Custom deploy opens a Cloudflare URL unless the selected class is local only. Standard builds write
 `timing.json` with setup, agent, retry, verify and total seconds. See
 `references/25-factory-integration.md` and `references/27-alpha-stabilization.md`.
 
@@ -375,4 +375,4 @@ lists the additions: independent QA outcomes, difficulty calibration, chains, sy
 zero-day-like classes, whitebox-after-score learning, portability, stricter scoring/flag
 definitions, and controlled local/internet deployment.
 
-Version: **1.15.0** · See [CHANGELOG.md](CHANGELOG.md).
+Version: **1.15.1** · See [CHANGELOG.md](CHANGELOG.md).

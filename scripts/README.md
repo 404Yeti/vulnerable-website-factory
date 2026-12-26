@@ -273,7 +273,8 @@ scripts/build_challenge.py --verify-only runs/education-v05 \
 
 Omitting `--mode` keeps standard generation. `--mode variant --variant harbourline` builds
 that reference application. `--mode composed --requirement-file brief.txt` plans and
-functionally tests a composed lab. Composed `--deploy` exits before planning.
+functionally tests a composed lab. `--deploy` stands that lab up after the functional check
+passes, and a public tunnel opens unless the selected class is local only.
 Standard builds record stage timing in `timing.json`. Findings are in
 `references/27-alpha-stabilization.md`.
 
@@ -296,4 +297,6 @@ Local web console ("the button") for previewing the coverage matrix, triggering 
 `factory-build.sh`, monitoring live tunnel readiness, and tearing down running labs. Binds to
 `127.0.0.1:8099` by default; set `FACTORY_WEB_TOKEN` before binding to a non-loopback host.
 Standard generation is the default. Reference-variant and AI-composed modes are explicit
-choices. Composed mode does not deploy.
+choices. The console shows Standard and Custom, and it does not list reference example
+models. A passing Custom build deploys, and it opens a Cloudflare URL unless the selected
+class is local only.

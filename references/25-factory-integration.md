@@ -7,8 +7,9 @@ generation run only when selected explicitly.
 
 A composed application is a functional chassis lab. It is not a coverage-matrix
 challenge cell. Successful composed runs stay out of `coverage/registry.json`.
-A composed build that passes the functional check stays local. `--deploy`
-exits before planning until acceptance testing enables composed deployment.
+A composed build that passes the functional check can be deployed with
+`--deploy`. The lab is stood up locally, and a Cloudflare URL opens unless the
+selected class is local only.
 
 ## Modes
 
@@ -20,15 +21,16 @@ exits before planning until acceptance testing enables composed deployment.
 
 Standard mode rejects `--variant` and a business requirement. Variant mode
 requires a known variant and rejects a variant from another industry. Composed
-mode requires a requirement. `--deploy` exits before planning. A failed plan,
+mode requires a requirement. `--deploy` runs only after the functional check
+passes. A failed plan,
 validation, image build or functional check does not register the lab.
 
 The console keeps the same default button. Generation starts on Standard.
-Standard shows industry and reference-variant selection. Custom asks for a
-business requirement, hides the challenge selectors, and labels the button
-**Build**. The activity log prints planning, specification validation,
-composition, image building and functional testing. Custom deployment stays
-disabled.
+Standard shows industry selection and does not list reference example models.
+Custom asks for a business requirement, hides the challenge selectors, and
+labels the button **Build & deploy**. The activity log prints planning,
+specification validation, composition, image building, functional testing and
+deployment.
 
 ## Fail-closed gates
 
@@ -114,8 +116,8 @@ Harbourline, Marrow, Lumen, Keel, Folio, Meridian, Aster and Helix.
 
 ## Known limitations
 
-- A composed lab is not registered as a challenge. `--deploy` exits before
-  planning, so a passing composed lab is not stood up or opened on Cloudflare.
+- A composed lab is not registered as a challenge. A passing composed lab is
+  stood up with `--deploy`. A local-only class stays off the public tunnel.
 - The local evaluation model still needs a placeholder shape. It invents record
   names, and Cedar Yard needed corrections before orders were selected.
 - Quiet Rooms, Northline Bikes and Cedar Yard used the layout slug `dashboard`.
@@ -140,10 +142,10 @@ reviewed, an acceptance pass should:
    confirm the functional check passes.
 4. Submit an unsupported requirement and confirm no lab is registered or
    deployed.
-5. Confirm `--deploy` in composed mode exits before planning.
+5. Confirm `--deploy` in composed mode runs only after the functional check.
 6. Re-run the nine reference fidelity suites.
-7. Leave composed deployment disabled unless that acceptance pass is approved.
+7. Confirm a local-only class does not open a public tunnel.
 
 The acceptance results are in `references/26-alpha-acceptance.md`. That pass
-left composed deployment disabled. Composed `--deploy` still exits before
-planning.
+left composed deployment disabled. A later approval enabled Custom deploy
+after the functional check.
