@@ -302,6 +302,7 @@ class Job:
         self.id = uuid.uuid4().hex[:12]
         self.cmd = cmd
         self.lines: list[str] = []
+        self.stamps: list[float] = []
         self.status = "running"  # running | done | error | stopped
         self.url: str | None = None
         self.ready = False        # public/local URL has answered 200
@@ -314,6 +315,11 @@ class Job:
         self.tick_s = 5.0
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
+
+    def _append(self, line: str) -> None:
+        """Record one activity line and the wall-clock time it arrived. Caller holds self._lock."""
+        self.lines.append(line)
+        self.stamps.append(time.time())
 
     def is_running(self) -> bool:
         with self._lock:
@@ -334,12 +340,12 @@ class Job:
                 elapsed = int(time.monotonic() - self.started)
                 if self.timeout_s and self.url is None and elapsed >= self.timeout_s:
                     self.timed_out = True
-                    self.lines.append(
+                    self._append(
                         f"BUILD TIMED OUT after {self.timeout_s // 60} min with no lab yet; stopping it. "
                         "Raise FACTORY_BUILD_TIMEOUT_MIN to allow longer builds (0 = no limit)."
                     )
                 elif time.monotonic() - self._last_out >= 15:
-                    self.lines.append(f"... still working ({elapsed}s elapsed)")
+                    self._append(f"... still working ({elapsed}s elapsed)")
                     self._last_out = time.monotonic()
                     continue
                 else:
@@ -380,7 +386,7 @@ class Job:
         except Exception as exc:  # pragma: no cover - defensive
             with self._lock:
                 if self.status != "stopped":
-                    self.lines.append(f"failed to start: {exc}")
+                    self._append(f"failed to start: {exc}")
                     self.status = "error"
             return
         stopped_early = False
@@ -402,13 +408,13 @@ class Job:
                     in_run_lab = True
                 first_public = False
                 with self._lock:
-                    self.lines.append(line)
+                    self._append(line)
                     self._last_out = time.monotonic()
                     if in_run_lab:
                         pm = _PUBLIC_URL_RE.match(line)
                         if pm and not self.url:
                             self.url = pm.group(1)
-                            self.lines.append("checking the public URL is reachable...")
+                            self._append("checking the public URL is reachable...")
                             first_public = True
                         else:
                             lm = _LOCAL_URL_RE.match(line)
@@ -446,7 +452,7 @@ class Job:
                                 return
                             self.ready = True
                             self.probe_done = True
-                            self.lines.append("public URL is ready (200 OK)")
+                            self._append("public URL is ready (200 OK)")
                         return
             except Exception:
                 pass
@@ -456,7 +462,7 @@ class Job:
             if self.status != "running":
                 return
             if not self.ready:
-                self.lines.append("could not confirm the public URL within the time limit")
+                self._append("could not confirm the public URL within the time limit")
             self.probe_done = True
 
     def snapshot(self, since: int) -> dict:
@@ -465,7 +471,15 @@ class Job:
             return {"status": self.status, "url": self.url, "ready": self.ready,
                     "probe_done": self.probe_done, "elapsed": int(time.monotonic() - self.started),
                     "timed_out": self.timed_out,
-                    "lines": self.lines[since:], "total": len(self.lines)}
+                    "lines": self.lines[since:], "stamps": self._stamps_since(since),
+                    "total": len(self.lines)}
+
+    def _stamps_since(self, since: int) -> list[float | None]:
+        stamps = self.stamps[since:]
+        missing = len(self.lines) - since - len(stamps)
+        if missing > 0:
+            stamps = [*stamps, *([None] * missing)]
+        return stamps
 
     def stop(self) -> None:
         """Close the tunnel and tear down the lab's container(s). Signals the process group (which
@@ -494,15 +508,15 @@ class Job:
                                    stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
                 else:
                     with self._lock:
-                        self.lines.append("teardown skipped: lab dir outside factory root")
+                        self._append("teardown skipped: lab dir outside factory root")
             elif name and _CONTAINER_NAME_RE.fullmatch(name):
                 subprocess.run([*docker, "rm", "-f", "--", name], timeout=120,
                                stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
         except Exception as exc:  # pragma: no cover - teardown is best-effort
             with self._lock:
-                self.lines.append(f"teardown warning: {exc}")
+                self._append(f"teardown warning: {exc}")
         with self._lock:
-            self.lines.append("lab stopped and torn down")
+            self._append("lab stopped and torn down")
 
 
 JOBS: dict[str, Job] = {}
@@ -861,6 +875,9 @@ async function loadStatus(){try{const d=await fetchJson('api/status');const b=$(
 async function preview(){try{const q=new URLSearchParams(sel());const d=await fetchJson('api/plan?'+q);const s=d.selection;const p=$('#pick');p.replaceChildren();const bold=document.createElement('b');bold.textContent=s.class;p.append(document.createTextNode('Next: '),bold,document.createTextNode(` \u00b7 ${s.industry} \u00b7 ${s.difficulty}`));if(d.local_only){const badge=document.createElement('span');badge.className='badge';badge.textContent='local only (no public tunnel)';p.appendChild(badge)}}catch(e){$('#pick').textContent=e.message}}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function ago(t){const s=Math.max(0,Math.floor(Date.now()/1000)-t);if(s<60)return s+'s';if(s<3600)return Math.floor(s/60)+'m';return Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m'}
+function clock(t){const d=t?new Date(t*1000):new Date();return d.toLocaleTimeString([], {hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+function stamped(lines,stamps){return lines.map((ln,i)=>clock(stamps&&stamps[i])+'  '+ln).join('\\n')}
+function logLine(msg){const log=$('#log');log.textContent+='\\n'+clock()+'  '+msg;log.scrollTop=log.scrollHeight}
 function linkTo(url,prefix){const a=el('a',null,prefix+url);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
 async function labAction(path,body,btn,busy){const prev=btn.textContent;btn.disabled=true;btn.textContent=busy;try{await fetchJson(path,{method:'POST',headers:postHeaders(),body:JSON.stringify(body)})}catch(e){$('#labsnote').textContent=e.message;btn.disabled=false;btn.textContent=prev;return}labsKey='';loadLabs();loadCov()}
 let labsKey='';
@@ -877,28 +894,28 @@ function renderLabs(d){const key=JSON.stringify(d)+Math.floor(Date.now()/60000);
     del.onclick=()=>{if(!confirm('Delete '+l.name+'? This stops it and removes its container and image'+(l.deletes_files?' and the generated files in '+l.lab_dir:'')+'.'))return;labAction('api/labs/delete',{name:l.name},del,'Deleting\u2026')};
     acts.append(stop,del);row.append(info,acts);box.append(row)}}
 async function loadLabs(){try{renderLabs(await fetchJson('api/labs'))}catch(e){$('#labsnote').textContent='Failed to load labs: '+e.message}}
-async function stopAll(){if(!confirm('Stop every running lab and close all Cloudflare tunnels?'))return;const b=$('#stopall');b.disabled=true;b.textContent='Stopping\u2026';try{await fetchJson('api/labs/stop-all',{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){$('#labsnote').textContent=e.message}b.textContent='Stop all';if(currentJob){pollGen++;clearTimeout(timer);timer=null;currentJob=null;setStopState(false,'Stop lab');resetBtn();$('#urlbox').style.display='none';$('#log').textContent+='\\nall labs stopped'}loadLabs()}
+async function stopAll(){if(!confirm('Stop every running lab and close all Cloudflare tunnels?'))return;const b=$('#stopall');b.disabled=true;b.textContent='Stopping\u2026';try{await fetchJson('api/labs/stop-all',{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){$('#labsnote').textContent=e.message}b.textContent='Stop all';if(currentJob){pollGen++;clearTimeout(timer);timer=null;currentJob=null;setStopState(false,'Stop lab');resetBtn();$('#urlbox').style.display='none';logLine('all labs stopped')}loadLabs()}
 let timer=null,currentJob=null,pollGen=0;
 function resetBtn(){$('#build').disabled=false;$('#build').textContent='Build & deploy'}
 function setStopState(enabled,label){const s=$('#stop');s.disabled=!enabled;s.textContent=label||'Stop lab'}
 function setLinkState(url,ready){const link=$('#urllink');link.textContent=url;if(ready){link.setAttribute('href',url);link.removeAttribute('tabindex');link.removeAttribute('aria-disabled');link.classList.remove('wait')}else{link.removeAttribute('href');link.setAttribute('tabindex','-1');link.setAttribute('aria-disabled','true');link.classList.add('wait')}}
-async function stopLab(){if(!currentJob)return;const jobId=currentJob;const prevLabel=$('#stop').textContent;setStopState(false,'Stopping\u2026');try{await fetchJson('api/build/stop?job_id='+encodeURIComponent(jobId),{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){$('#log').textContent+='\\nFailed to stop lab: '+e.message;setStopState(true,prevLabel);return}pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';$('#log').textContent+='\\nlab stopped and torn down';currentJob=null;setStopState(false,'Stop lab');resetBtn();loadCov();preview();loadLabs()}
+async function stopLab(){if(!currentJob)return;const jobId=currentJob;const prevLabel=$('#stop').textContent;setStopState(false,'Stopping\u2026');try{await fetchJson('api/build/stop?job_id='+encodeURIComponent(jobId),{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){logLine('Failed to stop lab: '+e.message);setStopState(true,prevLabel);return}pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';logLine('lab stopped and torn down');currentJob=null;setStopState(false,'Stop lab');resetBtn();loadCov();preview();loadLabs()}
 async function poll(id,since,gen){
   if(gen!==pollGen)return;
   let d;try{d=await fetchJson('api/build/log?job_id='+encodeURIComponent(id)+'&since='+since)}catch(e){if(gen===pollGen)timer=setTimeout(()=>poll(id,since,gen),1500);return}
   if(gen!==pollGen)return;
-  if(d.lines&&d.lines.length){$('#log').textContent+=('\\n'+d.lines.join('\\n'));$('#log').scrollTop=$('#log').scrollHeight;since=d.total}
+  if(d.lines&&d.lines.length){$('#log').textContent+=('\\n'+stamped(d.lines,d.stamps));$('#log').scrollTop=$('#log').scrollHeight;since=d.total}
   if(d.url){$('#urlbox').style.display='block';setStopState(true,'Stop lab');
     if(d.ready){$('#urlstate').textContent='Live:';setLinkState(d.url,true)}
     else if(d.probe_done){$('#urlstate').textContent='Live (could not verify):';setLinkState(d.url,true)}
     else{$('#urlstate').textContent='Warming up\u2026';setLinkState(d.url,false);$('#build').textContent='Warming up\u2026'}}
   if(d.status==='running'&&!d.url){const s=d.elapsed||0;$('#build').textContent='Building\u2026 ('+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+')'}
-  if(d.status==='error'){$('#log').textContent+='\\nBUILD FAILED (see the lines above)';$('#log').scrollTop=$('#log').scrollHeight}
+  if(d.status==='error'){logLine('BUILD FAILED (see the lines above)')}
   if(d.ready||d.probe_done||d.status!=='running'){resetBtn();if(d.status!=='running'&&!d.url){currentJob=null;setStopState(false,'Stop lab')}loadCov();preview();loadLabs();return}
   timer=setTimeout(()=>poll(id,since,gen),1000);
 }
-async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent='Starting\u2026';const body={...sel(),dry_run:$('#dry').checked,chassis:$('#fast').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\\n':'')+e.message;resetBtn()}}
-async function resume(){try{const d=await fetchJson('api/build/current');if(!d.job_id||currentJob)return;currentJob=d.job_id;$('#build').disabled=true;$('#log').textContent='Reconnected to the current build';setStopState(true,'Cancel build');poll(d.job_id,0,++pollGen)}catch(e){}}
+async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent=clock()+'  Starting\u2026';const body={...sel(),dry_run:$('#dry').checked,chassis:$('#fast').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\\n':'')+e.message;resetBtn()}}
+async function resume(){try{const d=await fetchJson('api/build/current');if(!d.job_id||currentJob)return;currentJob=d.job_id;$('#build').disabled=true;$('#log').textContent=clock()+'  Reconnected to the current build';setStopState(true,'Cancel build');poll(d.job_id,0,++pollGen)}catch(e){}}
 $('#preview').onclick=preview;$('#build').onclick=build;$('#stop').onclick=stopLab;
 $('#labsrefresh').onclick=loadLabs;$('#stopall').onclick=stopAll;
 loadOpts().then(preview);loadCov();loadStatus();resume();loadLabs();setInterval(loadLabs,5000);

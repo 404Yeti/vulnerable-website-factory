@@ -4,6 +4,10 @@
 
 ### Added
 
+- The console Activity log prefixes every line with the local time it arrived, so a build's
+  duration is visible without watching the clock.
+- Upload labs (V09) are deployed on the public Cloudflare tunnel like the other classes.
+  SSRF (V05) and command injection (V07) stay local-only.
 - **Chassis fast path** for console and `factory-build.sh` builds. Non-expert cells generate a
   runnable lab first, the AI gets a short prompt (`references/15-chassis-lab.md`) covering only
   the vulnerability, the exploit and the product design, and the gate is `check_lab.py` plus

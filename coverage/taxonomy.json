@@ -10,7 +10,7 @@
     {"id": "V06", "family": "Path traversal", "cwe": "CWE-22", "surfaces": "Document download, attachments, static export", "levers": "Weak filter; encoded separators; canonicalisation; confined sandbox root"},
     {"id": "V07", "family": "Command injection", "cwe": "CWE-78", "surfaces": "Report conversion, diagnostic helper, image processing", "levers": "Output returned vs blind side effect; argument construction; sandboxed commands", "local_only": true},
     {"id": "V08", "family": "Authentication weakness", "cwe": "CWE-287", "surfaces": "Login, reset, invitation, remember-me, session change", "levers": "Logic error in reset/change flow, token lifetime, session binding; no real credential guessing"},
-    {"id": "V09", "family": "Unrestricted file upload", "cwe": "CWE-434", "surfaces": "Avatar, receipt, attachment, import", "levers": "Extension allowlist vs content/type confusion; where the file is served; sandbox storage", "local_only": true},
+    {"id": "V09", "family": "Unrestricted file upload", "cwe": "CWE-434", "surfaces": "Avatar, receipt, attachment, import", "levers": "Extension allowlist vs content/type confusion; where the file is served; sandbox storage"},
     {"id": "V10", "family": "Business logic", "cwe": "varies", "surfaces": "Coupons, transfers, refunds, quotas, approvals, invitations, billing", "levers": "State order, quantity/amount, idempotency, role change during flow, race window"}
   ],
   "industries": [

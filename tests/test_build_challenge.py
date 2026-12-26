@@ -264,6 +264,30 @@ class PlanAndPipelineTest(unittest.TestCase):
         self.assertEqual(rc2, 0)
         self.assertEqual([c[1] for c in calls], [False, True])
 
+    def test_upload_class_opens_the_public_tunnel(self) -> None:
+        calls: list[bool] = []
+
+        def fake_deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto") -> int:
+            calls.append(tunnel)
+            return 0
+
+        with TemporaryDirectory() as d:
+            wd = Path(d) / "runs"
+            reg = Path(d) / "registry.json"
+            reg.write_text(json.dumps({"labs": []}) + "\n", encoding="utf-8")
+            with (
+                mock.patch.object(bc, "docker_available", return_value=True),
+                mock.patch.object(bc, "verify", return_value=(True, "PASS")),
+                mock.patch.object(bc, "deploy", side_effect=fake_deploy),
+            ):
+                rc = bc.main([
+                    "--workdir", str(wd), "--registry", str(reg),
+                    "--class", "V09", "--industry", "hr-payroll", "--difficulty", "easy",
+                    "--agent-cmd", "true", "--deploy",
+                ])
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [True])
+
     def test_unknown_filter_exits_two(self) -> None:
         with TemporaryDirectory() as d:
             rc = bc.main(["--workdir", str(Path(d) / "runs"), "--class", "V99"])

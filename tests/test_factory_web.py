@@ -41,6 +41,8 @@ class PayloadTest(unittest.TestCase):
 
         p2 = fw.plan_payload(vuln_class="V01", difficulty="easy")
         self.assertFalse(p2["local_only"])
+        p3 = fw.plan_payload(vuln_class="V09", difficulty="easy")
+        self.assertFalse(p3["local_only"])
 
     def test_coverage_totals_and_counted_labs(self) -> None:
         c = fw.coverage_payload()
@@ -107,7 +109,19 @@ class JobSnapshotTest(unittest.TestCase):
         self.assertFalse(snap["ready"])
         self.assertFalse(snap["probe_done"])
         self.assertEqual(snap["lines"], [])
+        self.assertEqual(snap["stamps"], [])
         self.assertIn("elapsed", snap)
+
+    def test_activity_lines_carry_timestamps(self) -> None:
+        job = fw.Job(["true"])
+        before = time.time()
+        with job._lock:
+            job._append("selected: V01")
+        snap = job.snapshot(0)
+        self.assertEqual(snap["lines"], ["selected: V01"])
+        self.assertEqual(len(snap["stamps"]), 1)
+        self.assertGreaterEqual(snap["stamps"][0], before)
+        self.assertLessEqual(snap["stamps"][0], time.time())
         self.assertGreaterEqual(snap["elapsed"], 0)
 
     def test_nonzero_exit_marks_error_even_with_url(self) -> None:

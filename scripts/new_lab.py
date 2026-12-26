@@ -310,7 +310,10 @@ def agent_prompt(lab: Path) -> str:
         "4. Lab card: fill every <FILL_...> field in docs/lab-card.md.",
         "",
         "RULES: do not edit Dockerfile or .dockerignore; no comments, names or strings in shipped files may "
-        "hint at the weakness; never write a flag value anywhere; add no npm dependencies.",
+        "hint at the weakness; never write a flag value anywhere; add no npm dependencies."
+        + (" Uploads are stored outside any path the server will execute, and are served only as downloads "
+           "(Content-Disposition: attachment), never run."
+           if meta["class"] == "V09" else ""),
         "",
         "DONE WHEN both pass (run them and fix until they do):",
         f"  python3 {ROOT / 'scripts' / 'check_lab.py'} {lab_abs}",
