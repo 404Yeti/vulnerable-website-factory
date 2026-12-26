@@ -136,3 +136,6 @@ reviewed, an acceptance pass should:
 5. Confirm `--deploy` in composed mode exits before planning.
 6. Re-run the nine reference fidelity suites.
 7. Leave composed deployment disabled unless that acceptance pass is approved.
+
+The acceptance results are in `references/26-alpha-acceptance.md`. Composed
+deployment stayed disabled after that pass.

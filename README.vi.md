@@ -192,4 +192,4 @@ solve, một score. Chỉ scale sau khi slice đầu xanh.
   chứ không gắn run_id; còn flag, timing, cost, findings và score thuộc từng run.
 
 Chi tiết đối chiếu với tài liệu gốc: `references/09-source-traceability.md`.
-Phiên bản: **1.14.0**.
+Phiên bản: **1.15.0**.

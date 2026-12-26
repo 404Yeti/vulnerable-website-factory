@@ -3,7 +3,7 @@ name: vulnerable-website-factory
 description: Design, build, verify, deploy, and benchmark intentionally vulnerable web applications in an isolated sandbox or an explicitly authorized, time-boxed internet lab. Covers realistic app generation, easy-to-expert difficulty, exploit chains, synthetic zero-day-like scenarios, per-run flags, dual secure/vulnerable oracles, independent QA-subagent loops, black-box scoring, retrospective white-box learning, and local or public deployment. Use for vulnerable websites, pentest labs, CTF-style benchmarks, security training targets, or evaluating and improving agentic pentesters.
 compatibility: Agent Skills format with progressive disclosure. No vendor-specific tools are required; any harness with an isolated execution sandbox, filesystem, HTTP access, and ideally a fresh-context QA subagent can run it. Temporary internet-lab exposure uses an HTTPS tunnel or platform and explicit time-boxed authorization. Capability fallbacks are defined in references/07-harness-portability.md.
 metadata:
-  version: "1.14.0"
+  version: "1.15.0"
 ---
 
 # Vulnerable Website Factory
@@ -87,6 +87,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `23-composition-generalizability.md` | Atlas Equipment and Haven Studios composed from separate specifications |
 | `24-application-planning.md` | Local planner that turns a business requirement into a composition specification |
 | `25-factory-integration.md` | Standard, reference-variant and AI-composed generation in the factory |
+| `26-alpha-acceptance.md` | Internal alpha acceptance results, limitations and operating notes |
 
 ## Artifact and state model
 

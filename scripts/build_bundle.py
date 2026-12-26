@@ -38,6 +38,7 @@ SECTIONS = [
     ("references/23-composition-generalizability.md", "Composition generalizability"),
     ("references/24-application-planning.md", "Application planning"),
     ("references/25-factory-integration.md", "Factory integration"),
+    ("references/26-alpha-acceptance.md", "Alpha acceptance"),
 ]
 
 TEMPLATE_FILES = [
