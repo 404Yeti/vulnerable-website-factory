@@ -72,17 +72,19 @@ def shop_spec() -> dict:
         "dataset_requirements": ["categories", "products"],
         "acceptance": ["A rider can place a simulated parts order", "Another account cannot read that order"],
         "dataset": {
-            "categories": [{"slug": "drivetrain", "name": "Drivetrain", "blurb": "Chains and cassettes."}],
-            "products": [{
-                "category": "drivetrain",
-                "slug": "chain-11",
-                "name": "Eleven speed chain",
-                "summary": "Road chain for an eleven speed cassette.",
-                "description": "A nickel chain sized for the shop road group.",
-                "price_cents": 2400,
-                "stock": 3,
-                "image": "/mark.svg",
-            }],
+            "categories": [
+                {"slug": "drivetrain", "name": "Drivetrain", "blurb": "Chains and cassettes."},
+                {"slug": "brakes", "name": "Brakes", "blurb": "Pads and rotors."},
+                {"slug": "wheels", "name": "Wheels", "blurb": "Rims and tires."},
+            ],
+            "products": [
+                {"category": "drivetrain", "slug": "chain-11", "name": "Eleven speed chain", "summary": "Road chain for an eleven speed cassette.", "description": "A nickel chain sized for the shop road group.", "price_cents": 2400, "stock": 3, "image": "/mark.svg"},
+                {"category": "drivetrain", "slug": "cassette-11", "name": "Eleven speed cassette", "summary": "Road cassette with a wide climbing range.", "description": "A steel cassette for the same eleven speed group.", "price_cents": 6800, "stock": 2, "image": "/mark.svg"},
+                {"category": "brakes", "slug": "pad-road", "name": "Road brake pad", "summary": "Replacement pad for a road caliper.", "description": "A resin pad pair for dry road descents.", "price_cents": 1800, "stock": 8, "image": "/mark.svg"},
+                {"category": "brakes", "slug": "rotor-160", "name": "One sixty rotor", "summary": "Six bolt rotor for a road disc.", "description": "A steel rotor sized for the shop disc frames.", "price_cents": 3200, "stock": 4, "image": "/mark.svg"},
+                {"category": "wheels", "slug": "tire-28", "name": "Twenty eight tire", "summary": "Clincher tire for a daily road wheel.", "description": "A puncture resistant tire for mixed city roads.", "price_cents": 4100, "stock": 6, "image": "/mark.svg"},
+                {"category": "wheels", "slug": "tube-28", "name": "Road inner tube", "summary": "Spare tube for a twenty eight tire.", "description": "A butyl tube with a removable valve core.", "price_cents": 900, "stock": 10, "image": "/mark.svg"},
+            ],
         },
     }
 
@@ -281,10 +283,50 @@ class PlanningLoopTests(unittest.TestCase):
             self.assertIn("shop-card", catalog)
             self.assertIn("shop-featured", landing)
             self.assertTrue((presentation / "public" / "media" / "lumen-banner.svg").is_file())
+            self.assertTrue((presentation / "public" / "media" / "wordmark.svg").is_file())
+            self.assertNotIn("Lumen Atelier", (presentation / "public" / "media" / "wordmark.svg").read_text(encoding="utf-8"))
             image = spec["dataset"]["products"][0]["image"]
-            self.assertTrue(image.startswith("/media/lumen-"))
+            self.assertTrue(image.startswith("/media/"))
             self.assertNotEqual(image, "/mark.svg")
+            self.assertTrue((presentation / "public" / image.lstrip("/")).is_file())
+            matched = plan_app.apply_reference({
+                **shop_spec(),
+                "dataset": {
+                    **shop_spec()["dataset"],
+                    "products": [{
+                        **shop_spec()["dataset"]["products"][0],
+                        "name": "Ash serving board",
+                        "slug": "ash-board",
+                        "image": "/mark.svg",
+                    }, *shop_spec()["dataset"]["products"][1:]],
+                },
+            })
+            self.assertEqual(matched["dataset"]["products"][0]["image"], "/media/lumen-ash-serving-board.svg")
             self.assertEqual(compose_app.validate_spec(spec, compose_app.load_registry()), [])
+
+    def test_thin_commerce_catalog_fails_presentation_acceptance(self) -> None:
+        spec = shop_spec()
+        spec["dataset"]["categories"] = spec["dataset"]["categories"][:1]
+        spec["dataset"]["products"] = spec["dataset"]["products"][:1]
+        errors = plan_app.presentation_errors(spec)
+        self.assertTrue(any("3 categories" in item for item in errors))
+        self.assertTrue(any("6 products" in item for item in errors))
+        rich = plan_app.apply_reference(shop_spec())
+        self.assertEqual(plan_app.presentation_errors(rich), [])
+        self.assertEqual(plan_app.presentation_errors(studio_spec()), [])
+        self.assertEqual(plan_app.family_presentation_errors(studio_spec()), [])
+        health = studio_spec()
+        health["branding"]["theme"] = "health"
+        health = plan_app.apply_reference(health)
+        self.assertTrue(any("2 resources" in item for item in plan_app.family_presentation_errors(health)))
+        health["dataset"]["resources"].append({"name": "West room", "kind": "studio", "location": "Court"})
+        health["dataset"]["documents"].append({
+            "title": "Visit notes",
+            "reference": "QR-NOTES",
+            "issued_at": "2026-06-02 09:00",
+            "body": "Bring the appointment card.",
+        })
+        self.assertEqual(plan_app.family_presentation_errors(health), [])
 
     def test_reference_selection_follows_the_closest_family(self) -> None:
         shop = shop_spec()

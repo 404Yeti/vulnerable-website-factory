@@ -545,11 +545,26 @@ def apply_reference(spec: dict) -> dict:
         item = dict(row)
         image = str(item.get("image") or "")
         if image in {"", "/mark.svg"} or not image.startswith("/media/"):
-            item["image"] = "/media/" + media[index % len(media)]
+            matched = _compatible_media(item, media)
+            if matched:
+                item["image"] = "/media/" + matched
+            else:
+                slug = re.sub(r"[^a-z0-9-]", "", str(item.get("slug") or f"item-{index}")) or f"item-{index}"
+                item["image"] = f"/media/product-{slug}.svg"
         products.append(item)
     dataset["products"] = products
     updated["dataset"] = dataset
     return updated
+
+
+def _compatible_media(product: dict, media: list[str]) -> str | None:
+    tokens = set(re.findall(r"[a-z0-9]+", f"{product.get('name') or ''} {product.get('slug') or ''}".lower()))
+    tokens -= {"the", "and", "for", "with"}
+    for name in media:
+        parts = set(name.removesuffix(".svg").split("-")[1:])
+        if tokens & parts:
+            return name
+    return None
 
 
 def _product_media(variant: str) -> list[str]:
@@ -607,8 +622,26 @@ def write_presentation(spec: dict, destination: Path) -> Path:
         source_media = reference / "media"
         variant = chosen["variant"]
         if source_media.is_dir():
+            banner = source_media / f"{variant}-banner.svg"
+            if banner.is_file():
+                (media_dir / banner.name).write_bytes(banner.read_bytes())
+            wanted = {
+                str(row.get("image") or "").rsplit("/", 1)[-1]
+                for row in (spec.get("dataset") or {}).get("products") or []
+                if isinstance(row, dict)
+            }
             for path in sorted(source_media.glob(f"{variant}-*.svg")):
-                (media_dir / path.name).write_bytes(path.read_bytes())
+                if path.name in wanted:
+                    (media_dir / path.name).write_bytes(path.read_bytes())
+        product = str(branding.get("product") or (spec.get("identity") or {}).get("product") or "Shop")
+        (media_dir / "wordmark.svg").write_text(_wordmark_svg(product, palette), encoding="utf-8")
+        for row in (spec.get("dataset") or {}).get("products") or []:
+            if not isinstance(row, dict):
+                continue
+            image = str(row.get("image") or "")
+            name = image.rsplit("/", 1)[-1]
+            if name.startswith("product-") and name.endswith(".svg"):
+                (media_dir / name).write_text(_product_svg(str(row.get("name") or name), palette), encoding="utf-8")
     elif chosen:
         reference = REFERENCE_MEDIA[chosen["family"]]
         media_dir = public / "media"
@@ -714,6 +747,34 @@ img {{
 """
 
 
+def _safe_label(text: str, limit: int) -> str:
+    cleaned = "".join(ch for ch in text if ch.isalnum() or ch in " -")[:limit].strip() or "Item"
+    return cleaned.replace("&", "&amp;").replace("<", "&lt;")
+
+
+def _wordmark_svg(product: str, palette: dict) -> str:
+    label = _safe_label(product, 22)
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 48" role="img">'
+        f'<rect width="240" height="48" fill="{palette["page"]}"/>'
+        f'<rect x="4" y="8" width="32" height="32" fill="{palette["accent"]}"/>'
+        f'<text x="48" y="32" font-family="Georgia, serif" font-size="18" fill="{palette["ink"]}">{label}</text>'
+        "</svg>\n"
+    )
+
+
+def _product_svg(name: str, palette: dict) -> str:
+    label = _safe_label(name, 28)
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img">'
+        f'<rect width="640" height="480" fill="{palette["page"]}"/>'
+        f'<rect x="36" y="36" width="568" height="408" fill="{palette["mark"]}"/>'
+        f'<circle cx="320" cy="210" r="78" fill="{palette["accent"]}"/>'
+        f'<text x="320" y="420" text-anchor="middle" font-family="Georgia, serif" font-size="26" fill="{palette["ink"]}">{label}</text>'
+        "</svg>\n"
+    )
+
+
 def _mark_svg(mark: str, palette: dict) -> str:
     safe = "".join(ch for ch in mark if ch.isalnum()) or "A"
     return (
@@ -807,6 +868,12 @@ def plan(
         errors.extend(unsupported)
         if isinstance(spec, dict):
             errors.extend(diversity_errors(spec))
+            if not errors:
+                spec = apply_reference(spec)
+                errors.extend(presentation_errors(spec))
+                errors.extend(family_presentation_errors(spec))
+                parsed = dict(parsed)
+                parsed["spec"] = spec
         validation_seconds += time.monotonic() - started
         previous = parsed
         if unsupported:
@@ -823,7 +890,6 @@ def plan(
         if errors:
             continue
         assert isinstance(spec, dict)
-        spec = apply_reference(spec)
         presentation = out / "presentation"
         write_presentation(spec, presentation)
         spec = dict(spec)
@@ -881,7 +947,7 @@ def _prompt(requirement: str, context: dict, errors: list[str], previous: dict |
         "Composable modules: " + modules + ".",
         "Unavailable modules: " + unavailable + ".",
         "acceptance is a list of strings.",
-        "If catalog is selected, dataset needs categories and products. Each category needs slug, name and blurb. product.category is that slug.",
+        "If catalog is selected, dataset needs at least 3 categories and 6 products. Each category needs slug, name and blurb. product.category is that slug. Descriptions must say what the product is for.",
         "Each product needs category, slug, name, summary, description, price_cents, stock and an image path.",
         "If the requirement mentions orders, select the orders module. If it mentions stock, select inventory.",
         "If the requirement mentions a profile, select settings.",
@@ -959,11 +1025,19 @@ def _shop_shape() -> dict:
             },
             "workflow": {},
             "dataset": {
-                "categories": [{"slug": "VALUE", "name": "VALUE", "blurb": "VALUE"}],
-                "products": [{
-                    "category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE",
-                    "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg",
-                }],
+                "categories": [
+                    {"slug": "VALUE", "name": "VALUE", "blurb": "VALUE"},
+                    {"slug": "VALUE", "name": "VALUE", "blurb": "VALUE"},
+                    {"slug": "VALUE", "name": "VALUE", "blurb": "VALUE"},
+                ],
+                "products": [
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                    {"category": "VALUE", "slug": "VALUE", "name": "VALUE", "summary": "VALUE", "description": "VALUE", "price_cents": 100, "stock": 1, "image": "/mark.svg"},
+                ],
             },
             "acceptance": ["VALUE"],
         },
@@ -1034,6 +1108,56 @@ EXAMPLE_NAMES = {
     "Quiet study",
     "Practice room",
 }
+
+
+def presentation_errors(spec: dict) -> list[str]:
+    """Reject a composed catalog that is functionally present but visually empty."""
+    modules = set(spec.get("modules") or [])
+    if "catalog" not in modules:
+        return []
+    dataset = spec.get("dataset") if isinstance(spec.get("dataset"), dict) else {}
+    categories = [row for row in dataset.get("categories") or [] if isinstance(row, dict)]
+    products = [row for row in dataset.get("products") or [] if isinstance(row, dict)]
+    errors: list[str] = []
+    if len(categories) < 3:
+        errors.append("presentation: commerce catalog needs at least 3 categories")
+    if len(products) < 6:
+        errors.append("presentation: commerce catalog needs at least 6 products")
+    images = []
+    for row in products:
+        description = str(row.get("description") or "")
+        summary = str(row.get("summary") or "")
+        if len(description) < 24 or len(summary) < 16:
+            errors.append("presentation: product description is too short")
+            break
+        images.append(str(row.get("image") or ""))
+    distinct = {image for image in images if image and image != "/mark.svg"}
+    if products and len(distinct) < 3:
+        errors.append("presentation: commerce catalog needs distinct product images")
+    if products and all(image == "/mark.svg" for image in images):
+        errors.append("presentation: commerce catalog cannot use only the shared mark")
+    branding = spec.get("branding") if isinstance(spec.get("branding"), dict) else {}
+    if products and (branding.get("family") != "ecommerce" or not branding.get("variant")):
+        errors.append("presentation: commerce catalog needs the ecommerce reference family")
+    return errors
+
+
+def family_presentation_errors(spec: dict) -> list[str]:
+    """Reject a family plan that stays thinner than the matching reference application."""
+    modules = set(spec.get("modules") or [])
+    branding = spec.get("branding") if isinstance(spec.get("branding"), dict) else {}
+    dataset = spec.get("dataset") if isinstance(spec.get("dataset"), dict) else {}
+    errors: list[str] = []
+    if branding.get("family") == "healthcare":
+        if "scheduling" in modules and len([row for row in dataset.get("resources") or [] if isinstance(row, dict)]) < 2:
+            errors.append("presentation: healthcare schedule needs at least 2 resources")
+        if "documents" in modules and len([row for row in dataset.get("documents") or [] if isinstance(row, dict)]) < 2:
+            errors.append("presentation: healthcare papers need at least 2 documents")
+    if str(branding.get("theme") or "") == "health" and branding.get("family") != "healthcare":
+        errors.append("presentation: a health application needs the healthcare reference family")
+    if str(branding.get("theme") or "") == "finance" and "catalog" not in modules and branding.get("family") != "banking":
+        errors.append("presentation: a finance application needs the banking reference family")
+    return errors
 
 
 def diversity_errors(spec: dict) -> list[str]:

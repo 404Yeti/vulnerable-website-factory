@@ -4,6 +4,20 @@
 
 ### Added
 
+- Custom presentation acceptance. A commerce catalog needs at least three
+  categories and six products, with descriptions, summaries, and distinct
+  product images. A reference product image is reused only when its name
+  matches the product. Other products get a generated illustration labeled
+  with the product name. The composed landing uses the application wordmark
+  instead of the reference logo. A one-product catalog that uses only `/mark.svg` is rejected
+  before composition. Healthcare and finance plans must use the matching
+  reference family. The functional check fails a commerce landing or catalog
+  that has no featured products or product media. Plans without a catalog are
+  unchanged.
+  Risk: a planner that returns a thin catalog is asked to correct it, and a
+  catalog that stays thin is not composed. Tests: presentation acceptance,
+  family selection, and the planning fixture catalog.
+
 - Reference presentation for Custom generation. A composed specification
   selects the closest reference family. Commerce catalogs reuse the ecommerce
   storefront layout, family stylesheet, and product media. Product images that
