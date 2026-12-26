@@ -27,6 +27,7 @@ COMPOSE = ROOT / "assets" / "compose"
 SCAFFOLD = ROOT / "assets" / "chassis" / "scaffold"
 THEMES = {"civic", "commerce", "finance", "health", "saas"}
 ACTIVE_RESERVATION = ["reserved"]
+LIFECYCLE_MACHINES = {"job", "rental"}
 
 # Routes the generic runtime can serve. An application specification picks from this list.
 MODULE_ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
@@ -46,27 +47,44 @@ MODULE_ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         ("POST", "/jobs"),
         ("GET", "/jobs/:id"),
         ("POST", "/jobs/:id/transition"),
+        ("GET", "/rentals"),
+        ("POST", "/rentals"),
+        ("GET", "/rentals/:id"),
+        ("POST", "/rentals/:id/transition"),
     ),
-    "documents": (("GET", "/jobs/:id/sheet"),),
+    "documents": (
+        ("GET", "/jobs/:id/sheet"),
+        ("GET", "/rentals/:id/agreement"),
+        ("GET", "/documents"),
+        ("GET", "/documents/:id"),
+        ("GET", "/documents/:id/download"),
+    ),
     "activity": (("GET", "/activity"),),
     "notifications": (("GET", "/notifications"), ("POST", "/notifications/read")),
     "reports": (("GET", "/reports"),),
     "settings": (("GET", "/settings"), ("POST", "/settings")),
 }
 
-MODULE_VIEWS: dict[str, tuple[str, ...]] = {
-    "auth": ("landing", "dashboard"),
-    "catalog": ("catalog", "item"),
-    "inventory": ("inventory",),
-    "cart": ("cart",),
-    "checkout": ("checkout",),
-    "orders": ("orders", "order"),
-    "scheduling": ("reservations",),
-    "lifecycle": ("jobs", "job"),
-    "activity": ("activity",),
-    "notifications": ("notifications",),
-    "reports": ("reports",),
-    "settings": ("settings",),
+ROUTE_VIEWS: dict[str, str] = {
+    "/dashboard": "dashboard",
+    "/catalog": "catalog",
+    "/catalog/:slug": "item",
+    "/inventory": "inventory",
+    "/cart": "cart",
+    "/checkout": "checkout",
+    "/orders": "orders",
+    "/orders/:id": "order",
+    "/reservations": "reservations",
+    "/jobs": "jobs",
+    "/jobs/:id": "job",
+    "/rentals": "rentals",
+    "/rentals/:id": "rental",
+    "/documents": "documents",
+    "/documents/:id": "document",
+    "/activity": "activity",
+    "/notifications": "notifications",
+    "/reports": "reports",
+    "/settings": "settings",
 }
 
 
@@ -104,6 +122,23 @@ def validate_spec(spec: dict, registry: dict) -> list[str]:
     errors.extend(_config_errors(chosen, spec.get("config")))
     errors.extend(_route_errors(spec.get("routes"), set(selected)))
     errors.extend(_identity_errors(spec))
+    errors.extend(_workflow_errors(spec))
+    return errors
+
+
+def _workflow_errors(spec: dict) -> list[str]:
+    workflow = spec.get("workflow")
+    if workflow is None:
+        return []
+    if not isinstance(workflow, dict):
+        return ["invalid configuration: workflow must be an object"]
+    errors: list[str] = []
+    machine = workflow.get("lifecycle_machine", "job")
+    if machine not in LIFECYCLE_MACHINES:
+        errors.append("invalid configuration: lifecycle machine is not supported")
+    copy = workflow.get("copy")
+    if copy is not None and not isinstance(copy, dict):
+        errors.append("invalid configuration: workflow copy must be an object")
     return errors
 
 
@@ -226,10 +261,14 @@ def compose(spec_path: Path, out: Path, *, force: bool = False) -> Path:
 def _view_errors(spec: dict, presentation: Path) -> list[str]:
     errors: list[str] = []
     views = presentation / "views"
-    for module_id in spec.get("modules") or []:
-        for name in MODULE_VIEWS.get(module_id, ()):
-            if not (views / f"{name}.ejs").is_file():
-                errors.append(f"invalid configuration: presentation is missing {name}.ejs")
+    if "auth" in (spec.get("modules") or []) and not (views / "landing.ejs").is_file():
+        errors.append("invalid configuration: presentation is missing landing.ejs")
+    for route in spec.get("routes") or []:
+        if not isinstance(route, dict) or route.get("method") != "GET":
+            continue
+        name = ROUTE_VIEWS.get(str(route.get("path") or ""))
+        if name and not (views / f"{name}.ejs").is_file():
+            errors.append(f"invalid configuration: presentation is missing {name}.ejs")
     if not (presentation / "public" / "styles.css").is_file():
         errors.append("invalid configuration: presentation is missing styles.css")
     return errors
@@ -243,6 +282,8 @@ def _runtime_spec(spec: dict) -> dict:
         "config": spec.get("config") or {},
         "navigation": spec["navigation"],
         "dataset": spec["dataset"],
+        "routes": spec["routes"],
+        "workflow": spec.get("workflow") or {},
         "activeReservation": ACTIVE_RESERVATION,
     }
 

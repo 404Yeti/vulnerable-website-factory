@@ -1,0 +1,11 @@
+<%- include('partials/head', { title: 'Journal' }) %>
+<p class="studio-kicker">Journal</p>
+<h1>Member journal</h1>
+<% if (!rows.length) { %>
+  <p class="studio-empty">No journal entries yet.</p>
+<% } else { %>
+  <% rows.forEach(function (row) { %>
+    <article class="studio-card"><%= row.created_at %> · <%= row.summary %></article>
+  <% }) %>
+<% } %>
+<%- include('partials/foot') %>

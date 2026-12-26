@@ -84,6 +84,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `20-shared-utilities.md` | Shared chassis helpers for lifecycle, scheduling, documents, charts, search and pagination |
 | `21-business-modules.md` | Shared catalog, pricing, inventory, cart, checkout, activity and notification modules |
 | `22-composition-poc.md` | Specification-driven composition and the Reed Workshop proof of concept |
+| `23-composition-generalizability.md` | Atlas Equipment and Haven Studios composed from separate specifications |
 
 ## Artifact and state model
 

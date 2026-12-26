@@ -1,0 +1,149 @@
+/* Atlas Equipment presentation. Operational yard layout, not a workshop restyle. */
+body.layout-yard {
+  background: #e6e2da;
+  color: #1b1f24;
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+}
+
+body.layout-yard .topbar {
+  background: #1b2430;
+  color: #f4efe6;
+  border-bottom: 4px solid #d97706;
+}
+
+body.layout-yard .topbar a,
+body.layout-yard .topbar__who,
+body.layout-yard .topbar .btn--ghost {
+  color: #f4efe6;
+}
+
+body.layout-yard .brand__mark {
+  background: #d97706;
+  color: #1b2430;
+  border-radius: 0;
+}
+
+body.layout-yard .btn--primary {
+  background: #1b2430;
+  border-color: #1b2430;
+  border-radius: 0;
+}
+
+body.layout-yard .page {
+  max-width: 72rem;
+}
+
+.yard-kicker {
+  margin: 0 0 0.3rem;
+  color: #9a4d00;
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.yard-hero {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid #c8c1b4;
+}
+
+.yard-hero h1 {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: -0.03em;
+}
+
+.yard-strip {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  margin: 1rem 0;
+}
+
+.yard-strip article,
+.yard-panel {
+  background: #f7f4ee;
+  border: 1px solid #c8c1b4;
+  border-left: 4px solid #d97706;
+  padding: 0.8rem 0.9rem;
+}
+
+.yard-strip span {
+  display: block;
+  color: #5c6570;
+  font-size: 0.8rem;
+}
+
+.yard-strip strong {
+  font-size: 1.4rem;
+}
+
+.yard-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #f7f4ee;
+}
+
+.yard-table th,
+.yard-table td {
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid #d5cfc4;
+  text-align: left;
+}
+
+.yard-table .numeric { text-align: right; }
+
+.yard-form,
+.yard-filters {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0.9rem 0;
+}
+
+.yard-empty {
+  padding: 0.85rem;
+  background: #f7f4ee;
+  border: 1px dashed #b7b0a4;
+}
+
+.yard-item {
+  display: grid;
+  gap: 1rem;
+}
+
+.yard-item img {
+  width: 6.5rem;
+  height: 6.5rem;
+  background: #1b2430;
+}
+
+.notice {
+  padding: 0.65rem 0.8rem;
+  background: #f3e0c4;
+  border: 1px solid #d97706;
+}
+
+.table-wrap { max-width: 100%; overflow-x: auto; }
+
+@media (min-width: 52rem) {
+  .yard-hero { grid-template-columns: 1.6fr 0.8fr; align-items: end; }
+  .yard-filters { grid-template-columns: 1fr 12rem auto; align-items: end; }
+  .yard-item { grid-template-columns: 7rem 1fr; }
+}
+
+@media (max-width: 51.9rem) {
+  body.layout-yard .topbar {
+    height: auto;
+    min-height: var(--topbar-height);
+    flex-wrap: wrap;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+  body.layout-yard .topbar__nav {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.7rem;
+  }
+}

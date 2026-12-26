@@ -1,0 +1,90 @@
+{
+  "id": "haven-studios",
+  "identity": {
+    "product": "Haven Studios",
+    "tagline": "Rooms, sessions and member papers",
+    "cookie": "haven.sid",
+    "home": "/dashboard"
+  },
+  "branding": {
+    "theme": "saas",
+    "layout": "studio",
+    "mark": "H"
+  },
+  "presentation": "assets/applications/haven-studios",
+  "modules": [
+    "auth",
+    "chart",
+    "settings",
+    "scheduling",
+    "lifecycle",
+    "documents",
+    "activity",
+    "notifications",
+    "reports"
+  ],
+  "config": {},
+  "workflow": {
+    "copy": {
+      "reservation_missing": "Choose an open studio session",
+      "reservation_conflict": "That studio session is already reserved",
+      "reservation_activity": "Studio session reserved",
+      "reservation_cancel": "That session cannot be cancelled",
+      "reservation_cancel_activity": "Studio session cancelled",
+      "report_title": "Studio sessions"
+    }
+  },
+  "routes": [
+    { "method": "GET", "path": "/dashboard", "owner": "auth" },
+    { "method": "GET", "path": "/reservations", "owner": "scheduling" },
+    { "method": "POST", "path": "/reservations", "owner": "scheduling" },
+    { "method": "POST", "path": "/reservations/:id/cancel", "owner": "scheduling" },
+    { "method": "GET", "path": "/documents", "owner": "documents" },
+    { "method": "GET", "path": "/documents/:id", "owner": "documents" },
+    { "method": "GET", "path": "/documents/:id/download", "owner": "documents" },
+    { "method": "GET", "path": "/activity", "owner": "activity" },
+    { "method": "GET", "path": "/notifications", "owner": "notifications" },
+    { "method": "POST", "path": "/notifications/read", "owner": "notifications" },
+    { "method": "GET", "path": "/reports", "owner": "reports" },
+    { "method": "GET", "path": "/settings", "owner": "settings" },
+    { "method": "POST", "path": "/settings", "owner": "settings" }
+  ],
+  "navigation": [
+    { "href": "/dashboard", "label": "Home" },
+    { "href": "/reservations", "label": "Sessions" },
+    { "href": "/documents", "label": "Papers" },
+    { "href": "/activity", "label": "Journal" },
+    { "href": "/notifications", "label": "Notes" },
+    { "href": "/reports", "label": "Summary" },
+    { "href": "/settings", "label": "Profile" }
+  ],
+  "dataset": {
+    "resources": [
+      { "name": "Daylight room", "kind": "studio", "location": "North wing" },
+      { "name": "Blackout room", "kind": "studio", "location": "South wing" },
+      { "name": "Vocal booth", "kind": "booth", "location": "Mezzanine" }
+    ],
+    "slots": [
+      { "resource": "Daylight room", "starts_at": "2026-06-11 10:00", "ends_at": "2026-06-11 13:00" },
+      { "resource": "Blackout room", "starts_at": "2026-06-11 10:00", "ends_at": "2026-06-11 13:00" },
+      { "resource": "Vocal booth", "starts_at": "2026-06-11 14:00", "ends_at": "2026-06-11 16:00" },
+      { "resource": "Daylight room", "starts_at": "2026-06-12 10:00", "ends_at": "2026-06-12 13:00" },
+      { "resource": "Blackout room", "starts_at": "2026-06-12 14:00", "ends_at": "2026-06-12 17:00" },
+      { "resource": "Vocal booth", "starts_at": "2026-06-13 10:00", "ends_at": "2026-06-13 12:00" }
+    ],
+    "documents": [
+      {
+        "title": "House rules",
+        "reference": "HVN-RULES",
+        "issued_at": "2026-05-01 09:00",
+        "body": "Sessions start on the hour. Leave the room as you found it."
+      },
+      {
+        "title": "Member letter",
+        "reference": "HVN-MEMBER",
+        "issued_at": "2026-05-01 09:00",
+        "body": "Your Haven profile holds the contact details used for session notes."
+      }
+    ]
+  }
+}

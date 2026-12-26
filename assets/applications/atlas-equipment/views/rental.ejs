@@ -1,0 +1,21 @@
+<%- include('partials/head', { title: job.title }) %>
+<p class="yard-kicker"><%= job.reference %></p>
+<h1><%= job.title %></h1>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<p>Status <%= job.status %> · opened <%= job.opened_at %></p>
+<p><%= job.notes || 'No dispatch notes recorded.' %></p>
+<% if (next.length) { %>
+  <form class="yard-form" method="post" action="/rentals/<%= job.id %>/transition">
+    <label for="status">Move rental to</label>
+    <select class="input" id="status" name="status">
+      <% next.forEach(function (status) { %>
+        <option value="<%= status %>"><%= status %></option>
+      <% }) %>
+    </select>
+    <button class="btn btn--primary" type="submit">Update rental</button>
+  </form>
+<% } else { %>
+  <p class="yard-empty">This rental is closed.</p>
+<% } %>
+<% if (canSheet) { %><p><a href="/rentals/<%= job.id %>/agreement">Download rental agreement</a></p><% } %>
+<%- include('partials/foot') %>
