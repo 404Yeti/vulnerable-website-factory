@@ -1,0 +1,19 @@
+<%- include('partials/head', { title: order.title }) %>
+<h1><%= order.title %></h1>
+<p>Reference <%= order.reference %> · <%= order.status %> · <%= order.placed_at %></p>
+<p class="shop-price"><%= money(order.amount_cents) %></p>
+<p><%= order.notes %></p>
+<table class="shop-table">
+  <thead><tr><th>Item</th><th>Variant</th><th class="numeric">Qty</th><th class="numeric">Unit</th></tr></thead>
+  <tbody>
+    <% lines.forEach(function (line) { %>
+      <tr>
+        <td><%= line.name %></td>
+        <td><%= line.variant_label || '—' %></td>
+        <td class="numeric"><%= line.qty %></td>
+        <td class="numeric"><%= money(line.unit_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

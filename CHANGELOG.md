@@ -4,6 +4,14 @@
 
 ### Added
 
+- Ecommerce fidelity slice. `new_lab.py --industry ecommerce` writes Lumen Atelier, Keel Trade
+  or Folio Market. The shops share catalog, cart, checkout, orders, settings and reports, and
+  each variant keeps its own layout, landing page, overview and workflow. Product art is
+  original SVG. Catalog copy, prices, stock and seeded orders stay consistent, and Folio
+  licenses available titles. The Playwright gate covers search, filters, pagination, cart,
+  checkout and account isolation. Banking labs are unchanged. Binary image copying, including
+  WebP, is left for a later slice.
+
 - Banking stabilization. `build_challenge.py` now runs the Playwright fidelity gate after the
   dual oracle, and a banking deploy does not start if that gate fails or Playwright is missing.
   Banking generation accepts `--banking-variant northgate|harbourline|marrow`, which change

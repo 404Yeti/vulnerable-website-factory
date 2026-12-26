@@ -1,0 +1,37 @@
+<%- include('partials/head', { title: 'Catalog' }) %>
+<h1>Wholesale catalog</h1>
+<p class="shop-kicker"><%= total %> lines. Case size, minimum and unit price are taken from the trade list.</p>
+<form class="shop-toolbar" method="get" action="/catalog">
+  <label>Search <input name="q" value="<%= q %>" maxlength="80"></label>
+  <label>Category
+    <select name="category">
+      <option value="">All categories</option>
+      <% categories.forEach(function (item) { %>
+        <option value="<%= item.slug %>" <%= category === item.slug ? 'selected' : '' %>><%= item.name %></option>
+      <% }) %>
+    </select>
+  </label>
+  <button class="btn btn--primary" type="submit">Apply</button>
+</form>
+<table class="shop-table">
+  <thead><tr><th>Line</th><th>Category</th><th class="numeric">Case</th><th class="numeric">Minimum</th><th class="numeric">Unit</th><th class="numeric">Stock</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><a href="/products/<%= row.slug %>"><%= row.name %></a></td>
+        <td><%= row.category_name %></td>
+        <td class="numeric"><%= row.case_size %></td>
+        <td class="numeric"><%= row.moq %></td>
+        <td class="numeric"><%= money(row.unit_cents) %></td>
+        <td class="numeric"><%= row.stock %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<% if (rows.length === 0) { %><p>No lines match that search.</p><% } %>
+<p class="shop-pager">
+  <% if (page > 1) { %><a href="/catalog?q=<%= encodeURIComponent(q) %>&category=<%= encodeURIComponent(category) %>&page=<%= page - 1 %>">Previous</a><% } %>
+  <span>Page <%= page %> of <%= pages %></span>
+  <% if (page < pages) { %><a href="/catalog?q=<%= encodeURIComponent(q) %>&category=<%= encodeURIComponent(category) %>&page=<%= page + 1 %>">Next</a><% } %>
+</p>
+<%- include('partials/foot') %>

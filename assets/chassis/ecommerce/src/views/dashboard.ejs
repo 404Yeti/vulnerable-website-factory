@@ -1,0 +1,68 @@
+<%- include('partials/head', { title: 'Account overview' }) %>
+<% if (brand.variant === 'keel') { %>
+<p class="shop-kicker">Purchasing desk</p>
+<h1><%= displayName %></h1>
+<p>Open purchase orders, confirmed invoices and spend are counted from records stored for this account.</p>
+<section class="shop-metrics">
+  <article><span>Open purchase orders</span><strong><%= openOrders %></strong></article>
+  <article><span>Confirmed invoices</span><strong><%= orderCount %></strong></article>
+  <article><span>Spend</span><strong><%= spend %></strong></article>
+</section>
+<table class="shop-table">
+  <thead><tr><th>PO</th><th>Status</th><th>Submitted</th><th class="numeric">Total</th></tr></thead>
+  <tbody>
+    <% purchaseOrders.forEach(function (row) { %>
+      <tr>
+        <td><a href="/orders/<%= row.order_id %>"><%= row.po_number %></a></td>
+        <td><%= row.status %></td>
+        <td><%= row.submitted_at %></td>
+        <td class="numeric"><%= money(row.amount_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<% } else if (brand.variant === 'folio') { %>
+<p class="shop-kicker">Library overview</p>
+<h1><%= displayName %></h1>
+<p>Licenses, downloads and library spend are counted from records stored for this account.</p>
+<section class="shop-metrics">
+  <article><span>Licenses</span><strong><%= licenseCount %></strong></article>
+  <article><span>Downloads</span><strong><%= downloadCount %></strong></article>
+  <article><span>Library spend</span><strong><%= spend %></strong></article>
+</section>
+<table class="shop-table">
+  <thead><tr><th>Title</th><th>Issued</th><th>License</th></tr></thead>
+  <tbody>
+    <% licenses.forEach(function (row) { %>
+      <tr>
+        <td><a href="/library/<%= row.id %>"><%= row.title %></a></td>
+        <td><%= row.issued_at %></td>
+        <td><%= row.license_key %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<% } else { %>
+<p class="shop-kicker">Atelier account</p>
+<h1><%= displayName %></h1>
+<p>Orders, spend and saved pieces are counted from records stored for this account.</p>
+<section class="shop-metrics">
+  <article><span>Orders</span><strong><%= orderCount %></strong></article>
+  <article><span>Spend</span><strong><%= spend %></strong></article>
+  <article><span>Saved pieces</span><strong><%= wishlistCount %></strong></article>
+</section>
+<table class="shop-table">
+  <thead><tr><th>Order</th><th>Status</th><th>Placed</th><th class="numeric">Total</th></tr></thead>
+  <tbody>
+    <% recent.forEach(function (row) { %>
+      <tr>
+        <td><a href="/orders/<%= row.id %>"><%= row.title %></a></td>
+        <td><%= row.status %></td>
+        <td><%= row.placed_at %></td>
+        <td class="numeric"><%= money(row.amount_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<% } %>
+<%- include('partials/foot') %>

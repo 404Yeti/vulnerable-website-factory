@@ -378,6 +378,22 @@ class ChassisGateTest(unittest.TestCase):
             self.assertNotIn("verify_lab.py", out)
             self.assertEqual(run.call_count, 1)
 
+    def test_ecommerce_fidelity_failure_fails_verify(self) -> None:
+        def fake_run(cmd, **kw):
+            script = Path(cmd[1]).name
+            return subprocess.CompletedProcess(cmd, 0, f"{script} ok\n", "")
+
+        with TemporaryDirectory() as d:
+            lab = Path(d) / "lumen-v04-easy"
+            (lab / "artifacts").mkdir(parents=True)
+            (lab / "Dockerfile").write_text("FROM vwf-chassis:1\n", encoding="utf-8")
+            (lab / "artifacts" / "app-spec.json").write_text('{"family": "ecommerce"}\n', encoding="utf-8")
+            with mock.patch.object(bc.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(bc, "run_fidelity", return_value=(False, "fidelity failed")):
+                ok, out = bc.verify(lab)
+            self.assertFalse(ok)
+            self.assertIn("fidelity failed", out)
+
     def test_banking_fidelity_failure_fails_verify(self) -> None:
         def fake_run(cmd, **kw):
             script = Path(cmd[1]).name

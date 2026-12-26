@@ -33,6 +33,7 @@ import chassis  # noqa: E402
 
 SCAFFOLD = ROOT / "assets" / "chassis" / "scaffold"
 BANKING = ROOT / "assets" / "chassis" / "banking"
+ECOMMERCE = ROOT / "assets" / "chassis" / "ecommerce"
 FAMILIES = ROOT / "assets" / "chassis" / "families.json"
 TAXONOMY = ROOT / "coverage" / "taxonomy.json"
 
@@ -277,6 +278,42 @@ BANKING_VARIANTS = {
     },
 }
 
+ECOMMERCE_VARIANTS = {
+    "lumen": {
+        "product": "Lumen Atelier",
+        "tagline": "Cloth, clay and quiet rooms",
+        "layout": "storefront",
+        "nav": "storefront",
+        "typography": "editorial",
+        "density": "comfortable",
+        "personality": "atelier",
+        "home": "/shop",
+        "headline": "A considered collection for the rooms you actually use.",
+    },
+    "keel": {
+        "product": "Keel Trade",
+        "tagline": "Case prices for working kitchens",
+        "layout": "trade",
+        "nav": "trade",
+        "typography": "industrial",
+        "density": "compact",
+        "personality": "trade",
+        "home": "/catalog",
+        "headline": "Order by the case, confirm the purchase order, and keep the invoice.",
+    },
+    "folio": {
+        "product": "Folio Market",
+        "tagline": "Files for the shelf you keep",
+        "layout": "gallery",
+        "nav": "gallery",
+        "typography": "library",
+        "density": "gallery",
+        "personality": "library",
+        "home": "/discover",
+        "headline": "License a title, keep it in your library, and download it again.",
+    },
+}
+
 
 def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, product: str | None = None,
              force: bool = False, variant: str | None = None) -> list[Path]:
@@ -308,6 +345,26 @@ def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, prod
         ctx["personality"] = profile["personality"]
         ctx["home"] = profile["home"]
         ctx["headline"] = profile["headline"]
+    elif industry == "ecommerce":
+        chosen = variant or "lumen"
+        if chosen not in ECOMMERCE_VARIANTS:
+            raise ValueError(f"unknown ecommerce variant {chosen!r}")
+        profile = ECOMMERCE_VARIANTS[chosen]
+        if product is None:
+            ctx["product"] = _js(profile["product"])
+            ctx["cookie"] = re.sub(r"[^a-z0-9]", "", profile["product"].lower()) + ".sid"
+            ctx["internal_org"] = _js(profile["product"] + " Internal")
+        ctx["tagline"] = _js(profile["tagline"])
+        ctx["variant"] = chosen
+        ctx["layout"] = profile["layout"]
+        ctx["nav_style"] = profile["nav"]
+        ctx["typography"] = profile["typography"]
+        ctx["density"] = profile["density"]
+        ctx["personality"] = profile["personality"]
+        ctx["home"] = profile["home"]
+        ctx["headline"] = profile["headline"]
+    elif variant:
+        raise ValueError(f"variant {variant!r} is only used for banking and ecommerce")
     written: list[Path] = []
     for src in sorted(SCAFFOLD.rglob("*")):
         if not src.is_file():
@@ -317,7 +374,9 @@ def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, prod
         dest.write_text(render(src.read_text(encoding="utf-8"), ctx), encoding="utf-8")
         written.append(dest)
     if industry == "banking":
-        written.extend(_apply_banking(out, ctx))
+        written.extend(_apply_overlay(out, ctx, BANKING))
+    elif industry == "ecommerce":
+        written.extend(_apply_overlay(out, ctx, ECOMMERCE))
     (out / "oracle" / "oracle.py").chmod(0o755)
     slot = out / "src" / "slots" / f"{ctx['slot_file']}.secure.js"
     slot.parent.mkdir(parents=True, exist_ok=True)
@@ -335,19 +394,27 @@ def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, prod
         spec_path = out / "artifacts" / "app-spec.json"
         spec_path.write_text(json.dumps(_banking_spec(vuln_class, difficulty, ctx), indent=2) + "\n", encoding="utf-8")
         written.append(spec_path)
+    elif industry == "ecommerce":
+        spec_path = out / "artifacts" / "app-spec.json"
+        spec_path.write_text(json.dumps(_ecommerce_spec(vuln_class, difficulty, ctx), indent=2) + "\n", encoding="utf-8")
+        written.append(spec_path)
     return written
 
 
-def _apply_banking(out: Path, ctx: dict[str, str]) -> list[Path]:
+def _apply_overlay(out: Path, ctx: dict[str, str], source: Path) -> list[Path]:
     written: list[Path] = []
-    for src in sorted(BANKING.rglob("*")):
+    for src in sorted(source.rglob("*")):
         if not src.is_file():
             continue
-        dest = out / src.relative_to(BANKING)
+        dest = out / src.relative_to(source)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(render(src.read_text(encoding="utf-8"), ctx), encoding="utf-8")
         written.append(dest)
     return written
+
+
+def _apply_banking(out: Path, ctx: dict[str, str]) -> list[Path]:
+    return _apply_overlay(out, ctx, BANKING)
 
 
 def _banking_spec(vuln_class: str, difficulty: str, ctx: dict[str, str]) -> dict:
@@ -388,6 +455,59 @@ def _banking_spec(vuln_class: str, difficulty: str, ctx: dict[str, str]) -> dict
     }
 
 
+def _ecommerce_spec(vuln_class: str, difficulty: str, ctx: dict[str, str]) -> dict:
+    profile = ECOMMERCE_VARIANTS[ctx["variant"]]
+    pages = {
+        "lumen": ["/shop", "/wishlist", "/cart", "/checkout", "/orders", "/reports", "/settings", "/dashboard"],
+        "keel": ["/catalog", "/cart", "/checkout", "/purchase-orders", "/orders", "/reports", "/settings", "/dashboard"],
+        "folio": ["/discover", "/library", "/cart", "/checkout", "/downloads", "/reports", "/settings", "/dashboard"],
+    }
+    workflows = {
+        "lumen": [
+            "Search the collection, open a piece, choose a variant, and add it to the cart",
+            "Save a piece to the wishlist and see it listed",
+            "Check out and see the order total match the cart",
+        ],
+        "keel": [
+            "Search the trade catalog and reject a quantity below the case minimum",
+            "Add a case quantity, submit a purchase order, and confirm it",
+            "Open the invoice and see the same total",
+        ],
+        "folio": [
+            "Search the catalog, license an available title, and find it in the library",
+            "Download the title and see the download recorded",
+            "Save account details and see the display name on the overview",
+        ],
+    }
+    modules = {
+        "lumen": ["catalog", "search", "filter", "pagination", "variants", "inventory", "wishlist", "cart", "checkout", "orders", "settings", "reports"],
+        "keel": ["catalog", "search", "filter", "pagination", "bulk-pricing", "moq", "cart", "checkout", "purchase-orders", "orders", "settings", "reports"],
+        "folio": ["catalog", "search", "filter", "pagination", "cart", "checkout", "library", "licenses", "downloads", "settings", "reports"],
+    }
+    return {
+        "company": ctx["product"],
+        "product": ctx["product"],
+        "industry": "ecommerce",
+        "family": "ecommerce",
+        "variant": ctx["variant"],
+        "branding": {
+            "layout": profile["layout"],
+            "nav": profile["nav"],
+            "typography": profile["typography"],
+            "density": profile["density"],
+            "personality": profile["personality"],
+        },
+        "fidelity": {
+            "home": profile["home"],
+            "pages": pages[ctx["variant"]],
+            "workflows": workflows[ctx["variant"]],
+            "modules": modules[ctx["variant"]],
+            "min_products": 36,
+        },
+        "challenge": {"class": vuln_class, "difficulty": difficulty, "slot": ctx["slot_id"]},
+    }
+
+
 def agent_prompt(lab: Path) -> str:
     """The build prompt for a generated lab: only the work that is left, with exact paths."""
     meta = json.loads((lab / "artifacts" / "lab.json").read_text(encoding="utf-8"))
@@ -421,10 +541,12 @@ def agent_prompt(lab: Path) -> str:
         "difficulty. Everything outside the vulnerable variant stays safe.",
         *(
             [
-                "2. Product: this lab is already a complete banking product. Keep the pages, workflows and "
+                "2. Product: this lab is already a complete "
+                + ("banking" if meta["industry"] == "banking" else "ecommerce")
+                + " product. Keep the pages, workflows and "
                 "design family. Change src/app.js only to call the slot.",
             ]
-            if meta["industry"] == "banking" else
+            if meta["industry"] in {"banking", "ecommerce"} else
             [
                 "2. Product: make it a believable product. Rewrite the landing copy, the dashboard and styles for the "
                 "story, and add the page or panel the feature lives in (src/views, public/styles.css). Keep the theme.",
@@ -446,7 +568,7 @@ def agent_prompt(lab: Path) -> str:
         f"  python3 {ROOT / 'scripts' / 'verify_lab.py'} {lab_abs}",
         *(
             [f"  python3 {ROOT / 'scripts' / 'check_fidelity.py'} --url http://127.0.0.1:3000 --out {lab_abs}/artifacts/fidelity --lab {lab_abs}"]
-            if meta["industry"] == "banking" else []
+            if meta["industry"] in {"banking", "ecommerce"} else []
         ),
         "Report the two results briefly.",
     ]
@@ -463,10 +585,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--force", action="store_true", help="overwrite a non-empty folder")
     ap.add_argument("--banking-variant", choices=sorted(BANKING_VARIANTS),
                     help="banking layout variant: northgate, harbourline or marrow")
+    ap.add_argument("--ecommerce-variant", choices=sorted(ECOMMERCE_VARIANTS),
+                    help="ecommerce variant: lumen, keel or folio")
     args = ap.parse_args(argv)
+    if args.banking_variant and args.ecommerce_variant:
+        print("error: choose either --banking-variant or --ecommerce-variant", file=sys.stderr)
+        return 2
     try:
         files = generate(args.out, args.vuln_class, args.industry, args.difficulty,
-                         product=args.product, force=args.force, variant=args.banking_variant)
+                         product=args.product, force=args.force,
+                         variant=args.banking_variant or args.ecommerce_variant)
     except (ValueError, KeyError, FileExistsError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

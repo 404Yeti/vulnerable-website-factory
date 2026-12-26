@@ -78,6 +78,7 @@ and stop conditions. Then load the files relevant to the current stage:
 | `14-enterprise-profile.md` | Building an enterprise-grade target on `assets/enterprise-base/` (multi-tenant React + TypeScript API + Postgres): slot catalogue, adding variants, flag placement, build-time slot pruning, CSP and rate-limit constraints |
 | `15-chassis-lab.md` | Fast path for single-container labs: the pre-built chassis image, `new_lab.py` generator, app/slot contract, design bar and the `check_lab.py` + `verify_lab.py` gate |
 | `16-banking-fidelity.md` | Banking reference applications: variants, local report charts, and the mandatory Playwright gate |
+| `17-ecommerce-fidelity.md` | Ecommerce reference shops: Lumen, Keel and Folio, with the same Playwright gate |
 
 ## Artifact and state model
 

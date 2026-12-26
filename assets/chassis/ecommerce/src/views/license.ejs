@@ -1,0 +1,6 @@
+<%- include('partials/head', { title: license.title }) %>
+<h1><%= license.title %></h1>
+<p>License <%= license.license_key %></p>
+<p>Issued <%= license.issued_at %></p>
+<p><a class="btn btn--primary" href="/library/<%= license.id %>/download">Download title</a></p>
+<%- include('partials/foot') %>
