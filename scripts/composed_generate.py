@@ -3,8 +3,9 @@
 
 Planning, specification validation, composition, the image build and the
 functional check run in that order. A failed stage stops the run. With
---deploy, a passing lab is stood up through the same run-lab path as a
-standard build. A public tunnel opens unless the selected class is local only.
+--deploy, a passing lab is stood up locally through the same run-lab path as a
+standard build. A public tunnel opens only for an authorized internet lab with
+a known class that is not local-only.
 """
 
 from __future__ import annotations
@@ -166,13 +167,36 @@ def run(args: argparse.Namespace) -> int:
     if args.register:
         print("registry: composed applications stay out of the challenge coverage registry")
     print(f"accepted: {lab}")
-    if not args.deploy:
+    if not args.deploy and not getattr(args, "internet_lab", False):
         _write_record(workdir, record)
         return 0
 
     print("stage   : deployment", flush=True)
-    tunnel = _tunnel_allowed(args)
-    code = deploy_lab(lab, tunnel=tunnel, protocol=getattr(args, "protocol", "auto") or "auto")
+    tunnel = False
+    if getattr(args, "internet_lab", False) and not getattr(args, "no_tunnel", False):
+        import build_challenge
+        import select_challenge as sc
+
+        taxonomy = sc._load(args.taxonomy)
+        if not build_challenge._authorize_public_tunnel(
+            args, taxonomy, getattr(args, "vuln_class", None), lab
+        ):
+            record["status"] = "failed"
+            record["deployed"] = False
+            record["error"] = "public deployment authorization failed"
+            _write_record(workdir, record)
+            return 2
+        tunnel = True
+    code = deploy_lab(
+        lab,
+        tunnel=tunnel,
+        protocol=getattr(args, "protocol", "auto") or "auto",
+        vuln_class=getattr(args, "resolved_class", None) or getattr(args, "vuln_class", None),
+        owner=getattr(args, "owner", None),
+        authorization_ref=getattr(args, "authorization_ref", None),
+        ttl_seconds=getattr(args, "ttl_seconds", None),
+        access_gate=getattr(args, "access_gate", None),
+    )
     if code != 0:
         record["status"] = "failed"
         record["deployed"] = False
@@ -189,23 +213,10 @@ def compose_lab(spec_path: Path, lab: Path) -> Path:
     return compose_app.compose(spec_path, lab, force=True)
 
 
-def _tunnel_allowed(args: argparse.Namespace) -> bool:
-    import build_challenge
-    import select_challenge as sc
-
-    taxonomy = sc._load(args.taxonomy)
-    return build_challenge._resolve_tunnel_allowed(
-        taxonomy,
-        getattr(args, "vuln_class", None),
-        no_tunnel=bool(getattr(args, "no_tunnel", False)),
-        allow_public_local_only=bool(getattr(args, "allow_public_local_only", False)),
-    )
-
-
-def deploy_lab(lab: Path, tunnel: bool, protocol: str = "auto") -> int:
+def deploy_lab(lab: Path, tunnel: bool, protocol: str = "auto", **auth) -> int:
     import build_challenge
 
-    return build_challenge.deploy(lab, tunnel=tunnel, protocol=protocol)
+    return build_challenge.deploy(lab, tunnel=tunnel, protocol=protocol, **auth)
 
 
 def build_image(lab: Path, image: str) -> float:

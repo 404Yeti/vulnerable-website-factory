@@ -8,8 +8,8 @@ generation run only when selected explicitly.
 A composed application is a functional chassis lab. It is not a coverage-matrix
 challenge cell. Successful composed runs stay out of `coverage/registry.json`.
 A composed build that passes the functional check can be deployed with
-`--deploy`. The lab is stood up locally, and a Cloudflare URL opens unless the
-selected class is local only.
+`--deploy`. The lab is stood up locally. A public tunnel opens only for an
+authorized internet lab with a known class that is not local only.
 
 ## Modes
 
@@ -117,7 +117,8 @@ Harbourline, Marrow, Lumen, Keel, Folio, Meridian, Aster and Helix.
 ## Known limitations
 
 - A composed lab is not registered as a challenge. A passing composed lab is
-  stood up with `--deploy`. A local-only class stays off the public tunnel.
+  stood up locally with `--deploy`. A missing, unknown, or local-only class
+  cannot open a public tunnel.
 - The local evaluation model still needs a placeholder shape. It invents record
   names, and Cedar Yard needed corrections before orders were selected.
 - Quiet Rooms, Northline Bikes and Cedar Yard used the layout slug `dashboard`.

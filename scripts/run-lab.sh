@@ -10,7 +10,15 @@
 #
 # Options:
 #   --port N            Host port to publish (default: a free port chosen automatically)
-#   --tunnel            After the app is healthy, open a Cloudflare quick tunnel and print the URL
+#   --tunnel            After the app is healthy, open a Cloudflare quick tunnel and print the URL.
+#                       Requires --class or artifacts/lab.json, --owner, --authorization-ref,
+#                       --ttl-seconds, and --access-gate none_short_ttl. Local-only, missing, and
+#                       unknown classes are rejected.
+#   --class Vxx         Vulnerability class used by the public-tunnel policy
+#   --owner NAME        internet_lab owner
+#   --authorization-ref REF  Owner authorization reference
+#   --ttl-seconds N     internet_lab TTL in seconds (60..21600 for none_short_ttl)
+#   --access-gate GATE  Must be none_short_ttl for a quick tunnel
 #   --protocol P        cloudflared tunnel transport (quic|http2|auto; default: auto). Use http2
 #                       on networks that block UDP/7844, where the default QUIC dial times out.
 #   --slots "a=b,c=d"   LAB_SLOTS for a compose lab (selects vulnerable slot variants)
@@ -21,13 +29,14 @@
 #   -h, --help          Show this help
 #
 # Examples:
-#   scripts/run-lab.sh assets/enterprise-base --slots "invite.accept=unbound_email,attachment.fetch=any_member" --tunnel
-#   scripts/run-lab.sh examples/ledgerly-idor --tunnel
+#   scripts/run-lab.sh assets/enterprise-base --slots "invite.accept=unbound_email,attachment.fetch=any_member"
+#   scripts/run-lab.sh examples/ledgerly-idor --tunnel --class V04 --owner "lab owner" \
+#     --authorization-ref "owner-approved internet benchmark" --ttl-seconds 7200 --access-gate none_short_ttl
 set -euo pipefail
 
 die() { printf 'error: %b\n' "$*" >&2; exit 1; }
 
-usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 sha256_prefix() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -51,11 +60,23 @@ SLOTS=""
 FLAG=""
 NAME=""
 DO_BUILD=1
+VULN_CLASS=""
+OWNER=""
+AUTH_REF=""
+TTL_SECONDS=""
+ACCESS_GATE=""
+TUNNEL_EXPIRED=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --port) [ $# -ge 2 ] || die "--port requires a value"; HOST_PORT="$2"; PORT_PINNED=1; shift 2 ;;
     --tunnel) WANT_TUNNEL=1; shift ;;
+    --class) [ $# -ge 2 ] || die "--class requires a value"; VULN_CLASS="$2"; shift 2 ;;
+    --owner) [ $# -ge 2 ] || die "--owner requires a value"; OWNER="$2"; shift 2 ;;
+    --authorization-ref) [ $# -ge 2 ] || die "--authorization-ref requires a value"; AUTH_REF="$2"; shift 2 ;;
+    --ttl-seconds) [ $# -ge 2 ] || die "--ttl-seconds requires a value"; TTL_SECONDS="$2"; shift 2 ;;
+    --access-gate) [ $# -ge 2 ] || die "--access-gate requires a value"; ACCESS_GATE="$2"; shift 2 ;;
+    --allow-public-local-only) die "local-only classifications cannot be published" ;;
     --protocol) [ $# -ge 2 ] || die "--protocol requires a value"; PROTOCOL="$2"; shift 2 ;;
     --slots) [ $# -ge 2 ] || die "--slots requires a value"; SLOTS="$2"; shift 2 ;;
     --flag) [ $# -ge 2 ] || die "--flag requires a value"; FLAG="$2"; shift 2 ;;
@@ -86,6 +107,19 @@ fi
 
 [ -n "$LAB_DIR" ] || usage 1
 [ -d "$LAB_DIR" ] || die "lab dir not found: $LAB_DIR"
+
+ABS_LAB_DIR="$(cd "$LAB_DIR" && pwd -P)"
+POLICY="$(cd "$(dirname "$0")" && pwd)/deploy_policy.py"
+if [ "$WANT_TUNNEL" -eq 1 ]; then
+  command -v python3 >/dev/null 2>&1 || die "python3 is required to check public-tunnel policy"
+  POLICY_ARGS=(--lab "$ABS_LAB_DIR")
+  [ -n "$VULN_CLASS" ] && POLICY_ARGS+=(--class "$VULN_CLASS")
+  [ -n "$OWNER" ] && POLICY_ARGS+=(--owner "$OWNER")
+  [ -n "$AUTH_REF" ] && POLICY_ARGS+=(--authorization-ref "$AUTH_REF")
+  [ -n "$TTL_SECONDS" ] && POLICY_ARGS+=(--ttl-seconds "$TTL_SECONDS")
+  [ -n "$ACCESS_GATE" ] && POLICY_ARGS+=(--access-gate "$ACCESS_GATE")
+  python3 "$POLICY" "${POLICY_ARGS[@]}" || die "public tunnel authorization failed"
+fi
 command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
 
 [ -n "$NAME" ] || NAME="$(basename "$(cd "$LAB_DIR" && pwd)")"
@@ -124,7 +158,6 @@ if [ -n "$COMPOSE_FILE" ]; then
 fi
 
 LOCAL_URL="http://127.0.0.1:${HOST_PORT}"
-ABS_LAB_DIR="$(cd "$LAB_DIR" && pwd -P)"
 MODE="$([ -n "$COMPOSE_FILE" ] && echo compose || echo single)"
 
 # Record the lab in .factory/labs/<name>.json so the factory console can list, stop and delete
@@ -285,6 +318,11 @@ cleanup_tunnel() {
   kill "$TPID" 2>/dev/null || true
   rm -f "$TLOG"
   write_state --update-only "" ""
+  if [ "$TUNNEL_EXPIRED" -eq 1 ]; then
+    python3 "$POLICY" --lab "$ABS_LAB_DIR" --finalize-record expired >/dev/null 2>&1 || true
+  else
+    python3 "$POLICY" --lab "$ABS_LAB_DIR" --finalize-record stopped >/dev/null 2>&1 || true
+  fi
 }
 trap cleanup_tunnel EXIT
 trap 'cleanup_tunnel; exit 130' INT
@@ -307,12 +345,28 @@ if [ -z "$PUBLIC_URL" ]; then
   die "could not determine tunnel URL:\n${err_log}"
 fi
 write_state "$PUBLIC_URL" "$TPID"
+if ! python3 "$POLICY" --lab "$ABS_LAB_DIR" --class "${VULN_CLASS}" --owner "$OWNER" \
+    --authorization-ref "$AUTH_REF" --ttl-seconds "$TTL_SECONDS" --access-gate "$ACCESS_GATE" \
+    --write-record --public-url "$PUBLIC_URL" --local-url "$LOCAL_URL"; then
+  cleanup_containers
+  die "could not write the internet-lab deployment record"
+fi
 
 echo
 echo "================================================================"
 echo "  $NAME is live"
 echo "  local  : $LOCAL_URL"
 echo "  public : $PUBLIC_URL"
+echo "  ttl    : ${TTL_SECONDS}s"
 echo "  (tunnel is foreground; press Ctrl-C to close it, app keeps running)"
 echo "================================================================"
-wait "$TPID"
+SECONDS=0
+while kill -0 "$TPID" 2>/dev/null; do
+  if [ "$SECONDS" -ge "$TTL_SECONDS" ]; then
+    TUNNEL_EXPIRED=1
+    kill "$TPID" 2>/dev/null || true
+    break
+  fi
+  sleep 1
+done
+wait "$TPID" 2>/dev/null || true

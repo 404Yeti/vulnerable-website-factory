@@ -5,7 +5,7 @@ Open it in a browser, optionally pick an industry/class/difficulty, and click Bu
 then does the deterministic loop for you: pick the least-covered coverage cell -> generate a
 runnable chassis lab (everything but the vulnerability) -> run your headless coding agent
 (FACTORY_AGENT_CMD) to finish it -> verify with check_lab.py and verify_lab.py -> register ->
-stand it up on a Cloudflare tunnel. The live URL appears in the page. Uncheck "fast (chassis)"
+stand it up locally. The live URL appears in the page. Uncheck "fast (chassis)"
 to build from scratch instead.
 
 Run:
@@ -1015,7 +1015,7 @@ pre{background:#0a0e16;border:1px solid var(--line);border-radius:8px;padding:12
     <div><label for="difficulty">Difficulty</label><select id="difficulty"><option value="">Auto</option></select></div>
   </div>
   <div id="composebox" class="hidden" style="margin-top:10px"><label for="requirement">Business requirement</label><textarea id="requirement" maxlength="4000" placeholder="Describe the application to plan and build."></textarea>
-  <p class="muted" id="composednote" style="margin-top:8px">Custom mode plans, validates, composes, functionally tests, and deploys the application.</p></div>
+  <p class="muted" id="composednote" style="margin-top:8px">Custom mode plans, validates, composes, functionally tests, and deploys the application locally.</p></div>
   <div class="controls">
     <button class="primary" id="build" type="button">Build &amp; deploy</button>
     <button class="ghost" id="preview" type="button">Preview pick</button>

@@ -138,8 +138,8 @@ reference example models. Existing callers that omit `--mode` stay on the
 current Standard path until that alias is reviewed.
 
 This proposal left Custom public deployment disabled. A later approval deploys
-a passing Custom lab. A local-only class stays off the public tunnel. Standard
-deployment stays on the current authorized path.
+a passing Custom lab locally. A public tunnel requires internet-lab authorization
+and a known class that is not local only. Standard deployment uses the same rule.
 
 The composer must not substitute another application when planning or
 validation fails.
@@ -211,7 +211,7 @@ splits as follows.
 | Standard assembly | Keep deterministic reference generation. Replace open-ended product edits with reviewed slot variants where those variants already exist. | Medium. Slot coverage differs by class, and missing variants cannot be invented in this milestone. |
 | Custom presentation | Make the composer select a reference layout family and reuse its landing, catalog, and media structure. | Medium. Touches planning, presentation generation, and the functional check. |
 | Two-mode console | Show Standard and Custom. Keep the old mode names accepted by the CLI and API. | Small to medium. Touches `scripts/factory_web.py` and mode tests. |
-| Custom deployment | Deploy a passing Custom lab. Keep a local-only class off the public tunnel. | A failed functional check does not deploy. |
+| Custom deployment | Deploy a passing Custom lab locally. A public tunnel needs authorization and a known non-local class. | A failed functional check does not deploy. |
 
 Validation stays mandatory. A faster path that skips the dual oracle or the
 fidelity gate is out of scope.
@@ -233,7 +233,7 @@ Before any architecture change is accepted:
 7. Compare the Custom landing and catalog with the selected reference layout.
    A one-product catalog with only `/mark.svg` is a quality failure for a
    catalog requirement, even if the functional check passes.
-8. Confirm a passing Custom build deploys, and that a local-only class does not open a public tunnel.
+8. Confirm a passing Custom build deploys locally, and that a missing, unknown, or local-only class does not open a public tunnel.
 9. Confirm existing CLI calls without `--mode` still select Standard.
 10. Re-measure the Standard stage table after the change. The deterministic
     stages must stay in the same range, and the agent stage must be visible

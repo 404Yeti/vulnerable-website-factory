@@ -280,7 +280,7 @@ class ComposedModeTests(unittest.TestCase):
             self.assertFalse(record["deployed"])
             self.assertFalse(record["deployment_disabled"])
 
-    def test_successful_composed_run_deploys_with_a_public_tunnel(self) -> None:
+    def test_successful_composed_run_deploys_locally(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             workdir = root / "runs"
@@ -302,7 +302,7 @@ class ComposedModeTests(unittest.TestCase):
                 ])
             self.assertEqual(rc, 0)
             deploy.assert_called_once()
-            self.assertEqual(deploy.call_args.kwargs["tunnel"], True)
+            self.assertEqual(deploy.call_args.kwargs["tunnel"], False)
             self.assertEqual(deploy.call_args.kwargs["protocol"], "http2")
             record = json.loads((workdir / "generation.json").read_text(encoding="utf-8"))
             self.assertTrue(record["deployed"])

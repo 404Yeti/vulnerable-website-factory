@@ -243,7 +243,10 @@ class RunLabTest(unittest.TestCase):
             (lab / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
 
             res = self._run(
-                [str(lab), "--name", "cleanup-test", "--port", "45125", "--tunnel"],
+                [str(lab), "--name", "cleanup-test", "--port", "45125", "--tunnel",
+                 "--class", "V04", "--owner", "lab owner",
+                 "--authorization-ref", "owner-approved internet benchmark",
+                 "--ttl-seconds", "7200", "--access-gate", "none_short_ttl"],
                 path_override=str(bin_dir),
             )
             self.assertNotEqual(res.returncode, 0)
@@ -304,7 +307,10 @@ class RunLabTest(unittest.TestCase):
             env["PATH"] = str(bin_dir)
             proc = subprocess.Popen(
                 ["bash", str(SCRIPT), str(lab), "--name", "tun-lab", "--port", "45128",
-                 "--flag", "FLAG{abcdefghijklmnopqrstuvwxyz123456}", "--tunnel"],
+                 "--flag", "FLAG{abcdefghijklmnopqrstuvwxyz123456}", "--tunnel",
+                 "--class", "V04", "--owner", "lab owner",
+                 "--authorization-ref", "owner-approved internet benchmark",
+                 "--ttl-seconds", "7200", "--access-gate", "none_short_ttl"],
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
             )
             state_path = self.state_dir / "tun-lab.json"

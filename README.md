@@ -127,8 +127,10 @@ like `assets/enterprise-base`, or a single-container lab with a bare `Dockerfile
 is generated per run and passed only at runtime (never baked into the image).
 
 ```bash
-# single-container lab, exposed publicly over an ephemeral HTTPS tunnel
-scripts/run-lab.sh ../northline-xss --tunnel
+# single-container lab, exposed publicly only with an authorized internet-lab record
+scripts/run-lab.sh ../northline-xss --tunnel --class V02 \
+  --owner "lab owner" --authorization-ref "owner-approved internet benchmark" \
+  --ttl-seconds 7200 --access-gate none_short_ttl
 
 # the enterprise base with two vulnerable slots selected, local only
 scripts/run-lab.sh assets/enterprise-base \
@@ -155,7 +157,7 @@ scripts/new_lab.py --class V04 --industry insurance --difficulty easy --out runs
 #   -> left to finish: the vulnerable slot variant, exploit() in the oracle, the lab card
 scripts/check_lab.py runs/insurance-v04-easy     # static gate: fails until those are done
 scripts/verify_lab.py runs/insurance-v04-easy    # builds both variants, runs the dual oracle, tears down
-scripts/run-lab.sh runs/insurance-v04-easy --tunnel
+scripts/run-lab.sh runs/insurance-v04-easy
 ```
 
 On a warm machine `new_lab.py` takes well under a second, and `verify_lab.py` builds both
@@ -253,7 +255,7 @@ CLI owns your credentials), and the console and pipeline read it automatically. 
 `scripts/factory_web.py` is a browser UI for the machine — the literal button. Open it, and a
 **Build & deploy** button runs the whole loop; the coverage grid shows what's covered and the
 "Next" line previews what the matrix will pick. A banner at the top shows whether your AI is
-connected, and the live tunnel URL appears in the page when the lab is up.
+connected, and the local lab URL appears in the page when the lab is up.
 
 The coverage summary counts registered labs on this machine. A multi-class lab counts once
 in the total and once in each class it covers, so the class cells can add up to more than
@@ -263,7 +265,10 @@ The console offers **Standard** and **Custom**. Standard keeps the coverage-cell
 can pin an industry. Custom asks for a business requirement, then
 plans, validates, composes, functionally tests, and deploys the application. The command line still
 accepts `--mode standard`, `--mode variant`, `--mode composed`, and `--mode custom` as an
-alias for composed. A Custom deploy opens a Cloudflare URL unless the selected class is local only. Standard builds write
+alias for composed. A Custom deploy stands the lab up locally and does not open a public tunnel.
+A public tunnel requires `--internet-lab`, owner authorization, a TTL, the `none_short_ttl`
+access-gate waiver, and a known class that is not local only. Missing, unknown, and local-only
+classes cannot open a tunnel. Standard builds write
 `timing.json` with setup, agent, retry, verify and total seconds. See
 `references/25-factory-integration.md` and `references/27-alpha-stabilization.md`.
 
@@ -303,14 +308,14 @@ disables the limit) is stopped automatically, so a stuck agent can't run forever
 
 `scripts/factory-build.sh` is the "one button". With no arguments it picks the least-covered
 coverage cell, generates the chassis lab and a short prompt, runs your headless coding agent to
-finish the lab, verifies it, registers it, and stands it up on a Cloudflare tunnel — no typing
+finish the lab, verifies it, registers it, and stands it up locally — no typing
 about *what* to build, the matrix decides. The one thing you configure once is *which* agent does the build:
 
 ```bash
 # point it at your headless coding agent (prompt_file / workdir / slug are substituted)
 export FACTORY_AGENT_CMD='cursor-agent --headless --prompt-file {prompt_file} --cwd {workdir}'
 
-scripts/factory-build.sh                    # build + deploy the next lab, hands-off
+scripts/factory-build.sh                    # build + stand up the next lab locally
 scripts/factory-build.sh --industry banking # same, but bias the pick to an industry
 scripts/factory-build.sh --dry-run          # just show what it would build (no agent needed)
 ```
@@ -334,7 +339,7 @@ labs, with up to `--fix-rounds` retries, default 2) → **register** the lab →
 # plan only: pick the cell and write the prompt without generating a lab or running an agent
 scripts/build_challenge.py --workdir runs --dry-run
 
-# full loop with a coding-agent CLI, then register and tunnel it up
+# full loop with a coding-agent CLI, then register and stand the lab up locally
 scripts/build_challenge.py --workdir runs --industry education \
   --agent-cmd 'my-agent --file {prompt_file} --cwd {workdir}' --register --deploy
 

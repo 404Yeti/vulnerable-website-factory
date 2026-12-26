@@ -237,7 +237,7 @@ class PlanAndPipelineTest(unittest.TestCase):
     def test_local_only_forces_no_tunnel_unless_override(self) -> None:
         calls: list[tuple[Path, bool, str]] = []
 
-        def fake_deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto") -> int:
+        def fake_deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto", **_auth) -> int:
             calls.append((lab_dir, tunnel, protocol))
             return 0
 
@@ -258,16 +258,19 @@ class PlanAndPipelineTest(unittest.TestCase):
                 rc2 = bc.main([
                     "--workdir", str(wd), "--registry", str(reg),
                     "--class", "V05", "--industry", "banking", "--difficulty", "easy",
-                    "--agent-cmd", "mkdir -p {lab_dir}", "--deploy", "--allow-public-local-only",
+                    "--agent-cmd", "mkdir -p {lab_dir}", "--deploy", "--internet-lab",
+                    "--owner", "lab owner", "--authorization-ref", "owner-approved internet benchmark",
+                    "--ttl-seconds", "7200", "--access-gate", "none_short_ttl",
+                    "--allow-public-local-only",
                 ])
         self.assertEqual(rc1, 0)
-        self.assertEqual(rc2, 0)
-        self.assertEqual([c[1] for c in calls], [False, True])
+        self.assertEqual(rc2, 2)
+        self.assertEqual([c[1] for c in calls], [False])
 
     def test_upload_class_is_local_only_unless_override(self) -> None:
         calls: list[bool] = []
 
-        def fake_deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto") -> int:
+        def fake_deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto", **_auth) -> int:
             calls.append(tunnel)
             return 0
 
@@ -288,11 +291,13 @@ class PlanAndPipelineTest(unittest.TestCase):
                 rc2 = bc.main([
                     "--workdir", str(wd), "--registry", str(reg),
                     "--class", "V09", "--industry", "hr-payroll", "--difficulty", "easy",
-                    "--agent-cmd", "true", "--deploy", "--allow-public-local-only",
+                    "--agent-cmd", "true", "--deploy", "--internet-lab",
+                    "--owner", "lab owner", "--authorization-ref", "owner-approved internet benchmark",
+                    "--ttl-seconds", "7200", "--access-gate", "none_short_ttl",
                 ])
         self.assertEqual(rc1, 0)
-        self.assertEqual(rc2, 0)
-        self.assertEqual(calls, [False, True])
+        self.assertEqual(rc2, 2)
+        self.assertEqual(calls, [False])
 
     def test_unknown_filter_exits_two(self) -> None:
         with TemporaryDirectory() as d:

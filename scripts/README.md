@@ -124,7 +124,7 @@ python3 scripts/deploy_app.py \
   --health-path /healthz \
   --challenge-id CH-0001 --challenge-version 1.0.0 --run-id RUN-0001 \
   --owner "lab owner" --authorization-ref "owner-approved internet benchmark" \
-  --access-gate none_short_ttl --ttl-seconds 7200 \
+  --class V04 --access-gate none_short_ttl --ttl-seconds 7200 \
   --teardown-command "docker stop vwf-live-0001" \
   --record artifacts/deployment-record.json \
   --evidence artifacts/deployment-proof.txt
@@ -329,21 +329,22 @@ scripts/build_challenge.py --verify-only runs/education-v05-easy \
 
 Omitting `--mode` keeps standard generation. `--mode variant --variant harbourline` builds
 that reference application. `--mode composed --requirement-file brief.txt` plans and
-functionally tests a composed lab. `--deploy` stands that lab up after the functional check
-passes, and a public tunnel opens unless the selected class is local only.
-Standard builds record stage timing in `timing.json`. Findings are in
+functionally tests a composed lab. `--deploy` stands that lab up locally after the functional
+check passes. A public tunnel opens only with `--internet-lab` and a complete authorization
+record. Standard builds record stage timing in `timing.json`. Findings are in
 `references/27-alpha-stabilization.md`.
-The command disables public tunnels for `local_only` classes (`V05`, `V07`, `V09`) unless
-`--allow-public-local-only` is passed, supports `--protocol` (`auto|quic|http2`), and streams
-Claude Code `stream-json` progress cleanly. Custom console deploy does not select a class, so
-that local-only tunnel guard does not apply to a Custom build started from the console.
+Public tunnels stay closed for missing, unknown, and `local_only` classes (`V05`, `V07`, `V09`).
+`--allow-public-local-only` is rejected. The command supports `--protocol` (`auto|quic|http2`)
+and streams Claude Code `stream-json` progress cleanly. A Custom console deploy does not select
+a class, so it stays local and cannot open a public tunnel.
 
 ## `factory-build.sh`
 
 One-command shell wrapper around `build_challenge.py` that reads `FACTORY_AGENT_CMD` (or
 `.factory/agent.env`), picks the next least-covered cell, generates a chassis lab (pass
-`--no-chassis` to build from scratch), runs the agent, verifies, registers, and deploys over a
-Cloudflare quick tunnel (`--dry-run` plans without invoking an agent).
+`--no-chassis` to build from scratch), runs the agent, verifies, registers, and stands the lab
+up locally (`--dry-run` plans without invoking an agent). A public tunnel requires
+`--internet-lab` and the internet-lab authorization flags.
 
 ## `factory_setup.py`
 
@@ -362,8 +363,8 @@ logs, monitoring live tunnel readiness, and managing deployed labs in the **Runn
 `127.0.0.1:8099` by default; set `FACTORY_WEB_TOKEN` before binding to a non-loopback host.
 Standard generation is the default. Reference-variant and AI-composed modes are explicit
 choices. The console shows Standard and Custom, and it does not list reference example
-models. A passing Custom build deploys, and it opens a Cloudflare URL unless the selected
-class is local only. The coverage counts are the registered labs on this machine.
+models. A passing Custom build deploys locally and does not open a public tunnel.
+The coverage counts are the registered labs on this machine.
 
 ## `reset_coverage.py`
 

@@ -123,6 +123,7 @@ python3 scripts/deploy_app.py \
   --run-id RUN-0001 \
   --owner "lab owner" \
   --authorization-ref "owner-approved internet benchmark" \
+  --class V04 \
   --access-gate none_short_ttl \
   --ttl-seconds 7200 \
   --teardown-command "docker stop vwf-live-0001" \

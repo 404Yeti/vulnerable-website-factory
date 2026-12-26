@@ -2557,6 +2557,7 @@ python3 scripts/deploy_app.py \
   --run-id RUN-0001 \
   --owner "lab owner" \
   --authorization-ref "owner-approved internet benchmark" \
+  --class V04 \
   --access-gate none_short_ttl \
   --ttl-seconds 7200 \
   --teardown-command "docker stop vwf-live-0001" \
@@ -4009,7 +4010,7 @@ python3 scripts/evaluate_planning.py --agent-cmd 'python3 planner.py {workdir}' 
 
 `references/25-factory-integration.md` calls the planner only for explicit
 composed mode. One-click defaults remain Northgate, Lumen and Meridian.
-A passing composed build deploys. A public tunnel opens unless the selected class is local only.
+A passing composed build deploys locally. A public tunnel requires internet-lab authorization and a known class that is not local only.
 
 ## Known limitations
 
@@ -4022,7 +4023,7 @@ A passing composed build deploys. A public tunnel opens unless the selected clas
   registry rejects, such as an unknown pricing mode, is still rejected.
 - Catalog units and reservable windows stay separate records.
 - Planning stays local. Composed mode can call it. Standard generation and the
-  secure chassis path are unchanged. A passing composed build deploys. A public tunnel opens unless the selected class is local only.
+  secure chassis path are unchanged. A passing composed build deploys locally. A public tunnel requires internet-lab authorization and a known class that is not local only.
 - Token counts are available only when the agent command writes `usage.json`.
 
 ---
@@ -4039,8 +4040,8 @@ generation run only when selected explicitly.
 A composed application is a functional chassis lab. It is not a coverage-matrix
 challenge cell. Successful composed runs stay out of `coverage/registry.json`.
 A composed build that passes the functional check can be deployed with
-`--deploy`. The lab is stood up locally, and a Cloudflare URL opens unless the
-selected class is local only.
+`--deploy`. The lab is stood up locally. A public tunnel opens only for an
+authorized internet lab with a known class that is not local only.
 
 ## Modes
 
@@ -4148,7 +4149,8 @@ Harbourline, Marrow, Lumen, Keel, Folio, Meridian, Aster and Helix.
 ## Known limitations
 
 - A composed lab is not registered as a challenge. A passing composed lab is
-  stood up with `--deploy`. A local-only class stays off the public tunnel.
+  stood up locally with `--deploy`. A missing, unknown, or local-only class
+  cannot open a public tunnel.
 - The local evaluation model still needs a placeholder shape. It invents record
   names, and Cedar Yard needed corrections before orders were selected.
 - Quiet Rooms, Northline Bikes and Cedar Yard used the layout slug `dashboard`.
@@ -4612,8 +4614,8 @@ reference example models. Existing callers that omit `--mode` stay on the
 current Standard path until that alias is reviewed.
 
 This proposal left Custom public deployment disabled. A later approval deploys
-a passing Custom lab. A local-only class stays off the public tunnel. Standard
-deployment stays on the current authorized path.
+a passing Custom lab locally. A public tunnel requires internet-lab authorization
+and a known class that is not local only. Standard deployment uses the same rule.
 
 The composer must not substitute another application when planning or
 validation fails.
@@ -4685,7 +4687,7 @@ splits as follows.
 | Standard assembly | Keep deterministic reference generation. Replace open-ended product edits with reviewed slot variants where those variants already exist. | Medium. Slot coverage differs by class, and missing variants cannot be invented in this milestone. |
 | Custom presentation | Make the composer select a reference layout family and reuse its landing, catalog, and media structure. | Medium. Touches planning, presentation generation, and the functional check. |
 | Two-mode console | Show Standard and Custom. Keep the old mode names accepted by the CLI and API. | Small to medium. Touches `scripts/factory_web.py` and mode tests. |
-| Custom deployment | Deploy a passing Custom lab. Keep a local-only class off the public tunnel. | A failed functional check does not deploy. |
+| Custom deployment | Deploy a passing Custom lab locally. A public tunnel needs authorization and a known non-local class. | A failed functional check does not deploy. |
 
 Validation stays mandatory. A faster path that skips the dual oracle or the
 fidelity gate is out of scope.
@@ -4707,7 +4709,7 @@ Before any architecture change is accepted:
 7. Compare the Custom landing and catalog with the selected reference layout.
    A one-product catalog with only `/mark.svg` is a quality failure for a
    catalog requirement, even if the functional check passes.
-8. Confirm a passing Custom build deploys, and that a local-only class does not open a public tunnel.
+8. Confirm a passing Custom build deploys locally, and that a missing, unknown, or local-only class does not open a public tunnel.
 9. Confirm existing CLI calls without `--mode` still select Standard.
 10. Re-measure the Standard stage table after the change. The deterministic
     stages must stay in the same range, and the agent stage must be visible

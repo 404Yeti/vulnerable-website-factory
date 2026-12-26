@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Public tunnels now require a known vulnerability class that is not local
+  only, plus owner authorization, a TTL, and the `none_short_ttl` access-gate
+  waiver. `--deploy` stands a lab up locally. Missing or unknown classes,
+  V05, V07, and V09, and invalid authorization cannot open a tunnel.
+  `--allow-public-local-only` is rejected. A failed validation still does not
+  deploy. The console keeps Build & deploy and stands the lab up locally.
+  Risk: operators who previously received a Cloudflare URL from `--deploy`
+  must pass `--internet-lab` with the authorization flags. Tests:
+  `tests/test_deploy_policy.py` and the updated deploy, run-lab, and mode
+  suites.
+
 ## 1.15.2 — 2026-12-27
 
 ### Changed

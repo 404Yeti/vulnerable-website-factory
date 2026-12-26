@@ -17,7 +17,8 @@ Stages:
                  check fails the build, and deploy does not run. Compose labs use artifact checks.
                  On failure the agent gets the gate output and up to --fix-rounds more attempts.
   6. register    append/promote a row in coverage/registry.json (so the next selection accounts for it)
-  7. deploy      scripts/run-lab.sh [--tunnel] (optional)
+  7. deploy      scripts/run-lab.sh locally; --internet-lab opens a tunnel only
+                 after authorization, TTL, access gate, and a known class
 
 Chassis builds write <workdir>/timing.json with setup, cache, agent, retry,
 verification and total seconds. The factory keeps the mandatory gates; the
@@ -57,6 +58,7 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import deploy_policy  # noqa: E402
 import factory_setup as fs  # noqa: E402
 import new_lab  # noqa: E402
 import select_challenge as sc  # noqa: E402
@@ -708,33 +710,65 @@ def _validate_cell(taxonomy: dict, *, vuln_class: str, industry: str, difficulty
             raise ValueError(f"unknown {name}: {value!r} (choices: {', '.join(allowed)})")
 
 
-def _resolve_tunnel_allowed(
+def _internet_lab_requested(args: argparse.Namespace) -> bool:
+    return bool(getattr(args, "internet_lab", False)) and not bool(getattr(args, "no_tunnel", False))
+
+
+def _authorize_public_tunnel(
+    args: argparse.Namespace,
     taxonomy: dict,
     vuln_class: str | None,
-    *,
-    no_tunnel: bool,
-    allow_public_local_only: bool,
+    lab_dir: Path,
 ) -> bool:
-    if no_tunnel:
+    """Return True when a public tunnel is authorized. Print errors and return False otherwise."""
+    if not _internet_lab_requested(args):
         return False
-    if vuln_class:
-        cls = sc._lookup(taxonomy["classes"], vuln_class)
-        if cls.get("local_only") and not allow_public_local_only:
-            print(
-                f"warning: {cls['id']} ({cls['family']}) is marked local_only; disabling public "
-                "tunnel (pass --allow-public-local-only to override).",
-                file=sys.stderr,
-            )
-            return False
+    resolved = deploy_policy.resolve_class(vuln_class, lab_dir)
+    errors = deploy_policy.public_tunnel_errors(
+        taxonomy,
+        resolved,
+        owner=getattr(args, "owner", None),
+        authorization_ref=getattr(args, "authorization_ref", None),
+        ttl_seconds=getattr(args, "ttl_seconds", None),
+        access_gate=getattr(args, "access_gate", None),
+        allow_public_local_only=bool(getattr(args, "allow_public_local_only", False)),
+    )
+    if vuln_class and deploy_policy.lab_class(lab_dir) not in (None, vuln_class):
+        errors.append("vulnerability classification does not match the lab")
+    if errors:
+        for error in errors:
+            print(f"error: {error}", file=sys.stderr)
+        return False
+    args.resolved_class = resolved
     return True
 
 
-def deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto") -> int:
+def deploy(
+    lab_dir: Path,
+    tunnel: bool,
+    protocol: str = "auto",
+    *,
+    vuln_class: str | None = None,
+    owner: str | None = None,
+    authorization_ref: str | None = None,
+    ttl_seconds: int | None = None,
+    access_gate: str | None = None,
+) -> int:
     cmd = ["bash", str(SCRIPTS / "run-lab.sh"), str(lab_dir)]
     if tunnel:
         cmd.append("--tunnel")
         if protocol != "auto":
             cmd += ["--protocol", protocol]
+        if vuln_class:
+            cmd += ["--class", vuln_class]
+        if owner:
+            cmd += ["--owner", owner]
+        if authorization_ref:
+            cmd += ["--authorization-ref", authorization_ref]
+        if ttl_seconds is not None:
+            cmd += ["--ttl-seconds", str(ttl_seconds)]
+        if access_gate:
+            cmd += ["--access-gate", access_gate]
     return subprocess.run(cmd).returncode
 
 
@@ -755,12 +789,21 @@ def main(argv: list[str] | None = None) -> int:
                     help="extra agent attempts with the gate output when verify fails (default 2, 0 disables)")
     ap.add_argument("--verify-only", type=Path, help="skip selection; verify this existing lab dir")
     ap.add_argument("--register", action="store_true", help="append a registry row when verify passes")
-    ap.add_argument("--deploy", action="store_true", help="run run-lab.sh after a passing verify")
-    ap.add_argument("--no-tunnel", action="store_true", help="with --deploy, do not open a tunnel")
+    ap.add_argument("--deploy", action="store_true", help="stand the lab up locally after a passing verify")
+    ap.add_argument("--no-tunnel", action="store_true", help="keep deployment local even if --internet-lab is set")
+    ap.add_argument(
+        "--internet-lab",
+        action="store_true",
+        help="after a passing verify, open a public tunnel only with authorization, TTL, and access gate",
+    )
+    ap.add_argument("--owner", help="internet_lab owner recorded for a public tunnel")
+    ap.add_argument("--authorization-ref", help="owner authorization reference for a public tunnel")
+    ap.add_argument("--ttl-seconds", type=int, help="internet_lab TTL in seconds")
+    ap.add_argument("--access-gate", help="internet_lab access gate; quick tunnels require none_short_ttl")
     ap.add_argument(
         "--allow-public-local-only",
         action="store_true",
-        help="allow opening a public tunnel even for local_only classes (SSRF/CMDi/Upload)",
+        help="rejected: local-only classes cannot open a public tunnel",
     )
     ap.add_argument(
         "--protocol",
@@ -781,6 +824,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--plan-timeout", type=int, default=300, help="planner timeout in seconds for composed mode")
     args = ap.parse_args(argv)
     args.workdir = args.workdir.resolve()
+    if args.allow_public_local_only:
+        print("error: local-only classifications cannot be published", file=sys.stderr)
+        return 2
 
     if args.mode in {"composed", "custom"}:
         import composed_generate
@@ -833,14 +879,19 @@ def main(argv: list[str] | None = None) -> int:
                 shape=shape,
             )
             print(f"registry: {'added' if added else 'already present'} {lab_dir.name}")
-        if args.deploy:
-            use_tunnel = _resolve_tunnel_allowed(
-                taxonomy,
-                args.vuln_class,
-                no_tunnel=args.no_tunnel,
-                allow_public_local_only=args.allow_public_local_only,
+        if args.deploy or args.internet_lab:
+            if args.internet_lab and not _authorize_public_tunnel(args, taxonomy, args.vuln_class, lab_dir):
+                return 2
+            return deploy(
+                lab_dir,
+                tunnel=_internet_lab_requested(args),
+                protocol=args.protocol,
+                vuln_class=getattr(args, "resolved_class", None) or args.vuln_class,
+                owner=args.owner,
+                authorization_ref=args.authorization_ref,
+                ttl_seconds=args.ttl_seconds,
+                access_gate=args.access_gate,
             )
-            return deploy(lab_dir, tunnel=use_tunnel, protocol=args.protocol)
         return 0
 
     # Stages 1-3: select a cell, generate the chassis lab, emit the prompt.
@@ -1077,15 +1128,20 @@ def main(argv: list[str] | None = None) -> int:
         print(f"registry: {'added' if added else 'already present'} {slug}")
 
     # Stage 7: deploy.
-    if args.deploy:
-        use_tunnel = _resolve_tunnel_allowed(
-            taxonomy,
-            selection["class"],
-            no_tunnel=args.no_tunnel,
-            allow_public_local_only=args.allow_public_local_only,
-        )
+    if args.deploy or args.internet_lab:
+        if args.internet_lab and not _authorize_public_tunnel(args, taxonomy, selection["class"], lab_dir):
+            return 2
         deploy_started = time.monotonic()
-        code = deploy(lab_dir, tunnel=use_tunnel, protocol=args.protocol)
+        code = deploy(
+            lab_dir,
+            tunnel=_internet_lab_requested(args),
+            protocol=args.protocol,
+            vuln_class=selection["class"],
+            owner=args.owner,
+            authorization_ref=args.authorization_ref,
+            ttl_seconds=args.ttl_seconds,
+            access_gate=args.access_gate,
+        )
         timing["deploy_seconds"] = round(time.monotonic() - deploy_started, 3)
         timing["total_seconds"] = round(time.monotonic() - started, 3)
         _write_timing(args.workdir, timing)

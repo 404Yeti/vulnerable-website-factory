@@ -270,6 +270,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--app-pid-file", type=Path)
     parser.add_argument("--teardown-command")
     parser.add_argument("--notes", default="")
+    parser.add_argument("--class", dest="vuln_class", help="vulnerability class required for internet_lab")
+    parser.add_argument("--lab", type=Path, help="lab directory whose artifacts/lab.json records the class")
+    parser.add_argument(
+        "--allow-public-local-only",
+        action="store_true",
+        help="rejected: local-only classes cannot open a public tunnel",
+    )
     args = parser.parse_args(argv)
 
     if args.ttl_seconds < 60:
@@ -285,6 +292,27 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("cloudflared is not on PATH")
         if args.access_gate == "none_short_ttl" and args.ttl_seconds > 21600:
             parser.error("none_short_ttl deployments may live for at most 6 hours")
+        if args.provider == "cloudflared_quick_tunnel" and args.access_gate != "none_short_ttl":
+            parser.error(
+                "a Cloudflare quick tunnel cannot enforce this access gate; "
+                "use none_short_ttl or a provider that enforces the gate"
+            )
+        import deploy_policy
+
+        resolved = deploy_policy.resolve_class(args.vuln_class, args.lab)
+        if args.vuln_class and args.lab and deploy_policy.lab_class(args.lab) not in (None, args.vuln_class):
+            parser.error("vulnerability classification does not match the lab")
+        policy_errors = deploy_policy.public_tunnel_errors(
+            deploy_policy.load_taxonomy(),
+            resolved,
+            owner=args.owner,
+            authorization_ref=args.authorization_ref,
+            ttl_seconds=args.ttl_seconds,
+            access_gate=args.access_gate,
+            allow_public_local_only=args.allow_public_local_only,
+        )
+        if policy_errors:
+            parser.error("; ".join(policy_errors))
     else:
         args.access_gate = args.access_gate or "not_applicable"
         args.provider = args.provider or "local_process"
