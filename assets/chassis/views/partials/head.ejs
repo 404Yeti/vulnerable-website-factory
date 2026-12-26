@@ -9,10 +9,11 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/kit/app.css">
   <link rel="stylesheet" href="/kit/themes/<%= brand.theme %>.css">
+  <% if (familyCss) { %><link rel="stylesheet" href="<%= familyCss %>"><% } %>
   <% if (hasLabStyles) { %><link rel="stylesheet" href="/styles.css"><% } %>
   <script src="/vendor/htmx.min.js" defer></script>
 </head>
-<body>
+<body class="<%= brand.family ? 'family-' + brand.family : '' %><%= brand.density ? ' density-' + brand.density : '' %>">
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/"><span class="brand__mark" aria-hidden="true"><%= brand.mark %></span><%= brand.product %></a>
@@ -27,4 +28,14 @@
       <% } %>
     </nav>
   </header>
+  <% if (brand.family === 'banking' && user) { %>
+  <div class="bank-shell">
+    <nav class="bank-rail" aria-label="Workspace">
+      <% nav.forEach(function (item) { %>
+        <a href="<%= item.href %>"<% if (currentPath === item.href || (item.href !== '/overview' && currentPath.indexOf(item.href) === 0)) { %> aria-current="page"<% } %>><%= item.label %></a>
+      <% }) %>
+    </nav>
+    <main class="bank-main" id="main">
+  <% } else { %>
   <main class="page" id="main">
+  <% } %>

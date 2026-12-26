@@ -1,0 +1,230 @@
+/* Banking and fintech: a compact rail workspace, not a marketing dashboard. */
+body.family-banking {
+  --bank-ink: #1c2430;
+  --bank-rule: #d5dbe3;
+  --bank-rail: #f4f6f8;
+  --bank-accent: #0f3d4c;
+  --bank-accent-soft: #e6eef1;
+  background: #eef1f4;
+  color: var(--bank-ink);
+  font-family: "Liberation Sans", "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+body.family-banking .topbar {
+  background: #fff;
+  border-bottom: 1px solid var(--bank-rule);
+  min-height: 48px;
+  padding: 0 16px;
+}
+
+body.family-banking .topbar__nav > a {
+  display: none;
+}
+
+body.family-banking .brand {
+  font-family: "Liberation Serif", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--bank-accent);
+}
+
+body.family-banking .brand__mark {
+  background: var(--bank-accent);
+  border-radius: 2px;
+}
+
+body.family-banking .page {
+  max-width: none;
+  padding: 0;
+}
+
+body.family-banking .bank-shell {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: calc(100vh - 96px);
+}
+
+body.family-banking .bank-rail {
+  background: var(--bank-rail);
+  border-right: 1px solid var(--bank-rule);
+  padding: 16px 12px;
+}
+
+body.family-banking .bank-rail a {
+  display: block;
+  padding: 7px 10px;
+  color: var(--bank-ink);
+  text-decoration: none;
+  border-radius: 2px;
+}
+
+body.family-banking .bank-rail a[aria-current="page"] {
+  background: var(--bank-accent-soft);
+  color: var(--bank-accent);
+  font-weight: 600;
+}
+
+body.family-banking .bank-main {
+  padding: 20px 24px 32px;
+  background: #fff;
+}
+
+body.family-banking h1 {
+  font-family: "Liberation Serif", Georgia, serif;
+  font-size: 26px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+body.family-banking .bank-kicker {
+  margin: 0 0 16px;
+  color: #52606d;
+}
+
+body.family-banking .bank-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--bank-rule);
+  border: 1px solid var(--bank-rule);
+  margin-bottom: 20px;
+}
+
+body.family-banking .bank-metrics div {
+  background: #fff;
+  padding: 12px 14px;
+}
+
+body.family-banking .bank-metrics span {
+  display: block;
+  color: #52606d;
+  font-size: 12px;
+}
+
+body.family-banking .bank-metrics strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+}
+
+body.family-banking table.bank-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+body.family-banking table.bank-table th,
+body.family-banking table.bank-table td {
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--bank-rule);
+  vertical-align: top;
+}
+
+body.family-banking table.bank-table th {
+  font-size: 12px;
+  color: #52606d;
+  font-weight: 600;
+}
+
+body.family-banking .numeric {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+body.family-banking .bank-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  margin: 0 0 12px;
+}
+
+body.family-banking .bank-toolbar label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: #52606d;
+}
+
+body.family-banking .bank-toolbar input,
+body.family-banking .bank-toolbar select,
+body.family-banking .bank-form input,
+body.family-banking .bank-form select,
+body.family-banking .bank-form textarea {
+  border: 1px solid #b7c0cb;
+  border-radius: 2px;
+  padding: 6px 8px;
+  font: inherit;
+  background: #fff;
+}
+
+body.family-banking .btn {
+  border-radius: 2px;
+}
+
+body.family-banking .btn--primary {
+  background: var(--bank-accent);
+  border-color: var(--bank-accent);
+}
+
+body.family-banking .bank-form {
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+  margin-top: 16px;
+}
+
+body.family-banking .bank-pager {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+body.family-banking .bank-note {
+  border-left: 3px solid var(--bank-accent);
+  padding: 8px 12px;
+  background: var(--bank-accent-soft);
+  margin: 12px 0;
+}
+
+body.family-banking .site-footer {
+  border-top: 1px solid var(--bank-rule);
+  background: #fff;
+}
+
+body.family-banking .hero,
+body.family-banking .auth-card {
+  max-width: 440px;
+}
+
+body.family-banking .hero h1,
+body.family-banking .auth-card h1 {
+  font-family: "Liberation Serif", Georgia, serif;
+}
+
+@media (max-width: 800px) {
+  body.family-banking .bank-shell {
+    grid-template-columns: 1fr;
+  }
+
+  body.family-banking .bank-rail {
+    border-right: 0;
+    border-bottom: 1px solid var(--bank-rule);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  body.family-banking .bank-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  body.family-banking .bank-main {
+    padding: 16px;
+  }
+
+  body.family-banking table.bank-table {
+    display: block;
+    overflow-x: auto;
+  }
+}

@@ -4,6 +4,14 @@
 
 ### Added
 
+- Banking fidelity slice. A generated banking lab now writes `artifacts/app-spec.json`,
+  uses the banking design family (rail navigation, compact tables, institutional type),
+  and ships eight working pages with search, filters, pagination, simulated transfers,
+  settings, notifications and activity. Dashboard figures are summed from account rows.
+  `scripts/check_fidelity.py` runs the Playwright checks and saves desktop and mobile
+  screenshots. Other industries stay on the existing chassis scaffold. Challenge
+  difficulty remains separate from the application spec.
+
 - The console Activity log prefixes every line with the local time it arrived, so a build's
   duration is visible without watching the clock.
 - Upload labs (V09) are deployed on the public Cloudflare tunnel like the other classes.

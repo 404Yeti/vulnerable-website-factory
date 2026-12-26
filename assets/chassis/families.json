@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "industries": {
+    "banking": "banking",
+    "insurance": "banking",
+    "healthcare": "healthcare",
+    "logistics": "logistics",
+    "ecommerce": "ecommerce",
+    "procurement": "ecommerce",
+    "saas-admin": "saas",
+    "developer-tooling": "saas",
+    "hr-payroll": "saas",
+    "education": "legacy"
+  },
+  "families": [
+    {
+      "id": "saas",
+      "label": "Modern SaaS",
+      "implemented": false,
+      "layouts": ["sidebar"],
+      "nav": ["sidebar"],
+      "typography": ["ui-sans"],
+      "density": ["comfortable"],
+      "personality": ["product"]
+    },
+    {
+      "id": "banking",
+      "label": "Banking and fintech",
+      "implemented": true,
+      "layouts": ["rail"],
+      "nav": ["rail"],
+      "typography": ["institutional"],
+      "density": ["compact"],
+      "personality": ["reserved"],
+      "defaults": {
+        "layout": "rail",
+        "nav": "rail",
+        "typography": "institutional",
+        "density": "compact",
+        "personality": "reserved"
+      }
+    },
+    {
+      "id": "healthcare",
+      "label": "Healthcare",
+      "implemented": false,
+      "layouts": ["chart"],
+      "nav": ["chart"],
+      "typography": ["clinical"],
+      "density": ["comfortable"],
+      "personality": ["calm"]
+    },
+    {
+      "id": "logistics",
+      "label": "Logistics",
+      "implemented": false,
+      "layouts": ["operations"],
+      "nav": ["operations"],
+      "typography": ["industrial"],
+      "density": ["compact"],
+      "personality": ["operational"]
+    },
+    {
+      "id": "ecommerce",
+      "label": "E-commerce",
+      "implemented": false,
+      "layouts": ["catalog"],
+      "nav": ["catalog"],
+      "typography": ["retail"],
+      "density": ["comfortable"],
+      "personality": ["merchant"]
+    },
+    {
+      "id": "legacy",
+      "label": "Legacy enterprise",
+      "implemented": false,
+      "layouts": ["workbench"],
+      "nav": ["workbench"],
+      "typography": ["system"],
+      "density": ["compact"],
+      "personality": ["formal"]
+    }
+  ]
+}

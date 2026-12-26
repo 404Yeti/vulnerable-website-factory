@@ -32,6 +32,8 @@ if str(SCRIPTS) not in sys.path:
 import chassis  # noqa: E402
 
 SCAFFOLD = ROOT / "assets" / "chassis" / "scaffold"
+BANKING = ROOT / "assets" / "chassis" / "banking"
+FAMILIES = ROOT / "assets" / "chassis" / "families.json"
 TAXONOMY = ROOT / "coverage" / "taxonomy.json"
 
 STATUSES = {
@@ -187,8 +189,10 @@ def context(vuln_class: str, industry: str, difficulty: str, slug: str, lab_path
     (fa_t, fa_b), (fb_t, fb_b) = prof["features"]
     if vuln_class == "V04":
         record_read = "slots.recordRead(db, id, req.session.user.orgId)"
+        statement_read = "return slots.recordRead(db, id, orgId);"
     else:
         record_read = f"db.prepare(`SELECT * FROM {table} WHERE id = ? AND org_id = ?`).get(id, req.session.user.orgId)"
+        statement_read = "return db.prepare('SELECT * FROM statements WHERE id = ? AND org_id = ?').get(id, orgId);"
     image = chassis.image_tag()
     return {
         "slug": slug, "lab_path": lab_path, "product": _js(product), "tagline": _js(prof["tagline"]),
@@ -203,7 +207,8 @@ def context(vuln_class: str, industry: str, difficulty: str, slug: str, lab_path
         "seed_b_title": _js(b_title), "seed_b_amount": str(b_amount), "seed_b_notes": _js(b_notes),
         "sensitive_title": _js(s_title), "sensitive_amount": str(s_amount), "sensitive_notes": _js(s_notes),
         "first_status": first, "mid_status": mid, "last_status": last, "held_status": held,
-        "record_read": record_read, "slot_file": slot, "slot_id": slot.replace("-", "."),
+        "record_read": record_read, "statement_read": statement_read,
+        "slot_file": slot, "slot_id": slot.replace("-", "."),
         "class_id": cls["id"], "class_family": cls["family"], "cwe": cls["cwe"],
         "difficulty": difficulty, "industry_label": ind["label"],
         "chassis_image": image, "chassis_name": image.split(":")[0],
@@ -256,6 +261,8 @@ def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, prod
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(render(src.read_text(encoding="utf-8"), ctx), encoding="utf-8")
         written.append(dest)
+    if industry == "banking":
+        written.extend(_apply_banking(out, ctx))
     (out / "oracle" / "oracle.py").chmod(0o755)
     slot = out / "src" / "slots" / f"{ctx['slot_file']}.secure.js"
     slot.parent.mkdir(parents=True, exist_ok=True)
@@ -269,7 +276,58 @@ def generate(out: Path, vuln_class: str, industry: str, difficulty: str, *, prod
         "reserved_id": 1000, "chassis_image": ctx["chassis_image"], "generator": "scripts/new_lab.py",
     }, indent=2) + "\n", encoding="utf-8")
     written.append(meta)
+    if industry == "banking":
+        spec_path = out / "artifacts" / "app-spec.json"
+        spec_path.write_text(json.dumps(_banking_spec(vuln_class, difficulty, ctx), indent=2) + "\n", encoding="utf-8")
+        written.append(spec_path)
     return written
+
+
+def _apply_banking(out: Path, ctx: dict[str, str]) -> list[Path]:
+    written: list[Path] = []
+    for src in sorted(BANKING.rglob("*")):
+        if not src.is_file():
+            continue
+        dest = out / src.relative_to(BANKING)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(render(src.read_text(encoding="utf-8"), ctx), encoding="utf-8")
+        written.append(dest)
+    return written
+
+
+def _banking_spec(vuln_class: str, difficulty: str, ctx: dict[str, str]) -> dict:
+    registry = json.loads(FAMILIES.read_text(encoding="utf-8"))
+    family = next(item for item in registry["families"] if item["id"] == "banking")
+    return {
+        "company": ctx["product"],
+        "product": ctx["product"],
+        "industry": "banking",
+        "family": "banking",
+        "branding": {
+            "layout": family["defaults"]["layout"],
+            "nav": family["defaults"]["nav"],
+            "typography": family["defaults"]["typography"],
+            "density": family["defaults"]["density"],
+            "personality": family["defaults"]["personality"],
+        },
+        "fidelity": {
+            "pages": [
+                "/overview", "/accounts", "/payees", "/transfers", "/statements",
+                "/activity", "/notifications", "/settings",
+            ],
+            "workflows": [
+                "Add a payee, prepare a transfer, confirm it, and see the balance and activity change",
+                "Search and filter accounts, open one account, and read its ledger",
+                "Change workspace settings and see the display name on the overview",
+            ],
+            "modules": [
+                "accounts", "payees", "transfers", "statements", "search", "filter",
+                "pagination", "settings", "activity", "notifications",
+            ],
+            "min_records": 100,
+        },
+        "challenge": {"class": vuln_class, "difficulty": difficulty, "slot": ctx["slot_id"]},
+    }
 
 
 def agent_prompt(lab: Path) -> str:
@@ -303,13 +361,23 @@ def agent_prompt(lab: Path) -> str:
         f"implementation with the SAME signature. Call it from src/app.js as slots.{camel}(...). Design "
         f"the feature so the {cls['family']} weakness is the only way to reach the flag, at {meta['difficulty']} "
         "difficulty. Everything outside the vulnerable variant stays safe.",
-        "2. Product: make it a believable product. Rewrite the landing copy, the dashboard and styles for the "
-        "story, and add the page or panel the feature lives in (src/views, public/styles.css). Keep the theme.",
+        *(
+            [
+                "2. Product: this lab is already a complete banking product. Keep the pages, workflows and "
+                "design family. Change src/app.js only to call the slot.",
+            ]
+            if meta["industry"] == "banking" else
+            [
+                "2. Product: make it a believable product. Rewrite the landing copy, the dashboard and styles for the "
+                "story, and add the page or panel the feature lives in (src/views, public/styles.css). Keep the theme.",
+            ]
+        ),
         "3. Oracle: implement exploit() in oracle/oracle.py. On expect=vulnerable it must recover the flag; "
         "on expect=blocked the same requests must recover nothing.",
         "4. Lab card: fill every <FILL_...> field in docs/lab-card.md.",
         "",
-        "RULES: do not edit Dockerfile or .dockerignore; no comments, names or strings in shipped files may "
+        "RULES: Do not edit Dockerfile, .dockerignore, the chassis, isolation, deployment or the validation "
+        "scripts. No comments, names or strings in shipped files may "
         "hint at the weakness; never write a flag value anywhere; add no npm dependencies."
         + (" Uploads are stored outside any path the server will execute, and are served only as downloads "
            "(Content-Disposition: attachment), never run."
@@ -318,6 +386,10 @@ def agent_prompt(lab: Path) -> str:
         "DONE WHEN both pass (run them and fix until they do):",
         f"  python3 {ROOT / 'scripts' / 'check_lab.py'} {lab_abs}",
         f"  python3 {ROOT / 'scripts' / 'verify_lab.py'} {lab_abs}",
+        *(
+            [f"  python3 {ROOT / 'scripts' / 'check_fidelity.py'} --url http://127.0.0.1:3000 --out {lab_abs}/artifacts/fidelity"]
+            if meta["industry"] == "banking" else []
+        ),
         "Report the two results briefly.",
     ]
     return "\n".join(lines)

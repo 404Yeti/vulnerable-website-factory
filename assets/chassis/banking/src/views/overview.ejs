@@ -1,0 +1,20 @@
+<%- include('partials/head', { title: 'Overview' }) %>
+<h1>Overview</h1>
+<p class="bank-kicker"><%= displayName %> · balances are calculated from the account ledger.</p>
+<div class="bank-metrics">
+  <div><span>Total balance</span><strong><%= balance %></strong></div>
+  <div><span>Pending transfers</span><strong><%= pending %></strong></div>
+  <div><span>Payees</span><strong><%= payees %></strong></div>
+  <div><span>Unread activity</span><strong><%= unread %></strong></div>
+</div>
+<h2>Recent activity</h2>
+<table class="bank-table">
+  <thead><tr><th>When</th><th>What happened</th></tr></thead>
+  <tbody>
+    <% recent.forEach(function (row) { %>
+      <tr><td><%= row.happened_at %></td><td><%= row.summary %></td></tr>
+    <% }) %>
+  </tbody>
+</table>
+<p><a href="/transfers">Prepare a transfer</a> · <a href="/accounts">Review accounts</a></p>
+<%- include('partials/foot') %>
