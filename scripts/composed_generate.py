@@ -97,16 +97,25 @@ def run(args: argparse.Namespace) -> int:
         return 1
 
     spec_path = Path(planned["spec"])
-    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    spec = plan_app.apply_reference(json.loads(spec_path.read_text(encoding="utf-8")))
     errors = plan_app.validate_plan(spec, compose_app.load_registry())
     errors.extend(compose_app.validate_spec(spec, compose_app.load_registry()))
     errors.extend(plan_app.diversity_errors(spec))
+    errors.extend(plan_app.presentation_errors(spec))
+    errors.extend(plan_app.family_presentation_errors(spec))
     if errors:
         record["status"] = "rejected"
         record["errors"] = errors
         _write_record(workdir, record)
         print("error: specification failed validation; no application was composed", file=sys.stderr)
         return 1
+    presentation = spec.get("presentation")
+    if isinstance(presentation, str) and presentation:
+        destination = Path(presentation)
+        if not destination.is_absolute():
+            destination = plan_app.ROOT / destination
+        plan_app.write_presentation(spec, destination)
+    spec_path.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
 
     print("stage   : composition", flush=True)
     started = time.monotonic()

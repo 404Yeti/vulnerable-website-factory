@@ -55,6 +55,20 @@ def run(url: str, spec: dict, out: Path) -> dict:
             return response
 
         visit(desktop, "/")
+        landing = desktop.content()
+        branding = spec.get("branding") if isinstance(spec.get("branding"), dict) else {}
+        if "catalog" in modules:
+            check("commerce landing uses the reference storefront", "shop-hero" in landing and "shop-featured" in landing)
+            check("commerce landing shows featured products", desktop.locator(".shop-featured .shop-card").count() >= 3)
+            check("commerce landing shows product images", desktop.locator(".shop-featured img").count() >= 3)
+            featured_srcs = desktop.locator(".shop-featured img").evaluate_all("els => els.map(el => el.getAttribute('src') || '')")
+            check("commerce landing does not use only the shared mark", any(src.startswith("/media/") for src in featured_srcs))
+        if branding.get("family") == "healthcare":
+            check("healthcare landing uses the reference family", "care-hero" in landing)
+            check("healthcare landing shows family media", desktop.locator("img[src*='-banner.svg']").count() >= 1)
+        if branding.get("family") == "banking":
+            body_class = desktop.locator("body").get_attribute("class") or ""
+            check("banking landing uses the reference family", "family-banking" in body_class)
         desktop.screenshot(path=str(shots / "landing-desktop.png"), full_page=True)
         visit(mobile, "/")
         mobile.screenshot(path=str(shots / "landing-mobile.png"), full_page=True)
@@ -165,6 +179,11 @@ def run(url: str, spec: dict, out: Path) -> dict:
             check("another account cannot download the first account document", other_paper.status == 404)
 
         if "catalog" in modules and "/catalog" in routes:
+            desktop.goto(url.rstrip("/") + "/catalog", wait_until="networkidle")
+            check("commerce catalog uses product cards", desktop.locator(".shop-card").count() >= 3)
+            check("commerce catalog shows product images", desktop.locator(".shop-card img").count() >= 3)
+            catalog_srcs = desktop.locator(".shop-card img").evaluate_all("els => els.map(el => el.getAttribute('src') || '')")
+            check("commerce catalog uses reference product media", sum(src.startswith("/media/") for src in catalog_srcs) >= 3)
             products = (spec.get("dataset") or {}).get("products") or []
             chosen = next((row for row in products if isinstance(row, dict) and int(row.get("stock") or 0) > 0), None)
             check("catalog dataset has a stocked item", chosen is not None)

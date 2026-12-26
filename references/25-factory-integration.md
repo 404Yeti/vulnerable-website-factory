@@ -33,7 +33,9 @@ disabled.
 ## Fail-closed gates
 
 Every composed specification is validated before composition. The planner may
-ask for a bounded correction. A copied demonstration record name is rejected.
+ask for a bounded correction. A commerce catalog with fewer than three
+categories or six products, or with only the shared mark image, is rejected.
+A copied demonstration record name is rejected.
 An unsupported requirement, including monthly fees, stored cards or subscription
 renewal, is recorded as unsupported and is not composed. A planner timeout, an
 invalid specification, a failed image build or a failed functional check stops
