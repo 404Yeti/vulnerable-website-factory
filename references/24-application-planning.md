@@ -85,7 +85,7 @@ python3 scripts/evaluate_planning.py --agent-cmd 'python3 planner.py {workdir}' 
 
 `references/25-factory-integration.md` calls the planner only for explicit
 composed mode. One-click defaults remain Northgate, Lumen and Meridian.
-Composed deployment stays disabled.
+A passing composed lab can be stood up and opened on a Cloudflare URL.
 
 ## Known limitations
 
@@ -98,5 +98,6 @@ Composed deployment stays disabled.
   registry rejects, such as an unknown pricing mode, is still rejected.
 - Catalog units and reservable windows stay separate records.
 - Planning stays local. Composed mode can call it. Standard generation and the
-  secure chassis path are unchanged. Composed deployment stays disabled.
+  secure chassis path are unchanged. A passing composed lab can be stood up
+  and opened on a Cloudflare URL.
 - Token counts are available only when the agent command writes `usage.json`.

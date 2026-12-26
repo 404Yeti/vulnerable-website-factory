@@ -3991,7 +3991,7 @@ python3 scripts/evaluate_planning.py --agent-cmd 'python3 planner.py {workdir}' 
 
 `references/25-factory-integration.md` calls the planner only for explicit
 composed mode. One-click defaults remain Northgate, Lumen and Meridian.
-Composed deployment stays disabled.
+A passing composed lab can be stood up and opened on a Cloudflare URL.
 
 ## Known limitations
 
@@ -4004,7 +4004,8 @@ Composed deployment stays disabled.
   registry rejects, such as an unknown pricing mode, is still rejected.
 - Catalog units and reservable windows stay separate records.
 - Planning stays local. Composed mode can call it. Standard generation and the
-  secure chassis path are unchanged. Composed deployment stays disabled.
+  secure chassis path are unchanged. A passing composed lab can be stood up
+  and opened on a Cloudflare URL.
 - Token counts are available only when the agent command writes `usage.json`.
 
 ---
@@ -4020,8 +4021,9 @@ generation run only when selected explicitly.
 
 A composed application is a functional chassis lab. It is not a coverage-matrix
 challenge cell. Successful composed runs stay out of `coverage/registry.json`.
-Composed deployment stays disabled until end-to-end acceptance testing and an
-explicit approval.
+A composed build that passes the functional check can be stood up with
+`--deploy`, which uses the same `run-lab.sh` path as a standard build and opens
+a Cloudflare quick tunnel.
 
 ## Modes
 
@@ -4033,14 +4035,16 @@ explicit approval.
 
 Standard mode rejects `--variant` and a business requirement. Variant mode
 requires a known variant and rejects a variant from another industry. Composed
-mode requires a requirement. `--deploy` in composed mode exits before planning.
+mode requires a requirement. `--deploy` stands the accepted lab up after the
+functional check. A failed plan, validation, image build or functional check
+does not deploy.
 
 The console keeps the same default button. Generation starts on Standard.
 Advanced composition options stay collapsed until variant or composed mode is
 selected. Composed mode asks for a business requirement, hides the challenge
-selectors, and labels the button **Build composed app**. The activity log prints
-planning, specification validation, composition, image building and functional
-testing.
+selectors, and labels the button **Build & deploy**. The activity log prints
+planning, specification validation, composition, image building, functional
+testing and deployment.
 
 ## Fail-closed gates
 
@@ -4120,8 +4124,8 @@ Harbourline, Marrow, Lumen, Keel, Folio, Meridian, Aster and Helix.
 
 ## Known limitations
 
-- Composed deployment stays disabled. A composed lab is not registered as a
-  challenge and is not opened on a tunnel by this milestone.
+- A composed lab is not registered as a challenge. After a passing functional
+  check, `--deploy` stands it up and opens a Cloudflare quick tunnel.
 - The local evaluation model still needs a placeholder shape. It invents record
   names, and Cedar Yard needed corrections before orders were selected.
 - Quiet Rooms, Northline Bikes and Cedar Yard used the layout slug `dashboard`.
@@ -4150,8 +4154,9 @@ reviewed, an acceptance pass should:
 6. Re-run the nine reference fidelity suites.
 7. Leave composed deployment disabled unless that acceptance pass is approved.
 
-The acceptance results are in `references/26-alpha-acceptance.md`. Composed
-deployment stayed disabled after that pass.
+The acceptance results are in `references/26-alpha-acceptance.md`. That pass
+left composed deployment disabled. The factory now stands a passing composed
+lab up and opens a Cloudflare URL when deployment is requested.
 
 ---
 
