@@ -228,6 +228,11 @@ CLI owns your credentials), and the console and pipeline read it automatically. 
 "Next" line previews what the matrix will pick. A banner at the top shows whether your AI is
 connected, and the live tunnel URL appears in the page when the lab is up.
 
+Generation stays on **Standard** unless **Reference variant** or **AI composed** is selected.
+Standard keeps the current defaults. Variant mode builds one existing application. Composed
+mode asks for a business requirement, then plans, validates, composes and functionally tests
+the lab. Composed deployment stays disabled. See `references/25-factory-integration.md`.
+
 ```bash
 scripts/factory_setup.py          # once, to connect your AI (see above)
 scripts/factory_web.py            # http://127.0.0.1:8099
@@ -365,4 +370,4 @@ lists the additions: independent QA outcomes, difficulty calibration, chains, sy
 zero-day-like classes, whitebox-after-score learning, portability, stricter scoring/flag
 definitions, and controlled local/internet deployment.
 
-Version: **1.13.0** · See [CHANGELOG.md](CHANGELOG.md).
+Version: **1.14.0** · See [CHANGELOG.md](CHANGELOG.md).

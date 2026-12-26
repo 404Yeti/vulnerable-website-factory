@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -104,7 +105,7 @@ def _evaluate_case(case: dict, args: argparse.Namespace, port: int) -> dict:
         check_started = time.monotonic()
         completed = subprocess.run(
             [
-                sys.executable, str(SCRIPTS / "check_planned.py"),
+                _playwright_python(), str(SCRIPTS / "check_planned.py"),
                 "--url", f"http://127.0.0.1:{port}",
                 "--spec", str(spec_path),
                 "--out", str(out / "functional"),
@@ -121,6 +122,21 @@ def _evaluate_case(case: dict, args: argparse.Namespace, port: int) -> dict:
         subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True)
     record["wall_seconds"] = round(time.monotonic() - started, 2)
     return record
+
+
+def _playwright_python() -> str:
+    candidates = [sys.executable, "/tmp/pw/bin/python", shutil.which("python3") or ""]
+    for python in candidates:
+        if not python:
+            continue
+        probe = subprocess.run(
+            [python, "-c", "import playwright"],
+            capture_output=True,
+            text=True,
+        )
+        if probe.returncode == 0:
+            return python
+    return sys.executable
 
 
 def _wait(port: int) -> None:
