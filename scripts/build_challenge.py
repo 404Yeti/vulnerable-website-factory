@@ -261,17 +261,27 @@ def fidelity_lab(lab_dir: Path) -> bool:
     return data.get("family") in {"banking", "ecommerce", "healthcare"}
 
 
-def fidelity_python() -> str:
-    candidates = [sys.executable, "/tmp/pw/bin/python", shutil.which("python3") or ""]
-    for python in candidates:
-        if not python:
-            continue
+def _interpreter_has_playwright(python: str) -> bool:
+    if not python:
+        return False
+    path = Path(python)
+    if path.is_absolute() and not path.is_file():
+        return False
+    try:
         probe = subprocess.run(
             [python, "-c", "import playwright"],
             capture_output=True,
             text=True,
         )
-        if probe.returncode == 0:
+    except OSError:
+        return False
+    return probe.returncode == 0
+
+
+def fidelity_python() -> str:
+    candidates = [sys.executable, "/tmp/pw/bin/python", shutil.which("python3") or ""]
+    for python in candidates:
+        if _interpreter_has_playwright(python):
             return python
     return sys.executable
 

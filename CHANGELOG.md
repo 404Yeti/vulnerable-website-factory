@@ -14,6 +14,16 @@
   tests; nine reference fidelity suites; five composed requirements on the
   local planner.
 
+### Fixed
+
+- Playwright lookup. A missing helper interpreter no longer crashes the
+  fidelity gate. `start.sh` creates `.venv`, activates it, installs Playwright
+  and Chromium, and starts the console with that environment. The only command
+  the operator runs is `./start.sh`.
+- Composed planning. Claude stream-json output is read as the planner result
+  when `plan.json` is missing, and the planner prompt asks the agent to write
+  `plan.json`.
+
 ## 1.14.0 — 2026-12-26
 
 ### Added

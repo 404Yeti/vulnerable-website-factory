@@ -196,15 +196,17 @@ pipeline drives; `scripts/run-lab.sh` is the deploy primitive on the other end.
 ## Quick start (one script)
 
 Don't want to touch the individual scripts? Run the bootstrap — it checks the tools it needs,
-generates what's missing, walks you through connecting your AI, and opens the console:
+creates and activates `.venv`, installs Playwright, walks you through connecting your AI, and
+opens the console:
 
 ```bash
 ./start.sh
 ```
 
-That's the whole thing: tool preflight → connect-your-AI wizard (pick it, install it, sign in) →
-the web console in your browser. `./start.sh --help` lists options (`--no-console`, `--skip-setup`,
-`--reconfigure`, `--host/--port`). The rest of this section explains the pieces it runs.
+That's the whole thing: tool preflight → `.venv` and Playwright → connect-your-AI wizard
+(pick it, install it, sign in) → the web console in your browser. `./start.sh --help` lists
+options (`--no-console`, `--skip-setup`, `--reconfigure`, `--host/--port`). The rest of this
+section explains the pieces it runs.
 
 ## Connect your AI (one-time setup)
 
