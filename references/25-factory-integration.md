@@ -25,12 +25,10 @@ mode requires a requirement. `--deploy` runs only after the functional check
 passes. A failed plan,
 validation, image build or functional check does not register the lab.
 
-The console keeps the same default button. Generation starts on Standard.
-Standard shows industry selection and does not list reference example models.
-Custom asks for a business requirement, hides the challenge selectors, and
-labels the button **Build & deploy**. The activity log prints planning,
-specification validation, composition, image building, functional testing and
-deployment.
+The console offers only the Standard workflow and the **Build & deploy** button.
+It shows industry, class, and difficulty selection and does not list reference
+example models or ask for a Custom business requirement. Custom planning,
+composition, and local deploy remain available from the command line.
 
 ## Fail-closed gates
 

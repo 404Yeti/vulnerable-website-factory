@@ -338,7 +338,7 @@ factory-verified class. Standard builds record stage timing in `timing.json`. Fi
 `references/27-alpha-stabilization.md`.
 Public tunnels stay closed for missing, unknown, and `local_only` classes (`V05`, `V07`, `V09`).
 `--allow-public-local-only` is rejected. The command supports `--protocol` (`auto|quic|http2`)
-and streams Claude Code `stream-json` progress cleanly. A Custom console deploy does not select
+and streams Claude Code `stream-json` progress cleanly. A Custom CLI deploy does not select
 a class, so it stays local and cannot open a public tunnel.
 
 ## `factory-build.sh`
@@ -364,9 +364,10 @@ logs, monitoring live tunnel readiness, and managing deployed labs in the **Runn
 (**Stop**, **Delete**, and **Stop all**, backed by `.factory/labs/`). Enforces
 `FACTORY_BUILD_TIMEOUT_MIN` (default `30`, `0` disables) for stuck builds. Binds to
 `127.0.0.1:8099` by default; set `FACTORY_WEB_TOKEN` before binding to a non-loopback host.
-Standard generation is the default. Reference-variant and AI-composed modes are explicit
-choices. The console shows Standard and Custom, and it does not list reference example
-models. A passing Custom build deploys locally and does not open a public tunnel.
+The console runs only the Standard generation workflow. Reference-variant and AI-composed
+modes remain command-line choices. The console does not list reference example models, and
+it does not accept a Custom business requirement. A passing Custom CLI build deploys locally
+and does not open a public tunnel.
 The coverage counts are the registered labs on this machine.
 
 ## `reset_coverage.py`

@@ -17,6 +17,8 @@ import compose_app  # noqa: E402
 import plan_app  # noqa: E402
 
 FACTORY_WEB = ROOT / "scripts" / "factory_web.py"
+BUILD_CHALLENGE = ROOT / "scripts" / "build_challenge.py"
+COMPOSED_GENERATE = ROOT / "scripts" / "composed_generate.py"
 NEW_LAB = ROOT / "scripts" / "new_lab.py"
 
 
@@ -202,7 +204,11 @@ class PlanningContextTests(unittest.TestCase):
 
     def test_factory_interface_calls_the_planner_only_for_composed_mode(self) -> None:
         factory = FACTORY_WEB.read_text(encoding="utf-8")
-        self.assertIn('mode == "composed"', factory)
+        challenge = BUILD_CHALLENGE.read_text(encoding="utf-8")
+        self.assertNotIn("plan_app", factory)
+        self.assertNotIn("--mode\", \"composed\"", factory)
+        self.assertIn('args.mode in {"composed", "custom"}', challenge)
+        self.assertIn("plan_app", COMPOSED_GENERATE.read_text(encoding="utf-8"))
         self.assertNotIn("plan_app", NEW_LAB.read_text(encoding="utf-8"))
         self.assertNotIn("compose_app", NEW_LAB.read_text(encoding="utf-8"))
 
