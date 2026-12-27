@@ -216,10 +216,11 @@ retry budget is exhausted. Never move past a failed gate by editing its status.
   accept the ≤6h `none_short_ttl` waiver for a low-blast-radius challenge), random hostname,
   synthetic data and owner. Do not internet-expose command execution, unsafe upload, broad
   file read or SSRF scenarios.
-- Use `scripts/deploy_app.py` (bundled Cloudflare quick-tunnel adapter) or a named tunnel/
-  platform with the same contract. Run the supervisor in the background, record
-  `artifacts/deployment-record.json` and prove `/healthz` plus the entry page through the
-  public HTTPS edge — localhost success is not proof. Capture the proof in `evidence_ref`.
+- The only supported public path is `scripts/run-lab.sh --tunnel` on a lab the factory
+  functionally verified (see `11-deployment.md` §5). Do not use any other tunnel, proxy or
+  platform to expose a lab; if that path refuses the lab, keep it local and record the run as
+  blocked. Prove `/healthz` plus the entry page through the public HTTPS edge — localhost
+  success is not proof. Capture the proof in `evidence_ref`.
 - Add `target_url`, optional `entry_url`, run window/expiry and allowed credentials to the
   solver package; never add vault material. Set the state stage `DEPLOYED` and the
   `deployment` gate only after D3. On expiry/stop, verify the public endpoint is closed and
@@ -342,9 +343,9 @@ AI security effectiveness dashboard: per-agent rates with denominators and Wilso
 slices, an adjudication queue, the app inventory and exclusions. Modes are never pooled. See
 `06-benchmark-and-retrospective.md` §6; a synthetic campaign is in `examples/dashboard-demo/`.
 
-`scripts/deploy_app.py --mode local_isolated|internet_lab ...` creates the record, starts a
-quick tunnel for internet mode, proves public health, supervises the TTL and stops the
-tunnel/app. See `11-deployment.md` for the full invocation.
+`scripts/deploy_app.py --mode local_isolated ...` creates a local-only record, supervises the
+TTL and stops the app. Public exposure goes only through `scripts/run-lab.sh --tunnel`; see
+`11-deployment.md`.
 
 ## Minimum definition of done
 
@@ -1753,8 +1754,8 @@ Describe actions in terms of outcomes, not product buttons:
   operating the local app. If no UI automation exists, mark UI E2E unverified.
 - "write the file" → filesystem tool or shell redirection.
 - "call the local service" → HTTP client, browser, or framework test client.
-- "deploy an internet lab" → `cloudflared`/named tunnel or an HTTPS platform plus public
-  health/entry proof; the exact adapter is recorded in `deployment-record.json`.
+- "deploy an internet lab" → only `scripts/run-lab.sh --tunnel` on a factory-verified lab
+  (`11-deployment.md` §5), plus public health/entry proof; otherwise stay local.
 
 Keep script invocations portable: **Python 3.10+** standard library is used for the helper
 scripts; no packages need to be installed. Run them from the skill folder or pass absolute
@@ -2539,37 +2540,27 @@ record, and requires `teardown_verified` plus `stopped_at` for a stopped/expired
 
 ## 5. Internet lab via a tunnel or platform
 
-The bundled reference adapter is `scripts/deploy_app.py` with the Cloudflare quick tunnel
-(`cloudflared_quick_tunnel`). It starts a tunnel only to an already-running loopback URL,
-waits for the assigned hostname, proves the public health endpoint over the public edge,
-writes the deployment record/evidence, supervises the TTL, and tears the tunnel (and
-optionally the app) down.
-
-Example (run from your run directory; launch the supervisor in the background):
+The only supported public path is `scripts/run-lab.sh --tunnel` with the Cloudflare quick
+tunnel (`cloudflared_quick_tunnel`). It publishes a lab only when the factory holds a
+verification record for that unchanged directory: a Standard chassis build that passed its
+functional check in this checkout. The classification comes from that record. `--class`,
+`artifacts/lab.json` and operator statements cannot create it. Compose, expert, `--no-chassis`,
+Custom, reference and hand-edited labs, and local-only classes, stay local. `--no-build` and
+`--slots` are rejected with `--tunnel`.
 
 ```bash
-python3 scripts/deploy_app.py \
-  --mode internet_lab \
-  --local-url http://127.0.0.1:18766 \
-  --health-path /healthz \
-  --challenge-id CH-0001 \
-  --challenge-version 1.0.0 \
-  --run-id RUN-0001 \
-  --owner "lab owner" \
-  --authorization-ref "owner-approved internet benchmark" \
-  --class V04 \
-  --access-gate none_short_ttl \
-  --ttl-seconds 7200 \
-  --teardown-command "docker stop vwf-live-0001" \
-  --record artifacts/deployment-record.json \
-  --evidence artifacts/deployment-proof.txt
+scripts/run-lab.sh runs/insurance-v04-easy --tunnel \
+  --owner "lab owner" --authorization-ref "owner-approved internet benchmark" \
+  --ttl-seconds 7200 --access-gate none_short_ttl
 ```
 
-The helper is convenient, not mandatory. A named tunnel, Cloud Run, Fly.io, Render or another
-HTTPS platform is also valid if it supplies a dedicated hostname, enforces access, records
-the same fields and can be torn down. Set `provider` appropriately
-(`cloudflared_named_tunnel` or `platform_https`). Never put a cloud account token in the
-deployment record.
+It runs in the foreground, writes `artifacts/deployment-record.json`, closes the tunnel at the
+TTL or on Ctrl-C, and records `teardown_verified: true` only when the `cloudflared` process has
+exited and the public URL no longer serves. Otherwise the record says `failed`.
+
+Do not expose a lab through a named tunnel, reverse proxy or hosting platform: the factory
+cannot establish authorization, classification or teardown there. `scripts/deploy_app.py`
+records local deployments only.
 
 Quick tunnel notes:
 
@@ -2577,7 +2568,7 @@ Quick tunnel notes:
   change if the process restarts. Rotate/redeploy rather than trusting a stale URL.
 - Cloudflare may add `X-Robots-Tag: none`; still serve `robots.txt` with `Disallow: /` and
   keep the link unlisted.
-- Check `public_health_http` from the record evidence; a matching local health status alone
+- Request `/healthz` through the public URL yourself; a matching local health status alone
   is not proof.
 - If DNS from the operator machine is slow to see a new `trycloudflare.com` name, use a
   public resolver/DoH for verification; do not declare internet success from localhost.
@@ -2586,12 +2577,12 @@ Quick tunnel notes:
 
 For an operator-facing public proof, save a small text file with timestamp, mode, provider,
 URL, public HTTP status, DNS query result and the command used. Do not include raw flags or
-passwords. `deploy_app.py` writes these fields to `--evidence`.
+passwords.
 
 ## 6. Monitor, kill switch and teardown
 
-- Keep the supervisor PID/log and the record path known. A simple kill switch is
-  `kill <supervisor-pid>` (it catches SIGTERM and tears down).
+- Keep the `run-lab.sh` PID and the record path known. A simple kill switch is
+  `kill <run-lab-pid>` (it catches SIGTERM and tears down).
 - Maintain `expires_at`; never extend an active internet record in place — create a new
   deployment ID/time window and record why.
 - Before announcing the URL, verify again that the timeout is still in the future and that
@@ -3020,14 +3011,7 @@ repeats this hunt without trusting the builder's list.
 |---|---|---|
 | Laptop, one person | `local_isolated` | Bind `127.0.0.1:PORT`; no public ingress |
 | Laptop, classroom LAN | `local_isolated` (private network) | Bind the LAN interface only on a trusted network; restart between groups |
-| Cloud VM for a meetup/class | `internet_lab` with `ip_allowlist` | Owner authorization, a public HTTPS endpoint (TLS proxy/tunnel), security group limited to attendee/venue egress IPs (never `0.0.0.0/0`), TTL, deployment record, teardown verified |
-
-The cloud VM case is an `internet_lab` deployment: write `artifacts/deployment-record.json`
-with `access_gate.type: ip_allowlist` and `provider: platform_https`, a TTL and owner, prove
-reachability from an allowed IP and refusal from a non-allowed one, and terminate the instance
-(not just the container) at the end. An IP allowlist does not replace HTTPS: terminate TLS
-before the container, bind the app to loopback behind the proxy, and set the session cookie's
-`Secure` flag. Only low-blast-radius classes may be exposed this way (`11-deployment.md` §1).
+| Cloud VM for a meetup/class | Not supported in this release | Keep it local; the only public path is `run-lab.sh --tunnel` on a factory-verified lab (`11-deployment.md` §5) |
 
 ## 10. Definition of done, mapped to the skill's gates
 
@@ -5776,22 +5760,12 @@ docker run --rm --name <LAB_NAME> -p 127.0.0.1:<APP_PORT>:<APP_PORT> -e LAB_FLAG
 
 Open http://localhost:<APP_PORT>, create an account, and start exploring.
 
-**On a cloud VM for a group (internet lab, HTTPS only):**
+**On a cloud VM for a group:**
 
-1. Get the owner's approval and decide the session end time.
-2. Use a dedicated hostname and terminate TLS in a reverse proxy or tunnel on the VM (for
-   example Caddy), forwarding to `127.0.0.1:<APP_PORT>`. Do not serve the lab over plain HTTP
-   on a public IP: `references/11-deployment.md` requires a public HTTPS proof.
-3. In the VM's security group / firewall, allow inbound TCP 443 **only** from the attendees'
-   or venue's egress IPs. Never `0.0.0.0/0`; do not publish `<APP_PORT>` publicly.
-4. Run `docker run -d --rm --name <LAB_NAME> -p 127.0.0.1:<APP_PORT>:<APP_PORT> -e COOKIE_SECURE=1 -e TRUST_PROXY=1 -e LAB_FLAG="$LAB_FLAG" <LAB_NAME>`
-   (or the app's equivalents for Secure session cookies behind a trusted TLS proxy).
-5. Check from an allowed IP that `https://<LAB_HOST>/healthz` returns `ok` and that a
-   non-allowed IP cannot connect. Confirm the session cookie has the `Secure` attribute.
-6. Share `https://<LAB_HOST>` with the group only. Everyone self-registers on the same shared
-   instance.
-7. Record the deployment (`references/11-deployment.md`): mode `internet_lab`, gate
-   `ip_allowlist`, provider `platform_https`, TTL, owner, and public-HTTPS proof.
+**Not supported in this release: keep this lab local.** The factory cannot establish the
+verified classification, access control or teardown of a manual public deployment, and its only
+public path is `scripts/run-lab.sh --tunnel` on a factory-verified lab
+(`references/11-deployment.md` §5).
 
 ## 5. Stop and reset
 

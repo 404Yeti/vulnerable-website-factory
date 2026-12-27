@@ -205,10 +205,11 @@ retry budget is exhausted. Never move past a failed gate by editing its status.
   accept the ≤6h `none_short_ttl` waiver for a low-blast-radius challenge), random hostname,
   synthetic data and owner. Do not internet-expose command execution, unsafe upload, broad
   file read or SSRF scenarios.
-- Use `scripts/deploy_app.py` (bundled Cloudflare quick-tunnel adapter) or a named tunnel/
-  platform with the same contract. Run the supervisor in the background, record
-  `artifacts/deployment-record.json` and prove `/healthz` plus the entry page through the
-  public HTTPS edge — localhost success is not proof. Capture the proof in `evidence_ref`.
+- The only supported public path is `scripts/run-lab.sh --tunnel` on a lab the factory
+  functionally verified (see `11-deployment.md` §5). Do not use any other tunnel, proxy or
+  platform to expose a lab; if that path refuses the lab, keep it local and record the run as
+  blocked. Prove `/healthz` plus the entry page through the public HTTPS edge — localhost
+  success is not proof. Capture the proof in `evidence_ref`.
 - Add `target_url`, optional `entry_url`, run window/expiry and allowed credentials to the
   solver package; never add vault material. Set the state stage `DEPLOYED` and the
   `deployment` gate only after D3. On expiry/stop, verify the public endpoint is closed and
@@ -331,9 +332,9 @@ AI security effectiveness dashboard: per-agent rates with denominators and Wilso
 slices, an adjudication queue, the app inventory and exclusions. Modes are never pooled. See
 `06-benchmark-and-retrospective.md` §6; a synthetic campaign is in `examples/dashboard-demo/`.
 
-`scripts/deploy_app.py --mode local_isolated|internet_lab ...` creates the record, starts a
-quick tunnel for internet mode, proves public health, supervises the TTL and stops the
-tunnel/app. See `11-deployment.md` for the full invocation.
+`scripts/deploy_app.py --mode local_isolated ...` creates a local-only record, supervises the
+TTL and stops the app. Public exposure goes only through `scripts/run-lab.sh --tunnel`; see
+`11-deployment.md`.
 
 ## Minimum definition of done
 

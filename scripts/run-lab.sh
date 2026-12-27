@@ -11,10 +11,11 @@
 # Options:
 #   --port N            Host port to publish (default: a free port chosen automatically)
 #   --tunnel            After the app is healthy, open a Cloudflare quick tunnel and print the URL.
-#                       Requires --class or artifacts/lab.json, --owner, --authorization-ref,
-#                       --ttl-seconds, and --access-gate none_short_ttl. Local-only, missing, and
-#                       unknown classes are rejected.
-#   --class Vxx         Vulnerability class used by the public-tunnel policy
+#                       Only for an unchanged lab the factory functionally verified (a verified
+#                       Standard chassis build). Also requires --owner, --authorization-ref,
+#                       --ttl-seconds, and --access-gate none_short_ttl. Local-only classes are
+#                       rejected. Not available with --no-build or --slots.
+#   --class Vxx         Optional check: must equal the class the factory verified
 #   --owner NAME        internet_lab owner
 #   --authorization-ref REF  Owner authorization reference
 #   --ttl-seconds N     internet_lab TTL in seconds (60..21600 for none_short_ttl)
@@ -30,13 +31,13 @@
 #
 # Examples:
 #   scripts/run-lab.sh assets/enterprise-base --slots "invite.accept=unbound_email,attachment.fetch=any_member"
-#   scripts/run-lab.sh examples/ledgerly-idor --tunnel --class V04 --owner "lab owner" \
+#   scripts/run-lab.sh runs/insurance-v04-easy --tunnel --owner "lab owner" \
 #     --authorization-ref "owner-approved internet benchmark" --ttl-seconds 7200 --access-gate none_short_ttl
 set -euo pipefail
 
 die() { printf 'error: %b\n' "$*" >&2; exit 1; }
 
-usage() { sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 sha256_prefix() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -111,6 +112,8 @@ fi
 ABS_LAB_DIR="$(cd "$LAB_DIR" && pwd -P)"
 POLICY="$(cd "$(dirname "$0")" && pwd)/deploy_policy.py"
 if [ "$WANT_TUNNEL" -eq 1 ]; then
+  [ "$DO_BUILD" -eq 1 ] || die "--no-build cannot be used with --tunnel: the image must come from the verified files"
+  [ -z "$SLOTS" ] || die "--slots cannot be used with --tunnel: slot selections are not verified"
   command -v python3 >/dev/null 2>&1 || die "python3 is required to check public-tunnel policy"
   POLICY_ARGS=(--lab "$ABS_LAB_DIR")
   [ -n "$VULN_CLASS" ] && POLICY_ARGS+=(--class "$VULN_CLASS")
@@ -157,12 +160,29 @@ if [ -n "$COMPOSE_FILE" ]; then
   [ -n "$NAME" ] || die "invalid compose project name after sanitization"
 fi
 
+# Replace only what an earlier run of this same lab directory created. Containers carry the
+# directory in a label; ones from before that label are matched through their state record.
+STATE_DIR="${FACTORY_STATE_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.factory/labs}"
+refuse() { die "a container or project named '$NAME' belongs to something else; refusing to replace it. Use --name."; }
+if [ -n "$COMPOSE_FILE" ]; then
+  owners="$(docker ps -a --filter "label=com.docker.compose.project=${NAME}" \
+    --format '{{.Label "com.docker.compose.project.working_dir"}}')" || die "cannot check container ownership"
+  while IFS= read -r owner_dir; do
+    [ -z "$owner_dir" ] || [ "$owner_dir" = "$ABS_LAB_DIR" ] || refuse
+  done <<<"$owners"
+else
+  owners="$(docker ps -a --filter "name=^/${NAME//./[.]}\$" \
+    --format '{{.Label "vwf.lab-dir"}}|{{.Label "vwf.lab"}}')" || die "cannot check container ownership"
+  if [ -n "$owners" ] && [ "${owners%%|*}" != "$ABS_LAB_DIR" ]; then
+    [ "$owners" = "|$NAME" ] && grep -qF "\"lab_dir\": \"${ABS_LAB_DIR}\"" "$STATE_DIR/$NAME.json" 2>/dev/null || refuse
+  fi
+fi
+
 LOCAL_URL="http://127.0.0.1:${HOST_PORT}"
 MODE="$([ -n "$COMPOSE_FILE" ] && echo compose || echo single)"
 
 # Record the lab in .factory/labs/<name>.json so the factory console can list, stop and delete
 # it (and close its tunnel) later. Best effort: a lab runs fine without it.
-STATE_DIR="${FACTORY_STATE_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.factory/labs}"
 STATE_CLEARED=0
 write_state() {  # write_state [--update-only] <public_url> <tunnel_pid>
   [ "$STATE_CLEARED" -eq 0 ] || return 0
@@ -237,7 +257,7 @@ echo "  flag      : generated (sha256 ${FLAG_SHA}...)  [not baked into the image
 echo
 
 if [ -n "$COMPOSE_FILE" ]; then
-  ( cd "$LAB_DIR"
+  ( cd "$ABS_LAB_DIR"
     export APP_HOST_PORT="$HOST_PORT" APP_BIND="127.0.0.1" \
            LAB_SLOTS="$SLOTS" LAB_FLAG="$FLAG" LAB_PLAYER_PASSWORD="${LAB_PLAYER_PASSWORD:-Player-Pass-2026}"
     if [ "$DO_BUILD" -eq 1 ]; then docker compose -p "$NAME" up --build -d; else docker compose -p "$NAME" up -d; fi )
@@ -257,7 +277,7 @@ else
   attempt=1
   while :; do
     docker rm -f -- "$NAME" >/dev/null 2>&1 || true
-    if run_err="$(LAB_FLAG="$FLAG" docker run -d --name "$NAME" --label "vwf.lab=$NAME" \
+    if run_err="$(LAB_FLAG="$FLAG" docker run -d --name "$NAME" --label "vwf.lab=$NAME" --label "vwf.lab-dir=$ABS_LAB_DIR" \
         -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" "${RUN_ENV[@]}" "$NAME" 2>&1 >/dev/null)"; then
       break
     fi
@@ -292,7 +312,7 @@ write_state "" ""
 if [ "$WANT_TUNNEL" -eq 0 ]; then
   echo "  local  : ${LOCAL_URL}"
   echo
-  echo "Run it on Cloudflare with:  cloudflared tunnel --url ${LOCAL_URL}"
+  echo "This lab is local only. Public exposure is available only through --tunnel (see --help)."
   if [ -n "$COMPOSE_FILE" ]; then
     printf 'Stop it with:               (cd "%s" && docker compose -p "%s" down -v)\n' "$LAB_DIR" "$NAME"
   else
@@ -316,13 +336,18 @@ TPID=$!
 cleanup_tunnel() {
   trap - INT TERM EXIT
   kill "$TPID" 2>/dev/null || true
+  for _ in $(seq 1 10); do kill -0 "$TPID" 2>/dev/null || break; sleep 1; done
+  local gone=() final=stopped
+  if kill -0 "$TPID" 2>/dev/null; then
+    echo "warning: cloudflared (pid $TPID) is still running; teardown is not verified" >&2
+  else
+    gone=(--tunnel-stopped)
+  fi
   rm -f "$TLOG"
   write_state --update-only "" ""
-  if [ "$TUNNEL_EXPIRED" -eq 1 ]; then
-    python3 "$POLICY" --lab "$ABS_LAB_DIR" --finalize-record expired >/dev/null 2>&1 || true
-  else
-    python3 "$POLICY" --lab "$ABS_LAB_DIR" --finalize-record stopped >/dev/null 2>&1 || true
-  fi
+  [ "$TUNNEL_EXPIRED" -eq 0 ] || final=expired
+  python3 "$POLICY" --lab "$ABS_LAB_DIR" --finalize-record "$final" "${gone[@]+"${gone[@]}"}" >/dev/null 2>&1 \
+    || echo "warning: could not finalise the deployment record" >&2
 }
 trap cleanup_tunnel EXIT
 trap 'cleanup_tunnel; exit 130' INT

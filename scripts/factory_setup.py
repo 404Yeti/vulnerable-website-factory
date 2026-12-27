@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Step-by-step setup for the coding agent that builds labs (the factory's "AI").
 
+REQUIRED: run the factory in a disposable VM with no real credentials or data in reach. The
+build agent runs with permission prompts disabled and its output is executed on this machine.
+
 The factory's build stage is pluggable: it shells out to whatever headless coding-agent CLI you
 point ``FACTORY_AGENT_CMD`` at. This wizard does that wiring for you, the way ``claude`` or
 ``codex`` onboard you:
@@ -365,6 +368,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"export FACTORY_AGENT_CMD={shlex.quote(cmd)}")
         return 0
 
+    print(
+        "\nREQUIRED: use a disposable VM with no real credentials or data. The build agent runs with\n"
+        "permission prompts disabled, and code it writes is executed on this machine."
+    )
     interactive = args.provider is None
     pid = args.provider or _choose_provider()
     p = provider(pid)

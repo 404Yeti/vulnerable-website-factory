@@ -5,14 +5,15 @@ Open it in a browser, optionally pick an industry/class/difficulty, and click Bu
 then does the deterministic loop for you: pick the least-covered coverage cell -> generate a
 runnable chassis lab (everything but the vulnerability) -> run your headless coding agent
 (FACTORY_AGENT_CMD) to finish it -> verify with check_lab.py and verify_lab.py -> register ->
-stand it up locally. The live URL appears in the page. Uncheck "fast (chassis)"
-to build from scratch instead.
+stand it up locally. The local URL appears in the page; the console never opens a public
+tunnel. Unchecking "fast (chassis)" builds from scratch, which cannot be functionally
+verified: the result is marked unverified and is not registered or deployed.
 
 Run:
   scripts/factory_web.py                 # serves on http://127.0.0.1:8099
   scripts/factory_web.py --port 9000
 
-SAFETY: this runs build/deploy shell commands, so it binds to 127.0.0.1 by default. To reach it
+SAFETY: run the factory in a disposable VM. This runs build/deploy shell commands, so it binds to 127.0.0.1 by default. To reach it
 from elsewhere (e.g. a VPS), set FACTORY_WEB_TOKEN to a strong secret and bind with --host; every
 request then needs that token (?token=... on first load, then an HttpOnly cookie, or
 Authorization: Bearer / X-Factory-Token). Still keep it behind TLS/your own network controls; do
@@ -49,6 +50,7 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import build_challenge as bc  # noqa: E402
 import factory_setup as fs  # noqa: E402
 import select_challenge as sc  # noqa: E402
 
@@ -181,7 +183,8 @@ def options_payload() -> dict:
 def plan_payload(industry=None, vuln_class=None, difficulty=None) -> dict:
     """What the machine would build next, plus the generated prompt (no side effects)."""
     tax, reg = _taxonomy(), _registry()
-    sel = sc.select(tax, reg, industry=industry or None, vuln_class=vuln_class or None,
+    pool = tax if difficulty else bc.auto_taxonomy(tax)
+    sel = sc.select(pool, reg, industry=industry or None, vuln_class=vuln_class or None,
                     difficulty=difficulty or None)
     cls = sc._lookup(tax["classes"], sel["class"])
     return {
@@ -361,7 +364,7 @@ class Job:
         self.cmd = cmd
         self.lines: list[str] = []
         self.stamps: list[float] = []
-        self.status = "running"  # running | done | error | stopped
+        self.status = "running"  # running | done | unverified | error | stopped
         self.url: str | None = None
         self.ready = False        # public/local URL has answered 200
         self.probe_done = False   # readiness probe finished (ready or timed out)
@@ -491,7 +494,10 @@ class Job:
                 self.url = local_url
                 self.ready = True
                 self.probe_done = True
-            self.status = "done" if code == 0 else "error"
+            if code == bc.EXIT_UNVERIFIED:
+                self.status = "unverified"
+            else:
+                self.status = "done" if code == 0 else "error"
 
     def _probe(self) -> None:
         with self._lock:
@@ -1069,7 +1075,7 @@ async function labAction(path,body,btn,busy){const name=body&&body.name;const ro
 function renderLabs(d){if(busyLabs.size)return;const key=JSON.stringify(d)+Math.floor(Date.now()/60000);if(key===labsKey)return;labsKey=key;const box=$('#labs'),note=$('#labsnote');box.replaceChildren();const labs=d.labs||[];const live=labs.filter(l=>l.status==='running'||l.tunnel);$('#stopall').disabled=!live.length;
   if(!d.docker)note.textContent='Docker is not reachable, so running labs cannot be checked.';
   else if(!labs.length)note.textContent='No labs deployed yet. A lab shows up here once it is running.';
-  else note.textContent=live.length+' running, '+(labs.length-live.length)+' stopped. Stop closes the Cloudflare tunnel and removes the container; Delete also removes the image and generated files.';
+  else note.textContent=live.length+' running, '+(labs.length-live.length)+' stopped. Console builds are local only. Stop removes the container and closes any tunnel opened from the command line; Delete also removes the image and generated files.';
   if(!live.length&&currentJob&&!$('#build').disabled){currentJob=null;setStopState(false,'Stop lab');$('#urlbox').style.display='none'}
   for(const l of labs){const isLive=l.status==='running'||l.tunnel;const row=el('div','lab'),info=el('div'),top=el('div');top.append(el('span','nm',l.name),el('span','pill'+(isLive?' run':''),l.status));if(l.public_url)top.append(el('span','pill pub','public via Cloudflare'));info.append(top);
     const meta=[l.mode==='compose'?'compose':'single container'];if(l.lab_dir)meta.push(l.lab_dir);if(isLive&&l.started_at)meta.push('up '+ago(l.started_at));info.append(el('div','meta',meta.join(' \u00b7 ')));
@@ -1080,7 +1086,7 @@ function renderLabs(d){if(busyLabs.size)return;const key=JSON.stringify(d)+Math.
     acts.append(stop,del);row.append(info,acts);box.append(row)}}
 async function loadLabs(){if(labsInFlight){labsPending=true;return}labsInFlight=true;try{renderLabs(await fetchJson('api/labs'))}catch(e){labsKey='';$('#labsnote').textContent='Failed to load labs: '+e.message}finally{labsInFlight=false;if(labsPending){labsPending=false;loadLabs()}}}
 function scheduleLabs(){clearTimeout(labsTimer);labsTimer=setTimeout(async()=>{await loadLabs();scheduleLabs()},5000)}
-async function stopAll(){if(!confirm('Stop every running lab and close all Cloudflare tunnels?'))return;const b=$('#stopall');markBusy('__all__',1);b.disabled=true;b.textContent='Stopping\u2026';try{await fetchJson('api/labs/stop-all',{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){markBusy('__all__',-1);$('#labsnote').textContent=e.message;b.disabled=false;b.textContent='Stop all';labsKey='';return}markBusy('__all__',-1);b.textContent='Stop all';labsKey='';if(currentJob){pollGen++;clearTimeout(timer);timer=null;currentJob=null;setStopState(false,'Stop lab');resetBtn();$('#urlbox').style.display='none';logLine('all labs stopped')}loadLabs()}
+async function stopAll(){if(!confirm('Stop every running lab, including any tunnel opened from the command line?'))return;const b=$('#stopall');markBusy('__all__',1);b.disabled=true;b.textContent='Stopping\u2026';try{await fetchJson('api/labs/stop-all',{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){markBusy('__all__',-1);$('#labsnote').textContent=e.message;b.disabled=false;b.textContent='Stop all';labsKey='';return}markBusy('__all__',-1);b.textContent='Stop all';labsKey='';if(currentJob){pollGen++;clearTimeout(timer);timer=null;currentJob=null;setStopState(false,'Stop lab');resetBtn();$('#urlbox').style.display='none';logLine('all labs stopped')}loadLabs()}
 let timer=null,currentJob=null,pollGen=0;
 function resetBtn(){$('#build').disabled=false;syncMode()}
 function setStopState(enabled,label){const s=$('#stop');s.disabled=!enabled;s.textContent=label||'Stop lab'}
@@ -1097,6 +1103,7 @@ async function poll(id,since,gen){
     else{$('#urlstate').textContent='Warming up\u2026';setLinkState(d.url,false);$('#build').textContent='Warming up\u2026'}}
   if(d.status==='running'&&!d.url){const s=d.elapsed||0;$('#build').textContent='Building\u2026 ('+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+')'}
   if(d.status==='error'){logLine('BUILD FAILED (see the lines above)')}
+  if(d.status==='unverified'){logLine('BUILD UNVERIFIED: not registered and not deployed (see the lines above)')}
   if(d.ready||d.probe_done||d.status!=='running'){resetBtn();if(d.status!=='running'&&!d.url){currentJob=null;setStopState(false,'Stop lab')}loadCov();preview();loadLabs();return}
   timer=setTimeout(()=>poll(id,since,gen),1000);
 }

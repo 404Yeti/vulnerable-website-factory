@@ -11,14 +11,9 @@ This helper does NOT start the application. Start the app yourself on a loopback
     --ttl-seconds 1800 --record artifacts/deployment-record.json \
     --evidence artifacts/deployment-proof.txt
 
-  # internet lab (explicit authorization + timebox required)
-  python3 scripts/deploy_app.py --mode internet_lab \
-    --local-url http://127.0.0.1:8080 --challenge-id CH-0001 \
-    --challenge-version 1.0.0 --run-id RUN-0001 \
-    --owner "lab owner" --authorization-ref "owner-approved benchmark" \
-    --access-gate none_short_ttl --ttl-seconds 7200 \
-    --record artifacts/deployment-record.json \
-    --evidence artifacts/deployment-proof.txt
+internet_lab is disabled here: this helper cannot tie --local-url to a verified lab, so it
+cannot establish the classification of what it would publish. Use scripts/run-lab.sh --tunnel
+with a factory-verified lab instead.
 
 Run it in the background (nohup) for a live deployment: it starts cloudflared for
 internet_lab, verifies the public health endpoint, writes the record, supervises the TTL and
@@ -282,40 +277,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.ttl_seconds < 60:
         parser.error("--ttl-seconds must be at least 60")
     if args.mode == "internet_lab":
-        if args.access_gate is None:
-            parser.error(
-                "--access-gate is required for internet_lab "
-                "(use none_short_ttl for a short ungated demo, or a stronger gate)"
-            )
-        args.provider = args.provider or "cloudflared_quick_tunnel"
-        if args.provider == "cloudflared_quick_tunnel" and shutil.which("cloudflared") is None:
-            parser.error("cloudflared is not on PATH")
-        if args.access_gate == "none_short_ttl" and args.ttl_seconds > 21600:
-            parser.error("none_short_ttl deployments may live for at most 6 hours")
-        if args.provider == "cloudflared_quick_tunnel" and args.access_gate != "none_short_ttl":
-            parser.error(
-                "a Cloudflare quick tunnel cannot enforce this access gate; "
-                "use none_short_ttl or a provider that enforces the gate"
-            )
-        import deploy_policy
-
-        resolved = deploy_policy.resolve_class(args.vuln_class, args.lab)
-        if args.vuln_class and args.lab and deploy_policy.lab_class(args.lab) not in (None, args.vuln_class):
-            parser.error("vulnerability classification does not match the lab")
-        policy_errors = deploy_policy.public_tunnel_errors(
-            deploy_policy.load_taxonomy(),
-            resolved,
-            owner=args.owner,
-            authorization_ref=args.authorization_ref,
-            ttl_seconds=args.ttl_seconds,
-            access_gate=args.access_gate,
-            allow_public_local_only=args.allow_public_local_only,
+        parser.error(
+            "internet_lab is disabled: this helper cannot tie --local-url to a verified lab. "
+            "Use scripts/run-lab.sh --tunnel with a factory-verified lab."
         )
-        if policy_errors:
-            parser.error("; ".join(policy_errors))
-    else:
-        args.access_gate = args.access_gate or "not_applicable"
-        args.provider = args.provider or "local_process"
+    args.access_gate = args.access_gate or "not_applicable"
+    args.provider = args.provider or "local_process"
 
     local_url = args.local_url.rstrip("/") + "/"
     local_health = local_url + args.health_path.lstrip("/")

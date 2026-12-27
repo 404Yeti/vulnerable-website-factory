@@ -9,13 +9,18 @@ import shutil
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "run-lab.sh"
+sys.path.insert(0, str(SCRIPT.parent))
+
+import deploy_policy  # noqa: E402
 
 
 def _make_exec(path: Path, body: str) -> None:
@@ -27,6 +32,9 @@ class RunLabTest(unittest.TestCase):
     def setUp(self) -> None:
         self._state_tmp = tempfile.TemporaryDirectory()
         self.state_dir = Path(self._state_tmp.name) / "labs"
+        env = mock.patch.dict(os.environ, {"FACTORY_VERIFIED_DIR": str(Path(self._state_tmp.name) / "verified")})
+        env.start()
+        self.addCleanup(env.stop)
 
     def tearDown(self) -> None:
         self._state_tmp.cleanup()
@@ -241,6 +249,7 @@ class RunLabTest(unittest.TestCase):
             lab = tmp / "lab"
             lab.mkdir()
             (lab / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+            deploy_policy.record_verification(lab, "V04")
 
             res = self._run(
                 [str(lab), "--name", "cleanup-test", "--port", "45125", "--tunnel",
@@ -301,6 +310,7 @@ class RunLabTest(unittest.TestCase):
             lab = tmp / "lab"
             lab.mkdir()
             (lab / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+            deploy_policy.record_verification(lab, "V04")
 
             env = dict(os.environ)
             env["FACTORY_STATE_DIR"] = str(self.state_dir)

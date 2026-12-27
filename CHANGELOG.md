@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Security and reliability (internal alpha remediation)
+
+- Compose (expert) and non-chassis builds are reported **unverified** (exit status 3,
+  `artifacts/verification.json`): they are not registered or deployed, and the agent is not asked
+  to add a registry row. Automatic selection skips expert cells so it cannot loop on them;
+  `--difficulty expert` still builds them.
+- Custom builds no longer fail at `docker build`: the composed Dockerfile ran the slot selector
+  on an empty slot directory, which the integrated upstream selector rejects.
+- Each Custom build gets its own directory, image, container name and state record.
+  `run-lab.sh` refuses to replace a container or Compose project that belongs to another lab
+  directory, and the functional check removes only what it created.
+- Public tunnels require a factory verification record for the unchanged lab; `--class` and
+  `lab.json` alone no longer authorize one. `--no-build` and `--slots` are rejected with
+  `--tunnel`. `deploy_app.py --mode internet_lab` is disabled. `teardown_verified` is recorded
+  only after `cloudflared` exits and the public URL stops serving.
+- Removed the raw `cloudflared` suggestion and corrected deployment documentation. The disposable
+  VM requirement now leads the quick starts, `start.sh` and the setup wizard.
+- Risk: Compose, expert, `--no-chassis`, Custom, reference and hand-edited labs can no longer be
+  published; labs verified before this change must be rebuilt or re-run through a factory build.
+  Tests: `tests/test_verification_integrity.py`, `tests/test_custom_isolation.py`,
+  `tests/test_public_exposure.py`.
+
 ### Changed
 
 - Public tunnels now require a known vulnerability class that is not local

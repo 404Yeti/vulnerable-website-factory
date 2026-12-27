@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
 """Fail-closed checks for public lab exposure.
 
-A public tunnel is an internet_lab deployment. It requires a known vulnerability
-class that is not local-only, plus owner authorization, a TTL, and the short
-ungated waiver that a Cloudflare quick tunnel can actually provide. Missing or
-invalid authorization does not fall back to a public tunnel.
+A public tunnel is an internet_lab deployment. It requires a factory verification
+record for the unchanged lab directory, whose recorded class is known and not
+local-only, plus owner authorization, a TTL, and the short ungated waiver that a
+Cloudflare quick tunnel can actually provide. A class typed on the command line or
+written in the lab directory is not evidence. Missing or invalid authorization does
+not fall back to a public tunnel.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -62,11 +67,77 @@ def lab_class(lab_dir: Path | None) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def resolve_class(explicit: str | None, lab_dir: Path | None = None) -> str | None:
-    recorded = lab_class(lab_dir)
-    if explicit and recorded and explicit != recorded:
+# Files the factory writes into a lab after it has been verified.
+_POST_VERIFICATION = {
+    "artifacts/deployment-record.json",
+    "artifacts/deployment-proof.txt",
+    "artifacts/verification.json",
+}
+_POST_VERIFICATION_DIRS = ("artifacts/evidence/", "artifacts/fidelity/")
+_UNHASHED_PARTS = {".git", "__pycache__"}
+
+
+def lab_digest(lab_dir: Path) -> str:
+    """Content hash of everything in a lab that can affect what it serves."""
+    digest = hashlib.sha256()
+    for path in sorted(lab_dir.rglob("*"), key=lambda p: p.relative_to(lab_dir).as_posix()):
+        rel = path.relative_to(lab_dir)
+        name = rel.as_posix()
+        if _UNHASHED_PARTS.intersection(rel.parts) or not path.is_file():
+            continue
+        if name in _POST_VERIFICATION or name.startswith(_POST_VERIFICATION_DIRS):
+            continue
+        digest.update(name.encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def verified_dir() -> Path:
+    return Path(os.environ.get("FACTORY_VERIFIED_DIR") or (ROOT / ".factory" / "verified"))
+
+
+def _verification_path(lab_dir: Path) -> Path:
+    key = hashlib.sha256(str(lab_dir.resolve()).encode()).hexdigest()[:32]
+    return verified_dir() / f"{key}.json"
+
+
+def record_verification(lab_dir: Path, vuln_class: str) -> None:
+    """Record, outside the lab, that the factory functionally verified this content as this class."""
+    path = _verification_path(lab_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"class": vuln_class, "digest": lab_digest(lab_dir), "lab_dir": str(lab_dir.resolve())}) + "\n",
+        encoding="utf-8",
+    )
+
+
+def verified_class(lab_dir: Path | None) -> str | None:
+    """The class of a lab the factory verified, or None when it has changed or never passed."""
+    if lab_dir is None or not lab_dir.is_dir():
         return None
-    return explicit or recorded
+    try:
+        data = json.loads(_verification_path(lab_dir).read_text(encoding="utf-8"))
+        if data["digest"] != lab_digest(lab_dir):
+            return None
+        return str(data["class"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def public_lab_errors(
+    taxonomy: dict[str, Any], lab_dir: Path | None, explicit_class: str | None, **auth: Any
+) -> list[str]:
+    """Every reason this lab directory may not be published. Empty means it may."""
+    verified = verified_class(lab_dir)
+    errors: list[str] = []
+    if verified is None:
+        errors.append(
+            "public tunnel requires a factory verification record for this unchanged lab; "
+            "a self-declared classification does not count"
+        )
+    elif any(other not in (None, verified) for other in (explicit_class or None, lab_class(lab_dir))):
+        errors.append("vulnerability classification does not match the verified lab")
+    return errors + public_tunnel_errors(taxonomy, verified or explicit_class, **auth)
 
 
 def public_tunnel_errors(
@@ -203,16 +274,39 @@ def write_active_record(
     return record_path
 
 
-def finalize_record(lab_dir: Path, status: str) -> None:
+def endpoint_closed(url: str, attempts: int = 5) -> bool:
+    """True once the public URL no longer serves. Anything ambiguous counts as still open."""
+    command = [
+        "curl", "-sS", "--max-time", "8", "-o", os.devnull, "-w", "%{http_code}",
+        "--doh-url", "https://cloudflare-dns.com/dns-query", url,
+    ]
+    for _ in range(attempts):
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        code = result.stdout.strip()[-3:]
+        if result.returncode == 0 and code.isdigit() and not 200 <= int(code) < 400:
+            return True
+        if result.returncode == 6:  # the quick-tunnel hostname no longer resolves
+            return True
+        time.sleep(1)
+    return False
+
+
+def finalize_record(lab_dir: Path, status: str, *, tunnel_stopped: bool = False) -> None:
     record_path = lab_dir / "artifacts" / "deployment-record.json"
     if not record_path.is_file():
         return
     record = json.loads(record_path.read_text(encoding="utf-8"))
     if not isinstance(record, dict) or record.get("status") != "active":
         return
-    record["status"] = status if status in {"stopped", "expired", "failed"} else "stopped"
+    closed = tunnel_stopped and endpoint_closed(str(record.get("health_url") or ""))
+    if status not in {"stopped", "expired", "failed"}:
+        status = "stopped"
+    record["status"] = status if closed else "failed"
     record["stopped_at"] = _iso(_utcnow())
-    record["teardown_verified"] = True
+    record["teardown_verified"] = closed
     errors = validate_deployment_record(record)
     if errors:
         raise RuntimeError("deployment record failed validation: " + "; ".join(errors))
@@ -231,6 +325,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--allow-public-local-only", action="store_true")
     parser.add_argument("--write-record", action="store_true")
     parser.add_argument("--finalize-record", choices=("stopped", "expired", "failed"))
+    parser.add_argument("--tunnel-stopped", action="store_true")
     parser.add_argument("--public-url")
     parser.add_argument("--local-url")
     args = parser.parse_args(argv)
@@ -239,18 +334,15 @@ def main(argv: list[str] | None = None) -> int:
             print("error: --finalize-record requires --lab", file=sys.stderr)
             return 2
         try:
-            finalize_record(args.lab, args.finalize_record)
+            finalize_record(args.lab, args.finalize_record, tunnel_stopped=args.tunnel_stopped)
         except (OSError, ValueError, RuntimeError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
         return 0
-    vuln_class = resolve_class(args.vuln_class, args.lab)
-    if args.vuln_class and args.lab and lab_class(args.lab) not in (None, args.vuln_class):
-        print("error: vulnerability classification does not match the lab", file=sys.stderr)
-        return 2
-    errors = public_tunnel_errors(
+    errors = public_lab_errors(
         load_taxonomy(args.taxonomy),
-        vuln_class,
+        args.lab,
+        args.vuln_class,
         owner=args.owner,
         authorization_ref=args.authorization_ref,
         ttl_seconds=args.ttl_seconds,

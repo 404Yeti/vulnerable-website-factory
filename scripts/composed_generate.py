@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import secrets
 import shutil
 import socket
 import subprocess
@@ -39,6 +40,8 @@ def run(args: argparse.Namespace) -> int:
     workdir = args.workdir
     workdir.mkdir(parents=True, exist_ok=True)
     record = _blank_record(requirement)
+    # One id per build names its directory, image, container and state record.
+    build_id = f"custom-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(4)}"
     if args.dry_run:
         print("mode    : composed")
         print("stage   : planning")
@@ -58,7 +61,7 @@ def run(args: argparse.Namespace) -> int:
     try:
         planned = plan_app.plan(
             requirement,
-            workdir / "planned",
+            workdir / "planned" / build_id,
             agent_cmd=agent_cmd,
             corrections=args.corrections,
             timeout=args.plan_timeout,
@@ -123,7 +126,7 @@ def run(args: argparse.Namespace) -> int:
     print("stage   : composition", flush=True)
     started = time.monotonic()
     try:
-        lab = compose_lab(spec_path, workdir / "lab")
+        lab = compose_lab(spec_path, workdir / build_id)
     except (OSError, ValueError) as error:
         return _fail(workdir, record, f"composition failed: {error}")
     record["composition_seconds"] = round(time.monotonic() - started, 4)
@@ -132,7 +135,7 @@ def run(args: argparse.Namespace) -> int:
     record["signature"] = plan_app.structural_signature(spec)
 
     print("stage   : image building", flush=True)
-    image = "vwf-composed-" + (spec.get("id") or "app")
+    image = f"vwf-composed-{build_id}"
     try:
         record["image_build_seconds"] = build_image(lab, image)
     except (OSError, subprocess.CalledProcessError, RuntimeError) as error:
@@ -141,7 +144,7 @@ def run(args: argparse.Namespace) -> int:
     print("stage   : functional testing", flush=True)
     functional_started = time.monotonic()
     try:
-        ok, output = functional_check(lab, spec_path, image, workdir / "functional")
+        ok, output = functional_check(lab, spec_path, image, workdir / "functional" / build_id)
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         return _fail(workdir, record, f"functional gate failed: {error}")
     record["functional_seconds"] = round(time.monotonic() - functional_started, 3)
@@ -236,7 +239,6 @@ def functional_check(lab: Path, spec_path: Path, image: str, out: Path) -> tuple
     python = _playwright_python()
     port = _free_port()
     name = image.replace(":", "-")
-    subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True)
     subprocess.run(
         ["docker", "run", "-d", "--name", name, "-p", f"127.0.0.1:{port}:3000", image],
         check=True,
@@ -260,6 +262,7 @@ def functional_check(lab: Path, spec_path: Path, image: str, out: Path) -> tuple
         return completed.returncode == 0, output
     finally:
         subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True)
+        subprocess.run(["docker", "rmi", "-f", image], check=False, capture_output=True)
 
 
 def _requirement(args: argparse.Namespace) -> str:
@@ -291,8 +294,13 @@ def _fail(workdir: Path, record: dict, error: str) -> int:
 
 
 def _write_record(workdir: Path, record: dict) -> None:
+    """Latest result in the workdir, plus a copy that stays with the application it describes."""
     workdir.mkdir(parents=True, exist_ok=True)
-    (workdir / "generation.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    payload = json.dumps(record, indent=2) + "\n"
+    (workdir / "generation.json").write_text(payload, encoding="utf-8")
+    lab = Path(record.get("lab") or "")
+    if record.get("lab") and (lab / "artifacts").is_dir():
+        (lab / "artifacts" / "generation.json").write_text(payload, encoding="utf-8")
 
 
 def _playwright_python() -> str:

@@ -8,6 +8,8 @@
 #   4. runs the connect-your-AI wizard (pick Claude/Codex/Cursor/Gemini, install it, sign in), and
 #   5. starts the web console — open it in your browser to build & deploy labs.
 #
+# REQUIRED: run this in a disposable VM with no real credentials or data in reach.
+#
 # Just run:
 #   ./start.sh
 #
@@ -29,7 +31,7 @@ bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 ok()   { printf '  \033[32m\xe2\x9c\x93\033[0m %s\n' "$*"; }
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 NO_CONSOLE=0; SKIP_SETUP=0; RECONFIGURE=0; NO_BUILD=0; YES=0
 HOST="127.0.0.1"; PORT="8099"
@@ -52,6 +54,7 @@ read -r -a DOCKER_CMD <<< "${FACTORY_DOCKER:-docker}"
 if [ "${#DOCKER_CMD[@]}" -eq 0 ]; then DOCKER_CMD=(docker); fi
 
 bold "Vulnerable Website Factory — setup"
+warn "Run this only in a disposable VM with no real credentials or data."
 
 # 1. Preflight. python3 3.10+ is required; the rest are explained, not fatal, so setup still completes.
 echo "Checking tools:"

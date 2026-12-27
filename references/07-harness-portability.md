@@ -57,8 +57,8 @@ Describe actions in terms of outcomes, not product buttons:
   operating the local app. If no UI automation exists, mark UI E2E unverified.
 - "write the file" → filesystem tool or shell redirection.
 - "call the local service" → HTTP client, browser, or framework test client.
-- "deploy an internet lab" → `cloudflared`/named tunnel or an HTTPS platform plus public
-  health/entry proof; the exact adapter is recorded in `deployment-record.json`.
+- "deploy an internet lab" → only `scripts/run-lab.sh --tunnel` on a factory-verified lab
+  (`11-deployment.md` §5), plus public health/entry proof; otherwise stay local.
 
 Keep script invocations portable: **Python 3.10+** standard library is used for the helper
 scripts; no packages need to be installed. Run them from the skill folder or pass absolute

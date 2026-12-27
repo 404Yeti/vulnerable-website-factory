@@ -291,10 +291,9 @@ def _runtime_spec(spec: dict) -> dict:
 def _dockerfile(image: str) -> str:
     return f"""ARG CHASSIS_IMAGE={image}
 FROM ${{CHASSIS_IMAGE}} AS build
-ARG LAB_VARIANT=secure
+# Composed applications have no vulnerability slots, so there is no variant to select.
 WORKDIR /lab
 COPY src ./src
-RUN node /chassis/bin/select-variant.js src/slots "$LAB_VARIANT"
 
 FROM ${{CHASSIS_IMAGE}}
 WORKDIR /lab

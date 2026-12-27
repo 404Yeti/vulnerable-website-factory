@@ -13,12 +13,15 @@ Stages:
   4. build       run --agent-cmd to build the lab (or stop here for a manual/worker build)
   5. verify      scripts/check_lab.py, plus scripts/verify_lab.py (both builds + dual oracle in
                  Docker) for chassis labs, then scripts/check_fidelity.py for banking labs.
-                 Functional validation is mandatory: a missing Playwright install or a failed
-                 check fails the build, and deploy does not run. Compose labs use artifact checks.
+                 Functional validation is mandatory for chassis labs: a missing Playwright install
+                 or a failed check fails the build, and deploy does not run.
                  On failure the agent gets the gate output and up to --fix-rounds more attempts.
   6. register    append/promote a row in coverage/registry.json (so the next selection accounts for it)
   7. deploy      scripts/run-lab.sh locally; --internet-lab opens a tunnel only
-                 after authorization, TTL, access gate, and a known class
+                 after authorization, TTL, access gate, and a factory-verified class
+
+Compose (expert) and non-chassis labs have no functional check. Passing their static
+checks leaves them UNVERIFIED: exit status 3, not registered, not deployed.
 
 Chassis builds write <workdir>/timing.json with setup, cache, agent, retry,
 verification and total seconds. The factory keeps the mandatory gates; the
@@ -546,6 +549,33 @@ def verify(lab_dir: Path, *, require_chassis: bool = False) -> tuple[bool, str]:
     return fidelity_ok, combined + "\n" + fidelity_out
 
 
+EXIT_UNVERIFIED = 3
+
+
+def unverified_reason(lab_dir: Path) -> str:
+    """Why a lab that passed its checks still has no functional verification, or ""."""
+    if _has_compose(lab_dir):
+        return "compose labs get file checks only"
+    if lab_dir.is_dir() and not verify_lab.uses_chassis(lab_dir):
+        return "labs built without the chassis get static checks only"
+    return ""
+
+
+def _report_unverified(lab_dir: Path, reason: str) -> int:
+    path = lab_dir / "artifacts" / "verification.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"status": "unverified", "reason": reason}, indent=2) + "\n", encoding="utf-8")
+    print(f"verify: UNVERIFIED ({lab_dir}): {reason}")
+    print("registry: not registered; deploy: skipped (unverified builds are never registered or deployed)")
+    return EXIT_UNVERIFIED
+
+
+def auto_taxonomy(taxonomy: dict) -> dict:
+    """Automatic selection skips expert cells: they cannot be functionally verified, so they would
+    never be registered and would be picked again forever. --difficulty expert still selects them."""
+    return {**taxonomy, "difficulties": [d for d in taxonomy["difficulties"] if d["id"] != "expert"]}
+
+
 def docker_available() -> bool:
     try:
         res = subprocess.run(
@@ -723,23 +753,21 @@ def _authorize_public_tunnel(
     """Return True when a public tunnel is authorized. Print errors and return False otherwise."""
     if not _internet_lab_requested(args):
         return False
-    resolved = deploy_policy.resolve_class(vuln_class, lab_dir)
-    errors = deploy_policy.public_tunnel_errors(
+    errors = deploy_policy.public_lab_errors(
         taxonomy,
-        resolved,
+        lab_dir,
+        vuln_class,
         owner=getattr(args, "owner", None),
         authorization_ref=getattr(args, "authorization_ref", None),
         ttl_seconds=getattr(args, "ttl_seconds", None),
         access_gate=getattr(args, "access_gate", None),
         allow_public_local_only=bool(getattr(args, "allow_public_local_only", False)),
     )
-    if vuln_class and deploy_policy.lab_class(lab_dir) not in (None, vuln_class):
-        errors.append("vulnerability classification does not match the lab")
     if errors:
         for error in errors:
             print(f"error: {error}", file=sys.stderr)
         return False
-    args.resolved_class = resolved
+    args.resolved_class = deploy_policy.verified_class(lab_dir)
     return True
 
 
@@ -865,9 +893,13 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
         ok, out = verify(lab_dir)
         print(out.rstrip())
-        print(f"verify: {'PASS' if ok else 'FAIL'} ({lab_dir})")
+        reason = unverified_reason(lab_dir) if ok else ""
+        if not reason:
+            print(f"verify: {'PASS' if ok else 'FAIL'} ({lab_dir})")
         if not ok:
             return 2 if _is_infra_verify_error(out) else 1
+        if reason:
+            return _report_unverified(lab_dir, reason)
         if args.register:
             shape = "chain" if (args.difficulty == "expert" or _has_compose(lab_dir)) else "single"
             added = register(
@@ -907,7 +939,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         industry = family
     try:
-        selection = sc.select(taxonomy, registry, industry=industry,
+        selection = sc.select(taxonomy if args.difficulty else auto_taxonomy(taxonomy), registry,
+                              industry=industry,
                               vuln_class=args.vuln_class, difficulty=args.difficulty, seed=args.seed)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -1021,7 +1054,8 @@ def main(argv: list[str] | None = None) -> int:
             taxonomy,
             repo_root=ROOT,
             output_dir=target_lab_dir,
-            managed_registry=args.register,
+            # These builds cannot be verified, so the agent is never asked to register them.
+            managed_registry=True,
         )
     prompt_file = args.workdir / "BUILD_PROMPT.txt"
     prompt_file.write_text(prompt + "\n", encoding="utf-8")
@@ -1085,7 +1119,8 @@ def main(argv: list[str] | None = None) -> int:
             "passed": ok,
         })
         print(out.rstrip())
-        print(f"verify: {'PASS' if ok else 'FAIL'} ({lab_dir}) in {verify_seconds:.1f}s", flush=True)
+        if not (ok and unverified_reason(lab_dir)):
+            print(f"verify: {'PASS' if ok else 'FAIL'} ({lab_dir}) in {verify_seconds:.1f}s", flush=True)
         if ok:
             break
         if _is_infra_verify_error(out):
@@ -1113,6 +1148,12 @@ def main(argv: list[str] | None = None) -> int:
         flush=True,
     )
     print(f"built   : {slug} in {timing['total_seconds']:.0f}s", flush=True)
+
+    reason = unverified_reason(lab_dir)
+    if reason:
+        return _report_unverified(lab_dir, reason)
+    # The class comes from the factory's own selection, never from the lab or the command line.
+    deploy_policy.record_verification(lab_dir, selection["class"])
 
     # Stage 6: register.
     if args.register:

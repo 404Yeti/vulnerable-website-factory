@@ -658,6 +658,8 @@ class VerifyOnlyTest(unittest.TestCase):
             with TemporaryDirectory() as d:
                 lab = Path(d) / "education-v05-easy"
                 lab.mkdir()
+                # Only a chassis lab has a functional check, so only it can be registered.
+                (lab / "Dockerfile").write_text("FROM vwf-chassis:1\n", encoding="utf-8")
                 reg = Path(d) / "registry.json"
                 reg.write_text(json.dumps({"labs": []}, indent=2) + "\n", encoding="utf-8")
                 rc = bc.main(["--verify-only", str(lab), "--registry", str(reg),
