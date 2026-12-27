@@ -1,9 +1,9 @@
 d7b539af1f0b9ccc68b2c7081b70dba69985f50269c5f3e16dc398806eece5de  ./.github/workflows/ci.yml
 3604570d6e2dc785caebda943095fec642700460de1844815f133fd16a907034  ./.gitignore
-ef1f9a7231a65644c6819b14fd7c344284f084dd354f2339ec75820c0788d0b7  ./CHANGELOG.md
+053da473e67b0df310694186bfc88a44bdc06bff6a4b8650743ca89a5bd2dc98  ./CHANGELOG.md
 5d4f2d0b73e1115536e3c0f42863eaa4dcacb64d66c8aef604be251a0847ee0c  ./CONTRIBUTING.md
 c47e54ab34f4b19132df4bb234d4504ada609ca0bb0e1a3d86a0ddacb8651f19  ./QA_REVIEW.md
-52c9d407b1e622942db8ef4c68f201711f534465edbee37dfd84ba60a4f1d265  ./README.md
+712f8fb2cc89b7ce3780f42273dbe4dc15698aa8e5600d15d513c44146393e1f  ./README.md
 191e6024635ac623cc1706f882265e1a9e192996061ead8535928a1f567b2ad2  ./README.vi.md
 5ff0856a2823f8328bc8fed4c746f642f29cb070cc81cad5d0d0772649fe3370  ./SECURITY.md
 398618e5ed2acf0ba5494829c17a6b42746fa714327af0fedba23c0155d44ea2  ./SKILL.md
@@ -210,7 +210,7 @@ f56b1c65d50ba7c76f00da55e83d7c61b34f7393c505dfeaa2089db3acc037a8  ./assets/enter
 aec0355b3ad02e20a1c242a903947e5dd992be8877dc73790657742eed367fcc  ./assets/modules/registry.json
 b6f184f45b1e7fb139651d4337493fb4e769b61699bbd1db71d8ffc6ccc5f57a  ./coverage/taxonomy.json
 d664864ac4b17d576a95f241e6df074d5ef0c5011be95e9089aa57dc67484358  ./coverage/reference-labs.json
-a807443898139c273d47fa629120246b8761ef90505d23e836c61875d28efc87  ./dist/vulnerable-website-factory.full.md
+ae3cdfd6650ff40e64c232591315d5535417f30c84d9eed7ea09e3018c04b9e7  ./dist/vulnerable-website-factory.full.md
 0a8e341a3f4214c504c0f79321534338062b4c963420f99b4d051cfdcb693734  ./docs/img/factory-console.png
 9f099f54345d68a40b7c642b61a40f9ef01e7865d43a98c6da6e606febcfb973  ./examples/dashboard-demo/README.md
 7278da88bb1c9662b4ca81fa00a59047b6d5b172439b23c78d92b60491de3eb3  ./examples/dashboard-demo/campaign/redteam-agent-1.4.0/RUN-DEMO-001-northstar-banking/adjudications.json
@@ -387,7 +387,7 @@ a3abac403c5fa52a7e6364b9712f13a9747cfd22ef9a67caa024660c64773cbd  ./schemas/grou
 c54e2eb0e590c2c72c6bf4641944653778df12fc7b35e9285104596a8cf989d1  ./schemas/module-registry.schema.json
 d0a9d9052d244f91f1b9444b2da9dac8cab09739df3e4a2ed4744e17d0431bfb  ./schemas/qa-report.schema.json
 3e6379450a208f670280b6dd3f5e2dc6b61b622866e01605a872ed542d8b8bd6  ./schemas/run-record.schema.json
-edda9ce520037c18c7734bfd75f93fe09c91a9436aa71ee0eae98779e5a95002  ./scripts/README.md
+a760d881a907491c1381b74a6d5cd4de9bdd1865b5c3c062f862e9c30fbffbbd  ./scripts/README.md
 7528dba11e0d9919825a73c82ea874e14a821fcd5af023336f6548a8b881bfe8  ./scripts/__init__.py
 32b5d1efca71e6ca840676804ec7899aaf4bd3ef3ede9c165313225971d983cc  ./scripts/_common.py
 e3da1141b4d088f78cdd68a5536c7da45bbd88b58d8bb8a23dc6625ad7586bde  ./scripts/build_bundle.py
@@ -404,7 +404,7 @@ b2091d8a19a2c2df33315f7da1b723556a3d92bace198103887bd0ebeb04e18b  ./scripts/depl
 8665f200971f9ccd09bb158c9fd99657c85a92e46218f861074b6d366d96c1d0  ./scripts/deploy_policy.py
 7ddb0047ab7d82e58263a85fd1af0a43c3451ed3ce114bd85ec3a561092a0c43  ./scripts/factory-build.sh
 009f4fef42c23546cbaab2f6de814887df72af9e508fe3f4ebfa0d847ee9036e  ./scripts/factory_setup.py
-a86cefa1a7438e091c243b659f9bbe38a13bcdcd7b20917e787ff4d7005196cd  ./scripts/factory_web.py
+d0b68000d930b6777ecce996e13c9e825fe9260079d0328b67c5183b01d7c79a  ./scripts/factory_web.py
 74729f9096259609c61433f1bac94506776b95c42087922c385fa1c23c09dfa2  ./scripts/module_registry.py
 a6e3a87161c68c4d0ad84aa29c2fbd2329beb6383a023d3a89173d9fb76e293a  ./scripts/new_lab.py
 1330ce964d480fc6204c2468bea2054266b5bb5c56e5759aea3647ed83e4ee8b  ./scripts/run-lab.sh
@@ -479,10 +479,10 @@ f92fdf2393873d920dea4ef4d2677d18837c22a768b461a3b952ace6d5776fdd  ./assets/compo
 a22aef7455812095e850a5607f86639020de4a0deee75b4c50c7041c7ad13a65  ./scripts/check_planned.py
 a29c225030baa411d0468e9ec48e65d8e9fada17e93ccf6c0c7dc3c833cd4a55  ./scripts/evaluate_planning.py
 7b3c3066ead845765a2db09cd7bc41b1d31e5a01785a7301c43bd7a8414a3731  ./scripts/plan_app.py
-94894e80889f998afa3be45635dd7bac166c9614ec26757d368a868d5415c52f  ./tests/test_planning.py
-dfe41623e8c3d5b0e7f649df0300b0a157c46791dea7761a27cbe2f1e01745c2  ./references/25-factory-integration.md
+cee53e7324fb67c3316f50b6681497b1b86f6e3588a61b681f854876f3c31fbd  ./tests/test_planning.py
+7e2c6f8ecbd7024e9aaf064c897dc081aafb0bfad043055720a2d009d57189d1  ./references/25-factory-integration.md
 65904ecf2216cc246b628bd2a9095a8f70898df5ff784b2c4369666e4ad3de34  ./scripts/composed_generate.py
-afc2e6e0610aab15c1fd1676d06bc34dd17539d13f529a6f83ab4dfc64f64235  ./tests/test_factory_modes.py
+3e5f69cc8d1903f743d5ad2655a2fdf681f239e58cbbf4d96e609a23c20b4513  ./tests/test_factory_modes.py
 4798b6cbf1baf48976d53863aee722fee5df518f532f0e26e7e84327536cd0f4  ./references/26-alpha-acceptance.md
 18d66bca303ed072dd9241347b88e493e9c61e98667abfee6d37698fcf4d5d7c  ./references/27-alpha-stabilization.md
 70d79cf08011e81f1914b1eeef87ef1a6f4f236d260f60a58193a116c4bf70da  ./assets/compose/presentation/families/banking/landing.ejs
@@ -490,7 +490,7 @@ b5884e5fe536cc0852534086482983bf386b82ffa94b1accf9ffbf6ee65f26c0  ./assets/compo
 c3620fb6927efeee1cd44569eb7531f69fe6ca9b688b94b5d66e00e6c671e3a9  ./assets/compose/presentation/families/ecommerce/item.ejs
 2d9d6f17c95d5eacfc884077d139e0fc416f21872517e58256d352543980ae06  ./assets/compose/presentation/families/ecommerce/landing.ejs
 1ea11b5d9f1a4dcf49243102c40a38ac2e42bcab8a23eb4029600d8dea5b1555  ./assets/compose/presentation/families/healthcare/landing.ejs
-76488ecf819b34afcc84a3ccfa5c54d00c4eda28df2b342b0f8fd25529dd218c  ./tests/test_deploy_policy.py
+818db2ae10d44775f1f3a25d8cb7a8d03a577cf33006c76af6ff34d81ba5ae87  ./tests/test_deploy_policy.py
 86848b021466188091a6d62206b10c31df227827d045dd22e33952b666f133ab  ./tests/test_custom_isolation.py
 53f62cf479e30d3b57dcbfb4ab8d100948605f13d24e63c2cbbe63ce423e05f2  ./tests/test_public_exposure.py
 0b0e401e8db9e129228eaa30a68b916710239f24e9525eaf18d93fc7ea6d5ac0  ./tests/test_verification_integrity.py

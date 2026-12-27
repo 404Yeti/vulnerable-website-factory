@@ -269,14 +269,16 @@ The coverage summary counts registered labs on this machine. A multi-class lab c
 in the total and once in each class it covers, so the class cells can add up to more than
 the lab total.
 
-The console offers **Standard** and **Custom**. Standard keeps the coverage-cell defaults and
-can pin an industry. Custom asks for a business requirement, then
-plans, validates, composes, functionally tests, and deploys the application. The command line still
-accepts `--mode standard`, `--mode variant`, `--mode composed`, and `--mode custom` as an
-alias for composed. A Custom deploy stands the lab up locally and does not open a public tunnel.
+The console offers one supported generation workflow: the verified Standard chassis pipeline.
+It can pin an industry, class, or difficulty, then **Build & deploy** generates, verifies,
+registers, and stands the lab up locally. The command line still accepts `--mode variant`,
+`--mode composed`, and `--mode custom` as experimental or explicit tools. Those paths are not
+offered in the console. A Custom deploy stands the lab up locally and does not open a public tunnel.
 A public tunnel requires `--internet-lab`, owner authorization, a TTL, the `none_short_ttl`
 access-gate waiver, and a factory-verified class that is not local only. The console never opens
-one.
+one. One-button Standard generation still builds the family defaults Northgate, Lumen, and
+Meridian. Harbourline, Marrow, Keel, Folio, Aster, and Helix remain available only through
+`--mode variant`.
 
 Only chassis builds have a functional check. Expert (Compose) and `--no-chassis` builds end
 **unverified** (exit status 3): they are not registered, not deployed and not counted as coverage,

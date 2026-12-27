@@ -169,10 +169,12 @@ class DeployPolicyTests(unittest.TestCase):
         previous = os.environ.get("FACTORY_AGENT_CMD")
         os.environ["FACTORY_AGENT_CMD"] = "my-agent --file {prompt_file}"
         try:
-            cmd = fw.build_cmd({
-                "mode": "custom",
-                "requirement": "Sell bicycle parts and keep rider orders private.",
-            })
+            cmd = fw.build_cmd({"industry": "banking", "difficulty": "easy"})
+            with self.assertRaises(ValueError):
+                fw.build_cmd({
+                    "mode": "custom",
+                    "requirement": "Sell bicycle parts and keep rider orders private.",
+                })
         finally:
             if previous is None:
                 os.environ.pop("FACTORY_AGENT_CMD", None)
@@ -180,6 +182,7 @@ class DeployPolicyTests(unittest.TestCase):
                 os.environ["FACTORY_AGENT_CMD"] = previous
         self.assertIn("--deploy", cmd)
         self.assertNotIn("--internet-lab", cmd)
+        self.assertNotIn("--mode", cmd)
 
 
 if __name__ == "__main__":

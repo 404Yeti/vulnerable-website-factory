@@ -69,6 +69,20 @@ class StandardModeTests(unittest.TestCase):
             spec = json.loads(specs[0].read_text(encoding="utf-8"))
             self.assertEqual(spec.get("variant"), "northgate")
 
+    def test_one_button_family_defaults_stay_on_the_three_reference_apps(self) -> None:
+        expected = {"banking": "northgate", "ecommerce": "lumen", "healthcare": "meridian"}
+        for industry, variant in expected.items():
+            with self.subTest(industry=industry), tempfile.TemporaryDirectory() as tmp:
+                workdir = Path(tmp) / "runs"
+                registry = _registry(Path(tmp))
+                rc = bc.main([
+                    "--workdir", str(workdir), "--registry", str(registry),
+                    "--industry", industry, "--class", "V01", "--difficulty", "easy",
+                ])
+                self.assertEqual(rc, 0)
+                spec = json.loads(next(workdir.glob("*/artifacts/app-spec.json")).read_text(encoding="utf-8"))
+                self.assertEqual(spec.get("variant"), variant)
+
 
 class VariantModeTests(unittest.TestCase):
     def test_variant_mode_requires_an_explicit_variant(self) -> None:
@@ -355,85 +369,41 @@ class FactoryModeTests(unittest.TestCase):
         self.assertNotIn("--requirement", cmd)
         self.assertIn("--deploy", cmd)
 
-    def test_standard_variant_selection_uses_the_variant_command(self) -> None:
-        cmd = fw.build_cmd({
-            "mode": "standard", "variant": "harbourline", "industry": "banking", "difficulty": "easy",
-        })
-        self.assertIn("--mode", cmd)
-        self.assertIn("variant", cmd)
-        self.assertIn("harbourline", cmd)
-
-    def test_custom_mode_keeps_the_composed_command(self) -> None:
-        cmd = fw.build_cmd({
-            "mode": "custom",
-            "requirement": "Sell bicycle parts and keep rider orders private.",
-        })
-        self.assertIn("--mode", cmd)
-        self.assertIn("composed", cmd)
-        self.assertNotIn("custom", cmd)
-        self.assertIn("--deploy", cmd)
-
-    def test_variant_build_command_is_explicit(self) -> None:
-        cmd = fw.build_cmd({
-            "mode": "variant", "variant": "harbourline", "industry": "banking", "difficulty": "easy",
-        })
-        self.assertIn("--mode", cmd)
-        self.assertIn("variant", cmd)
-        self.assertIn("--variant", cmd)
-        self.assertIn("harbourline", cmd)
-
-    def test_composed_build_requires_a_requirement_and_deploys(self) -> None:
+    def test_console_rejects_custom_composed_and_variant_builds(self) -> None:
+        for mode in ("custom", "composed", "variant"):
+            with self.assertRaises(ValueError):
+                fw.build_cmd({
+                    "mode": mode,
+                    "requirement": "Sell bicycle parts and keep rider orders private.",
+                    "variant": "harbourline",
+                })
         with self.assertRaises(ValueError):
-            fw.build_cmd({"mode": "composed"})
-        cmd = fw.build_cmd({
-            "mode": "composed",
-            "requirement": "Sell bicycle parts and keep rider orders private.",
-            "deploy": True,
-            "protocol": "http2",
-        })
-        self.assertIn("--mode", cmd)
-        self.assertIn("composed", cmd)
-        self.assertIn("--requirement", cmd)
-        self.assertIn("--deploy", cmd)
-        self.assertIn("--protocol", cmd)
-        self.assertIn("http2", cmd)
-        self.assertNotIn("--register", cmd)
-        local = fw.build_cmd({
-            "mode": "custom",
-            "requirement": "Sell bicycle parts and keep rider orders private.",
-            "vuln_class": "V05",
-        })
-        self.assertIn("--class", local)
-        self.assertIn("V05", local)
-        self.assertIn("--deploy", local)
-        planned = fw.build_cmd({
-            "mode": "custom",
-            "requirement": "Sell bicycle parts and keep rider orders private.",
-            "dry_run": True,
-        })
-        self.assertIn("--dry-run", planned)
-        self.assertIn("--deploy", planned)
-        self.assertNotIn("--agent-cmd", planned)
+            fw.build_cmd({"requirement": "Sell bicycle parts."})
+        with self.assertRaises(ValueError):
+            fw.build_cmd({"variant": "harbourline", "industry": "banking"})
 
-    def test_page_keeps_standard_as_the_default_choice(self) -> None:
+    def test_page_offers_one_generation_workflow(self) -> None:
         html = fw.render_page()
-        self.assertIn('id="mode"', html)
-        self.assertIn('value="standard"', html)
-        self.assertIn("Standard", html)
-        self.assertIn("Custom", html)
-        self.assertNotIn("Reference variant", html)
-        self.assertNotIn("Lumen Atelier", html)
-        self.assertNotIn("Family default", html)
-        self.assertNotIn("AI composed", html)
+        self.assertNotIn('id="mode"', html)
+        self.assertNotIn('id="requirement"', html)
+        self.assertNotIn(">Custom<", html)
+        self.assertNotIn("Business requirement", html)
+        self.assertNotIn('id="variant"', html)
         self.assertIn("Build &amp; deploy", html)
-        self.assertNotIn('value="composed"', html)
+        self.assertIn('id="industry"', html)
         self.assertNotIn("innerHTML", html)
 
-    def test_options_list_modes_and_reference_variants(self) -> None:
+    def test_options_do_not_offer_console_modes(self) -> None:
         options = fw.options_payload()
-        self.assertEqual([item["id"] for item in options["modes"]], ["standard", "custom"])
+        self.assertEqual(options.get("modes"), [])
         self.assertEqual(options["variants"], [])
-        self.assertTrue(options["composed_deploy"])
+        self.assertFalse(options.get("composed_deploy"))
+
+    def test_console_build_stays_local(self) -> None:
+        cmd = fw.build_cmd({"industry": "banking", "difficulty": "easy"})
+        self.assertIn("--deploy", cmd)
+        self.assertNotIn("--internet-lab", cmd)
+        self.assertNotIn("--tunnel", cmd)
 
 
 class DiversityTests(unittest.TestCase):

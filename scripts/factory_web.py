@@ -2,11 +2,12 @@
 """Local control panel (the "button") for the factory.
 
 Open it in a browser, optionally pick an industry/class/difficulty, and click Build. The machine
-then does the deterministic loop for you: pick the least-covered coverage cell -> generate a
+then does the deterministic Standard loop: pick the least-covered coverage cell -> generate a
 runnable chassis lab (everything but the vulnerability) -> run your headless coding agent
 (FACTORY_AGENT_CMD) to finish it -> verify with check_lab.py and verify_lab.py -> register ->
 stand it up locally. The local URL appears in the page; the console never opens a public
-tunnel. Unchecking "fast (chassis)" builds from scratch, which cannot be functionally
+tunnel. Custom planning stays a command-line experiment and is not offered here.
+Unchecking "fast (chassis)" builds from scratch, which cannot be functionally
 verified: the result is marked unverified and is not registered or deployed.
 
 Run:
@@ -171,12 +172,9 @@ def options_payload() -> dict:
         "classes": [{"id": c["id"], "label": f'{c["id"]} {c["family"]}'} for c in tax["classes"]],
         "industries": [{"id": i["id"], "label": i["label"]} for i in tax["industries"]],
         "difficulties": [{"id": d["id"], "label": d["id"]} for d in tax["difficulties"]],
-        "modes": [
-            {"id": "standard", "label": "Standard"},
-            {"id": "custom", "label": "Custom"},
-        ],
+        "modes": [],
         "variants": [],
-        "composed_deploy": True,
+        "composed_deploy": False,
     }
 
 
@@ -227,50 +225,15 @@ def build_cmd(options: dict) -> list[str]:
     (non-dry-run) build is asked for without FACTORY_AGENT_CMD configured."""
     workdir = options.get("workdir") or str(ROOT / "runs")
     mode = options.get("mode") or "standard"
-    if mode == "custom":
-        mode = "composed"
-    if mode not in ("standard", "variant", "composed"):
-        raise ValueError("mode must be standard, variant, composed or custom")
-    if mode == "standard" and options.get("variant"):
-        mode = "variant"
+    if mode != "standard":
+        raise ValueError("the console supports one generation workflow")
+    if options.get("requirement"):
+        raise ValueError("the console does not take a business requirement")
+    if options.get("variant"):
+        raise ValueError("the console does not take a reference variant")
     # -u so build_challenge's stage output streams to the panel live instead of block-buffering
     # behind the pipe (which can leave the Activity log stuck on "Starting…" during a build).
     cmd = [sys.executable, "-u", str(SCRIPTS / "build_challenge.py"), "--workdir", workdir]
-    if mode == "composed":
-        requirement = options.get("requirement")
-        if not isinstance(requirement, str) or not requirement.strip():
-            raise ValueError("composed mode requires a business requirement")
-        if len(requirement) > 4000:
-            raise ValueError("business requirement is too long")
-        cmd += ["--mode", "composed", "--requirement", requirement.strip()]
-        vuln_class = options.get("vuln_class") or options.get("class")
-        if vuln_class:
-            if not isinstance(vuln_class, str):
-                raise ValueError("vuln_class must be a string")
-            cmd += ["--class", vuln_class]
-        protocol = options.get("protocol")
-        if protocol is not None and protocol != "":
-            if not isinstance(protocol, str) or protocol not in VALID_PROTOCOLS:
-                raise ValueError(f"invalid protocol: {protocol!r} (must be one of {', '.join(VALID_PROTOCOLS)})")
-        if options.get("deploy", True):
-            cmd.append("--deploy")
-            if protocol and protocol != "auto":
-                cmd += ["--protocol", protocol]
-        if options.get("dry_run"):
-            cmd.append("--dry-run")
-            return cmd
-        agent = os.environ.get("FACTORY_AGENT_CMD") or fs.read_agent_env().get("FACTORY_AGENT_CMD")
-        if not agent:
-            raise ValueError("FACTORY_AGENT_CMD is not set; use Preview/dry run, or set it to your agent CLI")
-        cmd += ["--agent-cmd", agent]
-        return cmd
-    if mode == "variant":
-        variant = options.get("variant")
-        if not isinstance(variant, str) or not variant.strip():
-            raise ValueError("variant mode requires a reference variant")
-        cmd += ["--mode", "variant", "--variant", variant.strip()]
-    elif options.get("requirement"):
-        raise ValueError("standard mode does not take a business requirement")
     for flag, key in (("--industry", "industry"), ("--class", "vuln_class"), ("--difficulty", "difficulty")):
         val = options.get(key)
         if val:
@@ -1014,14 +977,11 @@ pre{background:#0a0e16;border:1px solid var(--line);border-radius:8px;padding:12
 <div class="banner off" id="status"><span class="dot"></span><span id="statustext">Checking your AI&hellip;</span></div>
 
 <div class="card">
-  <div style="margin:0 0 12px"><label for="mode">Generation</label><select id="mode"><option value="standard">Standard</option><option value="custom">Custom</option></select></div>
   <div class="row" id="challenge-fields">
     <div><label for="industry">Industry</label><select id="industry"><option value="">Auto (least covered)</option></select></div>
     <div><label for="class">Vuln class</label><select id="class"><option value="">Auto</option></select></div>
     <div><label for="difficulty">Difficulty</label><select id="difficulty"><option value="">Auto</option></select></div>
   </div>
-  <div id="composebox" class="hidden" style="margin-top:10px"><label for="requirement">Business requirement</label><textarea id="requirement" maxlength="4000" placeholder="Describe the application to plan and build."></textarea>
-  <p class="muted" id="composednote" style="margin-top:8px">Custom mode plans, validates, composes, functionally tests, and deploys the application locally.</p></div>
   <div class="controls">
     <button class="primary" id="build" type="button">Build &amp; deploy</button>
     <button class="ghost" id="preview" type="button">Preview pick</button>
@@ -1058,10 +1018,9 @@ function sel(){return{industry:$('#industry').value,class:$('#class').value,diff
 function postHeaders(){return{'Content-Type':'application/json','X-Factory-CSRF':CSRF}}
 async function fetchJson(url,opts){const r=await fetch(url,opts);let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||('Request failed ('+r.status+')'));return d}
 async function loadOpts(){try{const d=await fetchJson('api/options');opt($('#industry'),d.industries||[]);opt($('#class'),d.classes||[]);opt($('#difficulty'),d.difficulties||[])}catch(e){$('#log').textContent='Failed to load options: '+e.message}}
-function syncMode(){const mode=$('#mode').value;const custom=mode==='custom'||mode==='composed';$('#composebox').classList.toggle('hidden',!custom);$('#challenge-fields').classList.toggle('hidden',custom);$('#preview').classList.toggle('hidden',custom);$('#fast').closest('label').classList.toggle('hidden',custom);$('#build').textContent='Build & deploy';if(custom)$('#pick').textContent=''}
 async function loadCov(){try{const d=await fetchJson('api/coverage');let summary=`${d.total_labs} registered labs across ${d.total_cells} matrix cells`;if(d.multi_class_labs)summary+=`. ${d.multi_class_labs} multi-class lab${d.multi_class_labs===1?'':'s'} count once in the total and once in each covered class.`;$('#covsum').textContent=summary;const g=$('#cov');g.replaceChildren();for(const c of Object.keys(d.per_class||{})){const n=d.per_class[c];const el=document.createElement('div');el.className='cell '+(n?'some':'zero');const num=document.createElement('div');num.className='n';num.textContent=String(n);const lbl=document.createElement('div');lbl.textContent=c;el.append(num,lbl);g.appendChild(el)}}catch(e){$('#covsum').textContent='Failed to load coverage: '+e.message}}
 async function loadStatus(){try{const d=await fetchJson('api/status');const b=$('#status'),t=$('#statustext');t.replaceChildren();if(d.connected){b.className='banner on';const bold=document.createElement('b');bold.textContent=d.label||d.provider||'custom command';t.append(document.createTextNode('AI connected: '),bold,document.createTextNode(' \u2014 ready to build & deploy.'))}else{b.className='banner off';const code=document.createElement('code');code.textContent=d.setup_cmd||'scripts/factory_setup.py';t.append(document.createTextNode('No AI connected. Run '),code,document.createTextNode(' to pick your AI and sign in. Preview and dry run still work without it.'))}}catch(e){}}
-async function preview(){if($('#mode').value==='custom'||$('#mode').value==='composed'){$('#pick').textContent='';return}try{const q=new URLSearchParams(sel());const d=await fetchJson('api/plan?'+q);const s=d.selection;const p=$('#pick');p.replaceChildren();const bold=document.createElement('b');bold.textContent=s.class;p.append(document.createTextNode('Next: '),bold,document.createTextNode(` \u00b7 ${s.industry} \u00b7 ${s.difficulty}`));if(d.local_only){const badge=document.createElement('span');badge.className='badge';badge.textContent='local only (no public tunnel)';p.appendChild(badge)}}catch(e){$('#pick').textContent=e.message}}
+async function preview(){try{const q=new URLSearchParams(sel());const d=await fetchJson('api/plan?'+q);const s=d.selection;const p=$('#pick');p.replaceChildren();const bold=document.createElement('b');bold.textContent=s.class;p.append(document.createTextNode('Next: '),bold,document.createTextNode(` \u00b7 ${s.industry} \u00b7 ${s.difficulty}`));if(d.local_only){const badge=document.createElement('span');badge.className='badge';badge.textContent='local only (no public tunnel)';p.appendChild(badge)}}catch(e){$('#pick').textContent=e.message}}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function ago(t){const s=Math.max(0,Math.floor(Date.now()/1000)-t);if(s<60)return s+'s';if(s<3600)return Math.floor(s/60)+'m';return Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m'}
 function clock(t){const d=t?new Date(t*1000):new Date();return d.toLocaleTimeString([], {hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'})}
@@ -1088,7 +1047,7 @@ async function loadLabs(){if(labsInFlight){labsPending=true;return}labsInFlight=
 function scheduleLabs(){clearTimeout(labsTimer);labsTimer=setTimeout(async()=>{await loadLabs();scheduleLabs()},5000)}
 async function stopAll(){if(!confirm('Stop every running lab, including any tunnel opened from the command line?'))return;const b=$('#stopall');markBusy('__all__',1);b.disabled=true;b.textContent='Stopping\u2026';try{await fetchJson('api/labs/stop-all',{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){markBusy('__all__',-1);$('#labsnote').textContent=e.message;b.disabled=false;b.textContent='Stop all';labsKey='';return}markBusy('__all__',-1);b.textContent='Stop all';labsKey='';if(currentJob){pollGen++;clearTimeout(timer);timer=null;currentJob=null;setStopState(false,'Stop lab');resetBtn();$('#urlbox').style.display='none';logLine('all labs stopped')}loadLabs()}
 let timer=null,currentJob=null,pollGen=0;
-function resetBtn(){$('#build').disabled=false;syncMode()}
+function resetBtn(){$('#build').disabled=false;$('#build').textContent='Build & deploy'}
 function setStopState(enabled,label){const s=$('#stop');s.disabled=!enabled;s.textContent=label||'Stop lab'}
 function setLinkState(url,ready){const link=$('#urllink');link.textContent=url;if(ready){link.setAttribute('href',url);link.removeAttribute('tabindex');link.removeAttribute('aria-disabled');link.classList.remove('wait')}else{link.removeAttribute('href');link.setAttribute('tabindex','-1');link.setAttribute('aria-disabled','true');link.classList.add('wait')}}
 async function stopLab(){if(!currentJob)return;const jobId=currentJob;const prevLabel=$('#stop').textContent;setStopState(false,'Stopping\u2026');try{await fetchJson('api/build/stop?job_id='+encodeURIComponent(jobId),{method:'POST',headers:postHeaders(),body:'{}'})}catch(e){logLine('Failed to stop lab: '+e.message);setStopState(true,prevLabel);return}pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';logLine('lab stopped and torn down');currentJob=null;setStopState(false,'Stop lab');resetBtn();loadCov();preview();loadLabs()}
@@ -1107,10 +1066,9 @@ async function poll(id,since,gen){
   if(d.ready||d.probe_done||d.status!=='running'){resetBtn();if(d.status!=='running'&&!d.url){currentJob=null;setStopState(false,'Stop lab')}loadCov();preview();loadLabs();return}
   timer=setTimeout(()=>poll(id,since,gen),1000);
 }
-async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent=clock()+'  Starting\u2026';const chosen=$('#mode').value;const mode=chosen==='custom'?'composed':chosen;const custom=mode==='composed';const body=custom?{mode:mode,requirement:$('#requirement').value,dry_run:$('#dry').checked}:{...sel(),mode:mode,requirement:$('#requirement').value,dry_run:$('#dry').checked,chassis:$('#fast').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\\n':'')+e.message;resetBtn()}}
+async function build(){$('#build').disabled=true;$('#build').textContent='Building\u2026';const prevLog=$('#log').textContent;$('#log').textContent=clock()+'  Starting\u2026';const body={...sel(),dry_run:$('#dry').checked,chassis:$('#fast').checked};try{const d=await fetchJson('api/build',{method:'POST',headers:postHeaders(),body:JSON.stringify(body)});pollGen++;clearTimeout(timer);timer=null;$('#urlbox').style.display='none';currentJob=d.job_id;setStopState(true,'Cancel build');poll(d.job_id,0,pollGen)}catch(e){$('#log').textContent=(prevLog&&currentJob?prevLog+'\\n':'')+e.message;resetBtn()}}
 async function resume(){try{const d=await fetchJson('api/build/current');if(!d.job_id||currentJob)return;currentJob=d.job_id;$('#build').disabled=true;$('#log').textContent=clock()+'  Reconnected to the current build';setStopState(true,'Cancel build');poll(d.job_id,0,++pollGen)}catch(e){}}
 $('#preview').onclick=preview;$('#build').onclick=build;$('#stop').onclick=stopLab;
-$('#mode').onchange=syncMode;syncMode();
 $('#labsrefresh').onclick=loadLabs;$('#stopall').onclick=stopAll;
 loadOpts().then(preview);loadCov();loadStatus();resume();loadLabs().then(scheduleLabs);
 </script></body></html>"""

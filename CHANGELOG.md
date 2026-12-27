@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Same-day alpha stabilization
+
+- The operator console now offers one supported generation workflow: the existing verified
+  Standard chassis pipeline. The Standard/Custom selector and the Custom business-requirement
+  field are removed. Console requests for Custom, composed, or variant builds are rejected.
+- Custom planning, composition, and local deploy remain available from the command line as
+  experimental capabilities. Their source and tests are unchanged.
+- Rollback baseline: `origin/main` at `7791eeb` is unchanged. This work starts from the
+  alpha integration commit `266fcbb` and does not merge upstream PR #4.
+- Risk: one-button generation still builds only Northgate, Lumen, and Meridian. The other six
+  reference applications remain CLI-only through `--mode variant`. Authorized remote delivery
+  for external solvers is not implemented; the console still stands labs up on loopback.
+- Tests: `python3 -m unittest discover -s tests` (518 tests, 4 skipped), plus
+  `tests/test_factory_modes.py`, `tests/test_deploy_policy.py`, and `tests/test_planning.py`.
+
 ### Security and reliability (internal alpha remediation)
 
 - Compose (expert) and non-chassis builds are reported **unverified** (exit status 3,
