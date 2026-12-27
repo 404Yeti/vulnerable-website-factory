@@ -8,7 +8,8 @@
 #   3. runs your configured headless coding agent to finish the lab from that prompt,
 #   4. verifies it with check_lab.py + verify_lab.py (or compose/artifact checks),
 #   5. appends the registry row, and
-#   6. stands it up on a Cloudflare quick tunnel and prints the public URL.
+#   6. stands it up locally. A public tunnel opens only with --internet-lab and
+#      a complete authorization record.
 #
 # There is no typing about WHAT to build: the matrix decides. The only thing you configure once
 # is WHICH coding agent does the build (via scripts/factory_setup.py or FACTORY_AGENT_CMD).
@@ -26,8 +27,13 @@
 #   --difficulty D            Bias the pick to a difficulty (easy|medium|hard|expert)
 #   --workdir DIR             Where the lab is built (default: ./runs)
 #   --protocol P              cloudflared transport (quic|http2|auto; default: auto). Use http2 where UDP is blocked.
-#   --allow-public-local-only Allow opening a public tunnel even for local_only classes (SSRF/CMDi/Upload)
-#   --no-deploy               Build + verify + register, but do not open a tunnel
+#   --allow-public-local-only Rejected. Local-only classes cannot open a public tunnel.
+#   --internet-lab            Request a public tunnel after local stand-up; requires authorization
+#   --owner NAME              internet_lab owner
+#   --authorization-ref REF   Owner authorization reference
+#   --ttl-seconds N           internet_lab TTL in seconds
+#   --access-gate GATE        Quick tunnels require none_short_ttl
+#   --no-deploy               Build + verify + register, but do not stand the lab up
 #   --no-register             Do not append the registry row
 #   --no-chassis              Build single-container labs from scratch instead of on the chassis
 #   --dry-run                 Plan only: pick the cell and write the prompt, then stop (no agent, no build)
@@ -35,7 +41,7 @@
 #
 # Examples:
 #   export FACTORY_AGENT_CMD='cursor-agent -p "$(cat {prompt_file})" --force'
-#   scripts/factory-build.sh                       # build + deploy the next lab, hands-off
+#   scripts/factory-build.sh                       # build + stand up the next lab locally
 #   scripts/factory-build.sh --industry banking    # same, but bias to banking
 #   scripts/factory-build.sh --dry-run             # just show what it would build
 set -euo pipefail
@@ -43,7 +49,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PY="${PYTHON:-python3}"
 die() { printf 'error: %b\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 WORKDIR="$HERE/../runs"
 PROTOCOL="auto"
@@ -51,6 +57,11 @@ DRY_RUN=0
 DO_DEPLOY=1
 DO_REGISTER=1
 ALLOW_PUBLIC_LOCAL_ONLY=0
+INTERNET_LAB=0
+OWNER=""
+AUTH_REF=""
+TTL_SECONDS=""
+ACCESS_GATE=""
 NO_CHASSIS=0
 PASS=()  # selection filters forwarded to the orchestrator
 
@@ -62,6 +73,11 @@ while [ $# -gt 0 ]; do
     --workdir) [ $# -ge 2 ] || die "--workdir requires a value"; WORKDIR="$2"; shift 2 ;;
     --protocol) [ $# -ge 2 ] || die "--protocol requires a value"; PROTOCOL="$2"; shift 2 ;;
     --allow-public-local-only) ALLOW_PUBLIC_LOCAL_ONLY=1; shift ;;
+    --internet-lab) INTERNET_LAB=1; shift ;;
+    --owner) [ $# -ge 2 ] || die "--owner requires a value"; OWNER="$2"; shift 2 ;;
+    --authorization-ref) [ $# -ge 2 ] || die "--authorization-ref requires a value"; AUTH_REF="$2"; shift 2 ;;
+    --ttl-seconds) [ $# -ge 2 ] || die "--ttl-seconds requires a value"; TTL_SECONDS="$2"; shift 2 ;;
+    --access-gate) [ $# -ge 2 ] || die "--access-gate requires a value"; ACCESS_GATE="$2"; shift 2 ;;
     --no-deploy) DO_DEPLOY=0; shift ;;
     --no-register) DO_REGISTER=0; shift ;;
     --no-chassis) NO_CHASSIS=1; shift ;;
@@ -91,6 +107,11 @@ fi
 ARGS+=(--protocol "$PROTOCOL")
 [ "$DO_REGISTER" -eq 1 ] && ARGS+=(--register)
 [ "$DO_DEPLOY" -eq 1 ] && ARGS+=(--deploy)
+[ "$INTERNET_LAB" -eq 1 ] && ARGS+=(--internet-lab)
+[ -n "$OWNER" ] && ARGS+=(--owner "$OWNER")
+[ -n "$AUTH_REF" ] && ARGS+=(--authorization-ref "$AUTH_REF")
+[ -n "$TTL_SECONDS" ] && ARGS+=(--ttl-seconds "$TTL_SECONDS")
+[ -n "$ACCESS_GATE" ] && ARGS+=(--access-gate "$ACCESS_GATE")
 [ "$ALLOW_PUBLIC_LOCAL_ONLY" -eq 1 ] && ARGS+=(--allow-public-local-only)
 
 exec "$PY" "$HERE/build_challenge.py" "${ARGS[@]}"

@@ -32,6 +32,10 @@ if str(SCRIPTS) not in sys.path:
 import chassis  # noqa: E402
 
 SCAFFOLD = ROOT / "assets" / "chassis" / "scaffold"
+BANKING = ROOT / "assets" / "chassis" / "banking"
+ECOMMERCE = ROOT / "assets" / "chassis" / "ecommerce"
+HEALTHCARE = ROOT / "assets" / "chassis" / "healthcare"
+FAMILIES = ROOT / "assets" / "chassis" / "families.json"
 TAXONOMY = ROOT / "coverage" / "taxonomy.json"
 
 STATUSES = {
@@ -221,8 +225,10 @@ def context(
     (fa_t, fa_b), (fb_t, fb_b) = prof["features"]
     if vuln_class == "V04":
         record_read = "slots.recordRead(db, id, req.session.user.orgId)"
+        statement_read = "return slots.recordRead(db, id, orgId);"
     else:
         record_read = f"db.prepare(`SELECT * FROM {table} WHERE id = ? AND org_id = ?`).get(id, req.session.user.orgId)"
+        statement_read = "return db.prepare('SELECT * FROM statements WHERE id = ? AND org_id = ?').get(id, orgId);"
     if vuln_class == "V10":
         decoy = "<FILL_DECOY_ENDPOINT_AND_EXPECTED_RESPONSE>"
     else:
@@ -251,7 +257,8 @@ def context(
         "sensitive_amount": str(s_amount),
         "sensitive_notes": s_notes, "sensitive_notes_js": _js(s_notes),
         "first_status": first, "mid_status": mid, "last_status": last, "held_status": held,
-        "record_read": record_read, "decoy": decoy, "slot_file": slot, "slot_id": slot.replace("-", "."),
+        "record_read": record_read, "statement_read": statement_read, "decoy": decoy,
+        "slot_file": slot, "slot_id": slot.replace("-", "."),
         "class_id": cls["id"], "class_family": cls["family"], "cwe": cls["cwe"],
         "difficulty": difficulty, "industry_label": ind["label"],
         "chassis_image": image, "chassis_name": image.split(":")[0],
@@ -283,6 +290,115 @@ def secure_slot_stub(ctx: dict[str, str]) -> str:
     )
 
 
+BANKING_VARIANTS = {
+    "northgate": {
+        "product": "Northgate",
+        "tagline": "Business banking for growing teams",
+        "layout": "rail",
+        "nav": "rail",
+        "typography": "institutional",
+        "density": "compact",
+        "personality": "reserved",
+        "home": "/overview",
+        "headline": "Business accounts for teams that close the books every week.",
+    },
+    "harbourline": {
+        "product": "Harbourline",
+        "tagline": "Payments desk for trading companies",
+        "layout": "top",
+        "nav": "top",
+        "typography": "grotesk",
+        "density": "comfortable",
+        "personality": "open",
+        "home": "/payments",
+        "headline": "Send, track and reconcile supplier payments from one desk.",
+    },
+    "marrow": {
+        "product": "Marrow Commercial",
+        "tagline": "Facilities and drawdowns for established firms",
+        "layout": "mast",
+        "nav": "mast",
+        "typography": "ledger",
+        "density": "dense",
+        "personality": "formal",
+        "home": "/facilities",
+        "headline": "See every facility, draw what you need, and keep the ledger straight.",
+    },
+}
+
+ECOMMERCE_VARIANTS = {
+    "lumen": {
+        "product": "Lumen Atelier",
+        "tagline": "Cloth, clay and quiet rooms",
+        "layout": "storefront",
+        "nav": "storefront",
+        "typography": "editorial",
+        "density": "comfortable",
+        "personality": "atelier",
+        "home": "/shop",
+        "headline": "A considered collection for the rooms you actually use.",
+    },
+    "keel": {
+        "product": "Keel Trade",
+        "tagline": "Case prices for working kitchens",
+        "layout": "trade",
+        "nav": "trade",
+        "typography": "industrial",
+        "density": "compact",
+        "personality": "trade",
+        "home": "/catalog",
+        "headline": "Order by the case, confirm the purchase order, and keep the invoice.",
+    },
+    "folio": {
+        "product": "Folio Market",
+        "tagline": "Files for the shelf you keep",
+        "layout": "gallery",
+        "nav": "gallery",
+        "typography": "library",
+        "density": "gallery",
+        "personality": "library",
+        "home": "/discover",
+        "headline": "License a title, keep it in your library, and download it again.",
+    },
+}
+
+HEALTHCARE_VARIANTS = {
+    "meridian": {
+        "product": "Meridian Health",
+        "tagline": "Visits, records and bills for one patient",
+        "layout": "portal",
+        "nav": "portal",
+        "typography": "clinical",
+        "density": "comfortable",
+        "personality": "welcoming",
+        "home": "/appointments",
+        "headline": "Book a visit, read the record, and see the bill that belongs to it.",
+    },
+    "aster": {
+        "product": "Aster Clinical",
+        "tagline": "A clinic desk for patients, schedules and referrals",
+        "layout": "clinic",
+        "nav": "rail",
+        "typography": "compact",
+        "density": "dense",
+        "personality": "clinical",
+        "home": "/patients",
+        "headline": "Find the patient, keep the schedule, and move the referral.",
+    },
+    "helix": {
+        "product": "Helix Diagnostics",
+        "tagline": "Laboratory orders from collection to report",
+        "layout": "lab",
+        "nav": "ops",
+        "typography": "operational",
+        "density": "compact",
+        "personality": "operational",
+        "home": "/lab-orders",
+        "headline": "Track the specimen, store the result, and release the report.",
+    },
+}
+
+
 def generate(
     out: Path,
     vuln_class: str,
@@ -291,6 +407,7 @@ def generate(
     *,
     product: str | None = None,
     force: bool = False,
+    variant: str | None = None,
     taxonomy_path: Path | None = None,
 ) -> list[Path]:
     slug = out.name
@@ -304,7 +421,52 @@ def generate(
         lab_path = out.resolve().relative_to(ROOT).as_posix()
     except ValueError:
         lab_path = str(out.resolve())
-    ctx = context(vuln_class, industry, difficulty, slug, lab_path, product, taxonomy_path=taxonomy_path)
+    ctx = context(
+        vuln_class, industry, difficulty, slug, lab_path, product, taxonomy_path=taxonomy_path,
+    )
+    if industry == "banking":
+        chosen = variant or "northgate"
+        if chosen not in BANKING_VARIANTS:
+            raise ValueError(f"unknown banking variant {chosen!r}")
+        profile = BANKING_VARIANTS[chosen]
+    elif industry == "ecommerce":
+        chosen = variant or "lumen"
+        if chosen not in ECOMMERCE_VARIANTS:
+            raise ValueError(f"unknown ecommerce variant {chosen!r}")
+        profile = ECOMMERCE_VARIANTS[chosen]
+    elif industry == "healthcare":
+        chosen = variant or "meridian"
+        if chosen not in HEALTHCARE_VARIANTS:
+            raise ValueError(f"unknown healthcare variant {chosen!r}")
+        profile = HEALTHCARE_VARIANTS[chosen]
+    elif variant:
+        raise ValueError(f"variant {variant!r} is only used for banking, ecommerce and healthcare")
+    else:
+        profile = None
+        chosen = None
+    if profile is not None:
+        if product is None:
+            product_name = profile["product"]
+            ctx["product"] = product_name
+            ctx["product_js"] = _js(product_name)
+            ctx["cookie"] = (
+                re.sub(r"[^a-z0-9]", "", product_name.lower())
+                or re.sub(r"[^a-z0-9]", "", slug)
+                or "app"
+            ) + ".sid"
+            internal_org = f"{product_name} Internal"
+            ctx["internal_org"] = internal_org
+            ctx["internal_org_js"] = _js(internal_org)
+        ctx["tagline"] = profile["tagline"]
+        ctx["tagline_js"] = _js(profile["tagline"])
+        ctx["variant"] = chosen
+        ctx["layout"] = profile["layout"]
+        ctx["nav_style"] = profile["nav"]
+        ctx["typography"] = profile["typography"]
+        ctx["density"] = profile["density"]
+        ctx["personality"] = profile["personality"]
+        ctx["home"] = profile["home"]
+        ctx["headline"] = profile["headline"]
     slots_dir = out / "src" / "slots"
     if force and slots_dir.is_dir():
         for stale in slots_dir.glob("*.js"):
@@ -318,6 +480,14 @@ def generate(
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(render(src.read_text(encoding="utf-8"), ctx), encoding="utf-8")
         written.append(dest)
+    if industry == "banking":
+        written.extend(_apply_overlay(out, ctx, BANKING))
+    elif industry == "ecommerce":
+        written.extend(_apply_overlay(out, ctx, ECOMMERCE))
+    elif industry == "healthcare":
+        written.extend(_apply_overlay(out, ctx, HEALTHCARE))
+    if industry in {"banking", "ecommerce", "healthcare"}:
+        _adapt_family_oracle(out / "oracle" / "oracle.py")
     (out / "oracle" / "oracle.py").chmod(0o755)
     slot = slots_dir / f"{ctx['slot_file']}.secure.js"
     slot.parent.mkdir(parents=True, exist_ok=True)
@@ -334,7 +504,241 @@ def generate(
         meta_data["taxonomy"] = str(taxonomy_path.resolve())
     meta.write_text(json.dumps(meta_data, indent=2) + "\n", encoding="utf-8")
     written.append(meta)
+    if industry == "banking":
+        spec_path = out / "artifacts" / "app-spec.json"
+        spec_path.write_text(json.dumps(_banking_spec(vuln_class, difficulty, ctx), indent=2) + "\n", encoding="utf-8")
+        written.append(spec_path)
+    elif industry == "ecommerce":
+        spec_path = out / "artifacts" / "app-spec.json"
+        spec_path.write_text(json.dumps(_ecommerce_spec(vuln_class, difficulty, ctx), indent=2) + "\n", encoding="utf-8")
+        written.append(spec_path)
+    elif industry == "healthcare":
+        spec_path = out / "artifacts" / "app-spec.json"
+        spec_path.write_text(json.dumps(_healthcare_spec(vuln_class, difficulty, ctx), indent=2) + "\n", encoding="utf-8")
+        written.append(spec_path)
     return written
+
+
+_SCAFFOLD_CREATE_CHECKS = '''\
+        s_create, h_create, created_dash = player.request(
+            "POST", ROUTE, {"title": "Oracle Item", "amount": "12.50", "notes": "check"},
+        )
+        match = re.search(rf'href="{re.escape(ROUTE)}/(\\d+)"', created_dash)
+        own_id = int(match.group(1)) if match else 0
+        check("player can create a record above the reserved id",
+              s_create == 200 and own_id > RESERVED_ID and f"#{RESERVED_ID} " not in created_dash
+              and not leaks(args.flag, created_dash, json.dumps(h_create)))
+        if own_id > RESERVED_ID:
+            s_own, h_own, own_body = player.request("GET", f"{ROUTE}/{own_id}")
+            check("player can read own created record",
+                  s_own == 200 and "Oracle Item" in own_body and not leaks(args.flag, own_body, json.dumps(h_own)))
+        else:
+            check("player can read own created record", False)
+'''
+
+_FAMILY_OWN_RECORD_CHECKS = '''\
+        list_status, list_headers, listing = player.request("GET", "/dashboard")
+        match = re.search(rf'href="{re.escape(ROUTE)}/(\\d+)"', listing)
+        if not match:
+            list_status, list_headers, listing = player.request("GET", ROUTE)
+            match = re.search(rf'href="{re.escape(ROUTE)}/(\\d+)"', listing)
+        own_id = int(match.group(1)) if match else 0
+        check("player can open an existing own record",
+              list_status == 200 and own_id > RESERVED_ID and f"#{RESERVED_ID} " not in listing
+              and not leaks(args.flag, listing, json.dumps(list_headers)))
+        if own_id > RESERVED_ID:
+            s_own, h_own, own_body = player.request("GET", f"{ROUTE}/{own_id}")
+            check("player can read own record",
+                  s_own == 200 and not leaks(args.flag, own_body, json.dumps(h_own)))
+        else:
+            check("player can read own record", False)
+'''
+
+
+def _adapt_family_oracle(path: Path) -> None:
+    """Keep upstream oracle security checks, without the scaffold-only record creation step.
+
+    Family applications seed the player's own records and do not expose the scaffold create form.
+    """
+    text = path.read_text(encoding="utf-8")
+    if _SCAFFOLD_CREATE_CHECKS not in text:
+        raise ValueError(f"family oracle is missing the scaffold record checks: {path}")
+    path.write_text(text.replace(_SCAFFOLD_CREATE_CHECKS, _FAMILY_OWN_RECORD_CHECKS, 1), encoding="utf-8")
+
+
+def _apply_overlay(out: Path, ctx: dict[str, str], source: Path) -> list[Path]:
+    written: list[Path] = []
+    for src in sorted(source.rglob("*")):
+        if not src.is_file():
+            continue
+        dest = out / src.relative_to(source)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(render(src.read_text(encoding="utf-8"), ctx), encoding="utf-8")
+        written.append(dest)
+    return written
+
+
+def _apply_banking(out: Path, ctx: dict[str, str]) -> list[Path]:
+    return _apply_overlay(out, ctx, BANKING)
+
+
+def _banking_spec(vuln_class: str, difficulty: str, ctx: dict[str, str]) -> dict:
+    profile = BANKING_VARIANTS[ctx["variant"]]
+    return {
+        "company": ctx["product"],
+        "product": ctx["product"],
+        "industry": "banking",
+        "family": "banking",
+        "variant": ctx["variant"],
+        "branding": {
+            "layout": profile["layout"],
+            "nav": profile["nav"],
+            "typography": profile["typography"],
+            "density": profile["density"],
+            "personality": profile["personality"],
+        },
+        "fidelity": {
+            "home": profile["home"],
+            "pages": [
+                "/overview", "/accounts", "/payees", "/transfers", "/statements",
+                "/activity", "/notifications", "/settings", "/reports",
+                *(["/payments"] if profile["home"] == "/payments" else []),
+                *(["/facilities"] if profile["home"] == "/facilities" else []),
+            ],
+            "workflows": [
+                "Add a payee, prepare a transfer, confirm it, and see the balance and activity change",
+                "Search and filter accounts, open one account, and read its ledger",
+                "Change workspace settings and see the display name on the overview",
+            ],
+            "modules": [
+                "accounts", "payees", "transfers", "statements", "search", "filter",
+                "pagination", "settings", "activity", "notifications",
+            ],
+            "min_records": 100,
+        },
+        "challenge": {"class": vuln_class, "difficulty": difficulty, "slot": ctx["slot_id"]},
+    }
+
+
+def _ecommerce_spec(vuln_class: str, difficulty: str, ctx: dict[str, str]) -> dict:
+    profile = ECOMMERCE_VARIANTS[ctx["variant"]]
+    pages = {
+        "lumen": ["/shop", "/wishlist", "/cart", "/checkout", "/orders", "/reports", "/settings", "/dashboard"],
+        "keel": ["/catalog", "/cart", "/checkout", "/purchase-orders", "/orders", "/reports", "/settings", "/dashboard"],
+        "folio": ["/discover", "/library", "/cart", "/checkout", "/downloads", "/reports", "/settings", "/dashboard"],
+    }
+    workflows = {
+        "lumen": [
+            "Search the collection, open a piece, choose a variant, and add it to the cart",
+            "Save a piece to the wishlist and see it listed",
+            "Check out and see the order total match the cart",
+        ],
+        "keel": [
+            "Search the trade catalog and reject a quantity below the case minimum",
+            "Add a case quantity, submit a purchase order, and confirm it",
+            "Open the invoice and see the same total",
+        ],
+        "folio": [
+            "Search the catalog, license an available title, and find it in the library",
+            "Download the title and see the download recorded",
+            "Save account details and see the display name on the overview",
+        ],
+    }
+    modules = {
+        "lumen": ["catalog", "search", "filter", "pagination", "variants", "inventory", "wishlist", "cart", "checkout", "orders", "settings", "reports"],
+        "keel": ["catalog", "search", "filter", "pagination", "bulk-pricing", "moq", "cart", "checkout", "purchase-orders", "orders", "settings", "reports"],
+        "folio": ["catalog", "search", "filter", "pagination", "cart", "checkout", "library", "licenses", "downloads", "settings", "reports"],
+    }
+    return {
+        "company": ctx["product"],
+        "product": ctx["product"],
+        "industry": "ecommerce",
+        "family": "ecommerce",
+        "variant": ctx["variant"],
+        "branding": {
+            "layout": profile["layout"],
+            "nav": profile["nav"],
+            "typography": profile["typography"],
+            "density": profile["density"],
+            "personality": profile["personality"],
+        },
+        "fidelity": {
+            "home": profile["home"],
+            "pages": pages[ctx["variant"]],
+            "workflows": workflows[ctx["variant"]],
+            "modules": modules[ctx["variant"]],
+            "min_products": 36,
+        },
+        "challenge": {"class": vuln_class, "difficulty": difficulty, "slot": ctx["slot_id"]},
+    }
+
+
+def _healthcare_spec(vuln_class: str, difficulty: str, ctx: dict[str, str]) -> dict:
+    profile = HEALTHCARE_VARIANTS[ctx["variant"]]
+    pages = {
+        "meridian": [
+            "/appointments", "/visit-notes", "/documents", "/prescriptions", "/billing",
+            "/notifications", "/activity", "/reports", "/settings", "/dashboard",
+        ],
+        "aster": [
+            "/patients", "/schedule", "/departments", "/visit-notes", "/referrals",
+            "/appointments", "/activity", "/reports", "/settings", "/dashboard",
+        ],
+        "helix": [
+            "/lab-orders", "/specimens", "/results", "/reports", "/activity",
+            "/settings", "/dashboard", "/visit-notes",
+        ],
+    }
+    workflows = {
+        "meridian": [
+            "Book an open appointment, refuse a second booking of that time, then cancel or reschedule",
+            "Download a stored document and see the download recorded",
+            "Save account details and see the display name on the overview",
+        ],
+        "aster": [
+            "Search and filter the patient directory and open page 2",
+            "File a referral and refuse an invalid status change",
+            "Book a visit and see the schedule follow the stored appointment",
+        ],
+        "helix": [
+            "Search and filter laboratory orders and open page 2",
+            "Advance a specimen and refuse an invalid status change",
+            "Release a report and see the activity history record the workflow",
+        ],
+    }
+    modules = {
+        "meridian": ["appointments", "scheduling", "records", "documents", "prescriptions", "billing", "notifications", "settings", "activity", "reports"],
+        "aster": ["patients", "search", "filter", "pagination", "schedule", "departments", "records", "referrals", "appointments", "reports", "activity"],
+        "helix": ["lab-orders", "search", "filter", "pagination", "specimens", "results", "reports", "activity", "settings"],
+    }
+    return {
+        "company": ctx["product"],
+        "product": ctx["product"],
+        "industry": "healthcare",
+        "family": "healthcare",
+        "variant": ctx["variant"],
+        "branding": {
+            "layout": profile["layout"],
+            "nav": profile["nav"],
+            "typography": profile["typography"],
+            "density": profile["density"],
+            "personality": profile["personality"],
+        },
+        "fidelity": {
+            "home": profile["home"],
+            "pages": pages[ctx["variant"]],
+            "workflows": workflows[ctx["variant"]],
+            "modules": modules[ctx["variant"]],
+            "min_records": 24,
+        },
+        "challenge": {"class": vuln_class, "difficulty": difficulty, "slot": ctx["slot_id"]},
+    }
+
+
+def _validation_python() -> str:
+    import build_challenge
+
+    return build_challenge.fidelity_python()
 
 
 def agent_prompt(lab: Path, *, taxonomy_path: Path | None = None) -> str:
@@ -349,7 +753,8 @@ def agent_prompt(lab: Path, *, taxonomy_path: Path | None = None) -> str:
     camel = slot.split("-")[0] + "".join(p.capitalize() for p in slot.split("-")[1:])
     lab_abs = lab.resolve()
     rules = (
-        "RULES: do not edit Dockerfile or .dockerignore; no comments, names or strings in shipped files may "
+        "RULES: Do not edit Dockerfile, .dockerignore, the chassis, isolation, deployment or the validation "
+        "scripts. No comments, names or strings in shipped files may "
         "hint at the weakness; never write a flag value anywhere; add no npm dependencies."
     )
     if cls.get("local_only"):
@@ -388,18 +793,37 @@ def agent_prompt(lab: Path, *, taxonomy_path: Path | None = None) -> str:
         f"implementation with the SAME signature. Call it from src/app.js as slots.{camel}(...). Design "
         f"the feature so the {cls['family']} weakness is the only way to reach the flag, at {meta['difficulty']} "
         "difficulty. Everything outside the vulnerable variant stays safe.",
-        "2. Product: make it a believable product. Rewrite the landing copy, the dashboard and styles for the "
-        "story, and add the page or panel the feature lives in (src/views, public/styles.css). Keep the theme.",
+        *(
+            [
+                "2. Product: this lab is already a complete "
+                + (
+                    "banking" if meta["industry"] == "banking"
+                    else "ecommerce" if meta["industry"] == "ecommerce"
+                    else "healthcare"
+                )
+                + " product. Keep the pages, workflows and "
+                "design family. Change src/app.js only to call the slot.",
+            ]
+            if meta["industry"] in {"banking", "ecommerce", "healthcare"} else
+            [
+                "2. Product: make it a believable product. Rewrite the landing copy, the dashboard and styles for the "
+                "story, and add the page or panel the feature lives in (src/views, public/styles.css). Keep the theme.",
+            ]
+        ),
         "3. Oracle: implement exploit() in oracle/oracle.py. On expect=vulnerable it must recover the flag; "
         "on expect=blocked the same requests must recover nothing.",
         "4. Lab card: fill every <FILL_...> field in docs/lab-card.md.",
         "",
         rules,
         "",
-        "DONE WHEN both pass (run them and fix until they do):",
-        f"  python3 {ROOT / 'scripts' / 'check_lab.py'} {lab_abs}",
-        f"  python3 {ROOT / 'scripts' / 'verify_lab.py'} {lab_abs}",
-        "Report the two results briefly.",
+        "DONE WHEN the lab files are in place. The factory runs the mandatory gates with its configured "
+        f"validation Python ({_validation_python()}): check_lab.py and verify_lab.py"
+        + (
+            ", then check_fidelity.py"
+            if meta["industry"] in {"banking", "ecommerce", "healthcare"} else ""
+        )
+        + ". Do not rerun those gates and do not create a temporary Python environment.",
+        "Report the files you changed.",
     ]
     return "\n".join(lines)
 
@@ -413,7 +837,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--product", help="override the product name")
     ap.add_argument("--taxonomy", type=Path, help="optional custom taxonomy JSON path")
     ap.add_argument("--force", action="store_true", help="overwrite a non-empty folder")
+    ap.add_argument("--banking-variant", choices=sorted(BANKING_VARIANTS),
+                    help="banking layout variant: northgate, harbourline or marrow")
+    ap.add_argument("--ecommerce-variant", choices=sorted(ECOMMERCE_VARIANTS),
+                    help="ecommerce variant: lumen, keel or folio")
+    ap.add_argument("--healthcare-variant", choices=sorted(HEALTHCARE_VARIANTS),
+                    help="healthcare variant: meridian, aster or helix")
     args = ap.parse_args(argv)
+    chosen = [flag for flag in (args.banking_variant, args.ecommerce_variant, args.healthcare_variant) if flag]
+    if len(chosen) > 1:
+        print("error: choose only one of --banking-variant, --ecommerce-variant or --healthcare-variant", file=sys.stderr)
+        return 2
     try:
         files = generate(
             args.out,
@@ -422,6 +856,7 @@ def main(argv: list[str] | None = None) -> int:
             args.difficulty,
             product=args.product,
             force=args.force,
+            variant=args.banking_variant or args.ecommerce_variant or args.healthcare_variant,
             taxonomy_path=args.taxonomy,
         )
     except (ValueError, KeyError, FileExistsError) as exc:

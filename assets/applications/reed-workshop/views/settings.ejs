@@ -1,0 +1,13 @@
+<%- include('partials/head', { title: 'Account' }) %>
+<p class="workshop-kicker">Account</p>
+<h1>Account settings</h1>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<form class="workshop-form" method="post" action="/settings">
+  <label for="display_name">Display name</label>
+  <input class="input" id="display_name" name="display_name" maxlength="80" value="<%= profile.display_name %>" required>
+  <label for="phone">Phone</label>
+  <input class="input" id="phone" name="phone" maxlength="40" value="<%= profile.phone %>">
+  <p>Contact email <%= profile.contact_email %></p>
+  <button class="btn btn--primary" type="submit">Save account</button>
+</form>
+<%- include('partials/foot') %>

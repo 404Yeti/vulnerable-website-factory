@@ -1,0 +1,26 @@
+<%- include('partials/head', { title: 'Checkout' }) %>
+<h1>Simulated checkout</h1>
+<p class="shop-kicker">No payment is taken. Confirming writes an order for this account.</p>
+<% if (notice) { %><p class="shop-note"><%= notice %></p><% } %>
+<table class="shop-table">
+  <thead><tr><th>Item</th><th class="numeric">Qty</th><th class="numeric">Line</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><%= row.name %><% if (row.variant_label) { %> · <%= row.variant_label %><% } %></td>
+        <td class="numeric"><%= row.qty %></td>
+        <td class="numeric"><%= money(row.line_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<p class="shop-price">Total <%= total %></p>
+<form class="shop-form" method="post" action="/checkout">
+  <% if (brand.variant === 'keel') { %>
+    <label>Purchase order number <input name="po_number" required maxlength="40" value="PO-<%= prefs.display_name.slice(0, 8) %>"></label>
+  <% } else { %>
+    <label>Recipient <input name="recipient" required maxlength="80" value="<%= prefs.display_name %>"></label>
+  <% } %>
+  <button class="btn btn--primary" type="submit">Place order</button>
+</form>
+<%- include('partials/foot') %>

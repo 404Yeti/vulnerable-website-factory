@@ -1,0 +1,36 @@
+<%- include('partials/head', { title: brand.tagline }) %>
+<% if (brand.variant === 'aster') { %>
+<section class="care-hero">
+  <p class="care-kicker">Clinic desk</p>
+  <h1>Patients, schedules and referrals in one workspace</h1>
+  <p>Aster Clinical keeps the directory, the clinician board and the referral queue on the same stored records.</p>
+  <img src="/media/aster-banner.svg" alt="">
+  <div class="cluster">
+    <a class="btn btn--primary" href="/register">Open a clinic desk</a>
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+  </div>
+</section>
+<% } else if (brand.variant === 'helix') { %>
+<section class="care-hero">
+  <p class="care-kicker">Laboratory desk</p>
+  <h1>Orders, specimens and released reports</h1>
+  <p>Helix Diagnostics tracks each synthetic order from collection through the released report.</p>
+  <img src="/media/helix-banner.svg" alt="">
+  <div class="cluster">
+    <a class="btn btn--primary" href="/register">Open a laboratory desk</a>
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+  </div>
+</section>
+<% } else { %>
+<section class="care-hero">
+  <p class="care-kicker">Your visits</p>
+  <h1>Appointments, records and bills in one place</h1>
+  <p>Meridian Health is a patient portal. Book a visit, read the stored record, and see the simulated bill that belongs to it.</p>
+  <img src="/media/meridian-banner.svg" alt="">
+  <div class="cluster">
+    <a class="btn btn--primary" href="/register">Create a patient account</a>
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+  </div>
+</section>
+<% } %>
+<%- include('partials/foot') %>

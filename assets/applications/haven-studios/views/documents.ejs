@@ -1,0 +1,14 @@
+<%- include('partials/head', { title: 'Papers' }) %>
+<p class="studio-kicker">Papers</p>
+<h1>Member papers</h1>
+<% if (!rows.length) { %>
+  <p class="studio-empty">No papers on this account.</p>
+<% } else { %>
+  <% rows.forEach(function (row) { %>
+    <article class="studio-card">
+      <p><a href="/documents/<%= row.id %>"><%= row.title %></a></p>
+      <p><%= row.reference %> · <%= row.issued_at %></p>
+    </article>
+  <% }) %>
+<% } %>
+<%- include('partials/foot') %>

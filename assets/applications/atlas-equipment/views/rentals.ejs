@@ -1,0 +1,41 @@
+<%- include('partials/head', { title: 'Rentals' }) %>
+<p class="yard-kicker">Rentals</p>
+<h1>Rental records</h1>
+<p>Open a rental from an active unit window, then move it through dispatch.</p>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (!reservations.length) { %>
+  <p class="yard-empty">Reserve a unit window before opening a rental.</p>
+<% } else { %>
+  <form class="yard-form" method="post" action="/rentals">
+    <label for="title">Rental title</label>
+    <input class="input" id="title" name="title" maxlength="80" required>
+    <label for="reservation_id">Reservation</label>
+    <select class="input" id="reservation_id" name="reservation_id" required>
+      <% reservations.forEach(function (row) { %>
+        <option value="<%= row.id %>"><%= row.reference %></option>
+      <% }) %>
+    </select>
+    <label for="notes">Dispatch notes</label>
+    <input class="input" id="notes" name="notes" maxlength="240">
+    <button class="btn btn--primary" type="submit">Open rental</button>
+  </form>
+<% } %>
+<% if (!rows.length) { %>
+  <p class="yard-empty">No rentals on this account.</p>
+<% } else { %>
+  <div class="table-wrap">
+    <table class="yard-table">
+      <thead><tr><th>Rental</th><th>Status</th><th>Opened</th></tr></thead>
+      <tbody>
+        <% rows.forEach(function (row) { %>
+          <tr>
+            <td><a href="/rentals/<%= row.id %>"><%= row.title %></a></td>
+            <td><%= row.status %></td>
+            <td><%= row.opened_at %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+<% } %>
+<%- include('partials/foot') %>

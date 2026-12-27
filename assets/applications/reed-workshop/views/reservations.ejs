@@ -1,0 +1,46 @@
+<%- include('partials/head', { title: 'Bench reservations' }) %>
+<p class="workshop-kicker">Benches</p>
+<h1>Reserve a bench</h1>
+<p>A bench time stays closed while a reservation is active. Cancelling releases the time.</p>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (!open.length) { %>
+  <p class="workshop-empty">No open bench times remain.</p>
+<% } else { %>
+  <form class="workshop-form" method="post" action="/reservations">
+    <label for="slot_id">Open bench time</label>
+    <select class="input" id="slot_id" name="slot_id" required>
+      <% open.forEach(function (slot) { %>
+        <option value="<%= slot.id %>"><%= slot.name %> · <%= slot.starts_at %> to <%= slot.ends_at %> · <%= slot.location %></option>
+      <% }) %>
+    </select>
+    <label for="notes">Notes</label>
+    <input class="input" id="notes" name="notes" maxlength="160" placeholder="Project or setup notes">
+    <button class="btn btn--primary" type="submit">Reserve bench</button>
+  </form>
+<% } %>
+<h2>Your reservations</h2>
+<% if (!mine.length) { %>
+  <p class="workshop-empty">You have no bench reservations.</p>
+<% } else { %>
+  <div class="table-wrap">
+    <table class="workshop-table">
+      <thead><tr><th>Reference</th><th>Bench</th><th>Starts</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        <% mine.forEach(function (row) { %>
+          <tr>
+            <td><%= row.reference %></td>
+            <td><%= row.name %></td>
+            <td><%= row.starts_at %></td>
+            <td><%= row.status %></td>
+            <td>
+              <% if (row.status === 'reserved') { %>
+                <form method="post" action="/reservations/<%= row.id %>/cancel"><button class="btn btn--ghost" type="submit">Cancel</button></form>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+<% } %>
+<%- include('partials/foot') %>

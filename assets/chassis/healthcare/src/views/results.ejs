@@ -1,0 +1,18 @@
+<%- include('partials/head', { title: 'Results' }) %>
+<h1>Results</h1>
+<p class="care-kicker">Values are synthetic and stored with the laboratory order.</p>
+<table class="care-table">
+  <thead><tr><th>Order</th><th>Analyte</th><th>Value</th><th>Flag</th><th>Resulted</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><%= row.accession %> · <%= row.title %></td>
+        <td><%= row.analyte %></td>
+        <td><%= row.value %> <%= row.unit %></td>
+        <td><%= row.flag %></td>
+        <td><%= row.resulted_at %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

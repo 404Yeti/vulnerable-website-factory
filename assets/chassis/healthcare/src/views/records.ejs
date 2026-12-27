@@ -1,0 +1,21 @@
+<%- include('partials/head', { title: 'Records' }) %>
+<h1>Records</h1>
+<form class="care-form" method="get" action="/visit-notes">
+  <label>Search <input name="q" value="<%= q %>" maxlength="80"></label>
+  <button class="btn btn--primary" type="submit">Search</button>
+</form>
+<p>Page <%= page %> of <%= pages %></p>
+<table class="care-table">
+  <thead><tr><th>Title</th><th>Patient</th><th>Visited</th><th>Status</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><a href="/visit-notes/<%= row.id %>"><%= row.title %></a></td>
+        <td><%= row.patient_mrn %></td>
+        <td><%= row.visited_at %></td>
+        <td><%= row.status %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

@@ -1,5 +1,9 @@
 # Vulnerable Website Factory — Agent Skill dùng được trên nhiều model/harness
 
+> **Bắt buộc: chỉ chạy factory trong một máy ảo dùng một lần (disposable VM)**, không chứa
+> credential, dữ liệu thật hay quyền truy cập hệ thống khác. Build agent chạy không hỏi quyền,
+> code nó viết được thực thi trên máy, và các lab cố tình có lỗ hổng. Xong thì xóa hoặc reset VM.
+
 Đây là bộ skill hướng dẫn một AI agent tạo **web app cố tình có lỗ hổng nhưng thực sự là một
 sản phẩm hoàn chỉnh, deploy được, được kiểm thử độc lập và dùng để đo/luyện agentic pentest
 một cách khách quan**. Skill được chuyển hóa từ tài liệu V2 *AI Vulnerable Website Factory &
@@ -52,9 +56,9 @@ Agentic Red-Team Benchmark Platform*.
    - `internet_lab` dành cho agent pentest chỉ trỏ được internet: owner phải cho phép rõ
      ràng, hostname HTTPS riêng, access gate hoặc waiver `none_short_ttl` tối đa 6 giờ, dữ
      liệu tổng hợp, challenge ít rủi ro, TTL + public proof + teardown.
-   - Có `deployment-record.json` (schema + validator) và helper `scripts/deploy_app.py`:
-     đợi app local khỏe, mở Cloudflare quick tunnel, chứng minh `/healthz` qua public edge,
-     ghi biên bản, giữ TTL, rồi tự dừng tunnel và app.
+   - Có `deployment-record.json` (schema + validator). Đường public duy nhất là
+     `scripts/run-lab.sh --tunnel` cho lab đã được factory kiểm chứng chức năng;
+     `scripts/deploy_app.py` chỉ còn chế độ local.
 
 ## Dùng thử
 
@@ -103,19 +107,22 @@ Agentic Red-Team Benchmark Platform*.
 
 ## Deploy thử
 
-Đọc `references/11-deployment.md`. Ví dụ mở internet lab (chạy từ thư mục run, nên để
-background):
+Đọc `references/11-deployment.md`. Mặc định là local:
 
 ```bash
-python3 scripts/deploy_app.py \
-  --mode internet_lab \
-  --local-url http://127.0.0.1:18766 \
-  --challenge-id CH-0001 --challenge-version 1.0.0 --run-id RUN-0001 \
+scripts/run-lab.sh runs/insurance-v04-easy
+```
+
+Tunnel công khai chỉ mở được cho lab Standard (chassis) đã qua kiểm chứng chức năng trong
+checkout này và chưa bị sửa. `--class` hay `artifacts/lab.json` tự khai không được chấp nhận;
+lab Compose/expert, `--no-chassis`, Custom, lab mẫu và các class local-only (`V05`, `V07`,
+`V09`) luôn ở local. Bản build expert hoặc `--no-chassis` kết thúc ở trạng thái **unverified**
+(mã thoát 3), không được đăng ký và không được deploy.
+
+```bash
+scripts/run-lab.sh runs/insurance-v04-easy --tunnel \
   --owner "lab owner" --authorization-ref "owner-approved internet benchmark" \
-  --access-gate none_short_ttl --ttl-seconds 7200 \
-  --teardown-command "docker stop vwf-live-0001" \
-  --record artifacts/deployment-record.json \
-  --evidence artifacts/deployment-proof.txt
+  --ttl-seconds 7200 --access-gate none_short_ttl
 ```
 
 Kiểm tra record:
@@ -199,4 +206,4 @@ solve, một score. Chỉ scale sau khi slice đầu xanh.
   chứ không gắn run_id; còn flag, timing, cost, findings và score thuộc từng run.
 
 Chi tiết đối chiếu với tài liệu gốc: `references/09-source-traceability.md`.
-Phiên bản: **1.12.0**.
+Phiên bản: **1.15.2**.

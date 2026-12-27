@@ -1,0 +1,48 @@
+<%- include('partials/head', { title: 'Referrals' }) %>
+<h1>Referrals</h1>
+<% if (notice) { %><p class="care-note"><%= notice %></p><% } %>
+<form class="care-form" method="post" action="/referrals">
+  <label>Patient
+    <select name="patient_mrn">
+      <% patients.forEach(function (patient) { %>
+        <option value="<%= patient.mrn %>"><%= patient.name %></option>
+      <% }) %>
+    </select>
+  </label>
+  <label>To department
+    <select name="to_department">
+      <% departments.forEach(function (item) { %>
+        <option value="<%= item.slug %>"><%= item.name %></option>
+      <% }) %>
+    </select>
+  </label>
+  <label>Reason <input name="reason" maxlength="160" required></label>
+  <button class="btn btn--primary" type="submit">Save referral</button>
+</form>
+<table class="care-table">
+  <thead><tr><th>Reference</th><th>Patient</th><th>Status</th><th>Next</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><%= row.reference %></td>
+        <td><%= row.patient_name %></td>
+        <td><%= row.status %></td>
+        <td>
+          <% row.next.forEach(function (status) { %>
+            <form method="post" action="/referrals/<%= row.id %>/status">
+              <input type="hidden" name="status" value="<%= status %>">
+              <button class="btn btn--secondary" type="submit">Mark <%= status %></button>
+            </form>
+          <% }) %>
+          <% if (row.status === 'draft') { %>
+            <form method="post" action="/referrals/<%= row.id %>/status">
+              <input type="hidden" name="status" value="completed">
+              <button class="btn btn--ghost" type="submit">Skip to completed</button>
+            </form>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

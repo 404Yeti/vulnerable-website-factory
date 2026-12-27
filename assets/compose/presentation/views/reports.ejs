@@ -1,0 +1,10 @@
+<%- include('partials/head', { title: 'Reports' }) %>
+<p class="plan-kicker">Reports</p>
+<h1>Reports</h1>
+<p><%= count %> records · <%= spend %></p>
+<% if (!count) { %>
+  <p>No report rows yet.</p>
+<% } else { %>
+  <%- include('partials/bar-chart', { chart: chart }) %>
+<% } %>
+<%- include('partials/foot') %>

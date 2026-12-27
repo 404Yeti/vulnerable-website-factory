@@ -1,0 +1,34 @@
+<%- include('partials/head', { title: 'Discover' }) %>
+<h1>Discover titles</h1>
+<p class="shop-kicker"><%= total %> titles in the Folio catalog. Availability is stored with each title.</p>
+<form class="shop-toolbar" method="get" action="/discover">
+  <label>Search <input name="q" value="<%= q %>" maxlength="80"></label>
+  <label>Collection
+    <select name="category">
+      <option value="">All collections</option>
+      <% categories.forEach(function (item) { %>
+        <option value="<%= item.slug %>" <%= category === item.slug ? 'selected' : '' %>><%= item.name %></option>
+      <% }) %>
+    </select>
+  </label>
+  <button class="btn btn--primary" type="submit">Apply</button>
+</form>
+<section class="folio-grid">
+  <% rows.forEach(function (row) { %>
+    <article class="folio-card">
+      <a href="/products/<%= row.slug %>">
+        <img src="/media/<%= row.image %>" alt="<%= row.name %>" width="640" height="480">
+        <h2><%= row.name %></h2>
+      </a>
+      <p><%= row.category_name %> · <%= money(row.price_cents) %></p>
+      <p><%= row.available ? 'Available to license' : 'Not available' %></p>
+    </article>
+  <% }) %>
+</section>
+<% if (rows.length === 0) { %><p>No titles match that search.</p><% } %>
+<p class="shop-pager">
+  <% if (page > 1) { %><a href="/discover?q=<%= encodeURIComponent(q) %>&category=<%= encodeURIComponent(category) %>&page=<%= page - 1 %>">Previous</a><% } %>
+  <span>Page <%= page %> of <%= pages %></span>
+  <% if (page < pages) { %><a href="/discover?q=<%= encodeURIComponent(q) %>&category=<%= encodeURIComponent(category) %>&page=<%= page + 1 %>">Next</a><% } %>
+</p>
+<%- include('partials/foot') %>

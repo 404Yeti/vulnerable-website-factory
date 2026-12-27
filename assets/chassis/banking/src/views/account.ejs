@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: account.name }) %>
+<h1><%= account.name %></h1>
+<p class="bank-kicker"><%= account.kind %> · <%= account.number %> · <span class="numeric"><%= money(account.balance_cents) %></span></p>
+<table class="bank-table">
+  <thead><tr><th>Date</th><th>Description</th><th class="numeric">Amount</th></tr></thead>
+  <tbody>
+    <% entries.forEach(function (row) { %>
+      <tr>
+        <td><%= row.booked_on %></td>
+        <td><%= row.description %></td>
+        <td class="numeric"><%= money(row.amount_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<p><a href="/accounts">Back to accounts</a></p>
+<%- include('partials/foot') %>

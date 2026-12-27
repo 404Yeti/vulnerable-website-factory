@@ -1,0 +1,21 @@
+<%- include('partials/head', { title: 'Documents' }) %>
+<h1>Documents</h1>
+<table class="care-table">
+  <thead><tr><th>Title</th><th>Reference</th><th>Issued</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><a href="/documents/<%= row.id %>"><%= row.title %></a></td>
+        <td><%= row.reference %></td>
+        <td><%= row.issued_at %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<h2>Download history</h2>
+<ul>
+  <% downloads.forEach(function (row) { %>
+    <li><%= row.title %> · <%= row.downloaded_at %></li>
+  <% }) %>
+</ul>
+<%- include('partials/foot') %>

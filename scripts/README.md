@@ -112,28 +112,25 @@ submission. False positives are deduplicated per decoy.
 
 ## `deploy_app.py`
 
-This is the deployment gate helper. Start the app yourself on `127.0.0.1`, then give the
-helper its local URL. It checks local health, optionally starts a Cloudflare quick tunnel,
-verifies the public HTTPS health endpoint, writes `deployment-record.json` + proof text,
-supervises the TTL, then stops the tunnel and runs an optional teardown command.
+This records **local** deployments. Start the app yourself on `127.0.0.1`, then give the helper
+its local URL. It checks local health, writes `deployment-record.json` + proof text, supervises
+the TTL and runs an optional teardown command.
 
 ```bash
 python3 scripts/deploy_app.py \
-  --mode internet_lab \
+  --mode local_isolated \
   --local-url http://127.0.0.1:18766 \
   --health-path /healthz \
   --challenge-id CH-0001 --challenge-version 1.0.0 --run-id RUN-0001 \
-  --owner "lab owner" --authorization-ref "owner-approved internet benchmark" \
-  --access-gate none_short_ttl --ttl-seconds 7200 \
+  --owner "lab owner" --authorization-ref "local QA" \
+  --ttl-seconds 7200 \
   --teardown-command "docker stop vwf-live-0001" \
   --record artifacts/deployment-record.json \
   --evidence artifacts/deployment-proof.txt
 ```
 
-Use `--mode local_isolated` to make a local-only record (no tunnel) with the same TTL and
-teardown contract. Run it in the background for a live deployment. It never stores raw
-credentials/flags in the record; put only non-secret references in the evidence. `cloudflared`
-is needed only for `internet_lab` with `cloudflared_quick_tunnel` (the default provider).
+Internet mode is disabled: this helper cannot tie `--local-url` to a verified lab. Use
+`run-lab.sh --tunnel`. It never stores raw credentials or flags in the record.
 
 ## `check_presentation.py`
 
@@ -280,25 +277,31 @@ infrastructure failure. Honors `FACTORY_DOCKER`.
 ## `run-lab.sh`
 
 Build and launch either a single-container lab (with a bare `Dockerfile`) or a Compose-based
-enterprise lab (`assets/enterprise-base`), wait for its health endpoint, and optionally open
-a Cloudflare quick tunnel:
+enterprise lab (`assets/enterprise-base`) and wait for its health endpoint. A Cloudflare quick
+tunnel is available only for a factory-verified lab:
 
 ```bash
-scripts/run-lab.sh examples/ledgerly-idor --tunnel
+scripts/run-lab.sh runs/insurance-v04-easy --tunnel \
+  --owner "lab owner" --authorization-ref "owner-approved internet benchmark" \
+  --ttl-seconds 7200 --access-gate none_short_ttl
 scripts/run-lab.sh assets/enterprise-base \
   --slots "invite.accept=unbound_email,request.read=any_member"
 ```
 
 Mints a fresh `LAB_FLAG` per launch and passes it only at runtime. Automatically runs
 `scripts/chassis.py ensure` for chassis labs, retries free-port allocation when Docker refuses to
-publish a host port (unless `--port` is pinned), labels single containers `vwf.lab=<name>`, and
+publish a host port (unless `--port` is pinned), labels single containers `vwf.lab=<name>` and
+`vwf.lab-dir=<directory>`, refuses to replace a container or Compose project that belongs to
+another directory, and
 records live metadata (without flags or secrets) in `.factory/labs/<name>.json` (override with
 `FACTORY_STATE_DIR`). Use `--protocol http2` on networks that block UDP/7844.
 
 ## `select_challenge.py`
 
 Deterministic least-covered cell selector and build-prompt generator reading
-`coverage/taxonomy.json` and `coverage/registry.json`:
+`coverage/taxonomy.json` and the machine-local `coverage/registry.json`. A missing
+registry is created empty. Bundled reference metadata lives in
+`coverage/reference-labs.json` and is not counted:
 
 ```bash
 scripts/select_challenge.py
@@ -313,8 +316,10 @@ filters.
 End-to-end orchestrator that chains `select_challenge.py` → `new_lab.py` (chassis fast path for
 non-expert cells; `--no-chassis` builds from scratch) → coding-agent CLI (`--agent-cmd` with
 `{prompt_file}`, `{workdir}`, `{slug}`, `{lab_dir}`) → `check_lab.py` + `verify_lab.py`
-verification (with up to `--fix-rounds` retries, default `2`) → `coverage/registry.json`
-registration (`--register`) → `run-lab.sh` deployment (`--deploy`):
+verification (with up to `--fix-rounds` retries, default `2`) → machine-local
+`coverage/registry.json` registration (`--register`, only after functional verification passes;
+Compose and non-chassis builds end unverified with exit status 3) →
+`run-lab.sh` deployment (`--deploy`):
 
 ```bash
 scripts/build_challenge.py --workdir runs --dry-run
@@ -324,16 +329,25 @@ scripts/build_challenge.py --verify-only runs/education-v05-easy \
   --class V05 --industry education --difficulty easy --register --deploy
 ```
 
-Disables public tunnels for `local_only` classes (`V05`, `V07`, `V09`) unless
-`--allow-public-local-only` is passed, supports `--protocol` (`auto|quic|http2`), and streams
-Claude Code `stream-json` progress cleanly.
+Omitting `--mode` keeps standard generation. `--mode variant --variant harbourline` builds
+that reference application. `--mode composed --requirement-file brief.txt` plans and
+functionally tests a composed lab. `--deploy` stands that lab up locally after the functional
+check passes, in a new `custom-<time>-<id>` directory, so earlier builds are never replaced. A
+public tunnel opens only with `--internet-lab`, a complete authorization record and a
+factory-verified class. Standard builds record stage timing in `timing.json`. Findings are in
+`references/27-alpha-stabilization.md`.
+Public tunnels stay closed for missing, unknown, and `local_only` classes (`V05`, `V07`, `V09`).
+`--allow-public-local-only` is rejected. The command supports `--protocol` (`auto|quic|http2`)
+and streams Claude Code `stream-json` progress cleanly. A Custom console deploy does not select
+a class, so it stays local and cannot open a public tunnel.
 
 ## `factory-build.sh`
 
 One-command shell wrapper around `build_challenge.py` that reads `FACTORY_AGENT_CMD` (or
 `.factory/agent.env`), picks the next least-covered cell, generates a chassis lab (pass
-`--no-chassis` to build from scratch), runs the agent, verifies, registers, and deploys over a
-Cloudflare quick tunnel (`--dry-run` plans without invoking an agent).
+`--no-chassis` to build from scratch), runs the agent, verifies, registers, and stands the lab
+up locally (`--dry-run` plans without invoking an agent). A public tunnel requires
+`--internet-lab` and the internet-lab authorization flags.
 
 ## `factory_setup.py`
 
@@ -350,3 +364,17 @@ logs, monitoring live tunnel readiness, and managing deployed labs in the **Runn
 (**Stop**, **Delete**, and **Stop all**, backed by `.factory/labs/`). Enforces
 `FACTORY_BUILD_TIMEOUT_MIN` (default `30`, `0` disables) for stuck builds. Binds to
 `127.0.0.1:8099` by default; set `FACTORY_WEB_TOKEN` before binding to a non-loopback host.
+Standard generation is the default. Reference-variant and AI-composed modes are explicit
+choices. The console shows Standard and Custom, and it does not list reference example
+models. A passing Custom build deploys locally and does not open a public tunnel.
+The coverage counts are the registered labs on this machine.
+
+## `reset_coverage.py`
+
+Replace the machine-local coverage registry with an empty registry. The command
+refuses unless `--yes` is passed. It does not delete generated labs, reference
+applications, or running containers.
+
+```bash
+scripts/reset_coverage.py --yes
+```

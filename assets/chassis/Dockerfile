@@ -10,7 +10,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 ENV npm_config_build_from_source=true
-RUN npm ci --omit=dev --no-audit --no-fund
+RUN npm ci --omit=dev --no-audit --no-fund --loglevel=error --no-update-notifier
 
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production \

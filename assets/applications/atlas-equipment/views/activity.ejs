@@ -1,0 +1,18 @@
+<%- include('partials/head', { title: 'Yard log' }) %>
+<p class="yard-kicker">Log</p>
+<h1>Yard activity</h1>
+<% if (!rows.length) { %>
+  <p class="yard-empty">No activity recorded for this account.</p>
+<% } else { %>
+  <div class="table-wrap">
+    <table class="yard-table">
+      <thead><tr><th>When</th><th>Kind</th><th>Summary</th></tr></thead>
+      <tbody>
+        <% rows.forEach(function (row) { %>
+          <tr><td><%= row.created_at %></td><td><%= row.kind %></td><td><%= row.summary %></td></tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+<% } %>
+<%- include('partials/foot') %>

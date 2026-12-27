@@ -1,0 +1,13 @@
+<%- include('partials/head', { title: 'Downloads' }) %>
+<h1>Download history</h1>
+<p class="shop-kicker">Each download is recorded for this account.</p>
+<% if (rows.length === 0) { %><p>No downloads yet.</p><% } %>
+<table class="shop-table">
+  <thead><tr><th>Title</th><th>Downloaded</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr><td><%= row.title %></td><td><%= row.downloaded_at %></td></tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

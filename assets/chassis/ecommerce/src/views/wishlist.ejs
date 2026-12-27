@@ -1,0 +1,16 @@
+<%- include('partials/head', { title: 'Wishlist' }) %>
+<h1>Wishlist</h1>
+<p class="shop-kicker">Saved pieces stay with this account.</p>
+<% if (rows.length === 0) { %><p>No pieces are saved yet.</p><% } %>
+<section class="shop-grid">
+  <% rows.forEach(function (row) { %>
+    <article class="shop-card">
+      <a href="/products/<%= row.slug %>">
+        <img src="/media/<%= row.image %>" alt="<%= row.name %>" width="640" height="480">
+        <h2><%= row.name %></h2>
+      </a>
+      <p><%= money(row.price_cents) %> · <%= row.stock > 0 ? row.stock + ' available' : 'Sold out' %></p>
+    </article>
+  <% }) %>
+</section>
+<%- include('partials/foot') %>

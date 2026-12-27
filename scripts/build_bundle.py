@@ -28,6 +28,18 @@ SECTIONS = [
     ("references/13-standalone-lab.md", "Standalone single-container lab profile"),
     ("references/14-enterprise-profile.md", "Enterprise multi-tenant profile"),
     ("references/15-chassis-lab.md", "Chassis labs (fast path)"),
+    ("references/16-banking-fidelity.md", "Banking fidelity reference"),
+    ("references/17-ecommerce-fidelity.md", "Ecommerce fidelity reference"),
+    ("references/18-healthcare-fidelity.md", "Healthcare fidelity reference"),
+    ("references/19-module-registry.md", "Module registry"),
+    ("references/20-shared-utilities.md", "Shared utilities"),
+    ("references/21-business-modules.md", "Business modules"),
+    ("references/22-composition-poc.md", "Composition proof of concept"),
+    ("references/23-composition-generalizability.md", "Composition generalizability"),
+    ("references/24-application-planning.md", "Application planning"),
+    ("references/25-factory-integration.md", "Factory integration"),
+    ("references/26-alpha-acceptance.md", "Alpha acceptance"),
+    ("references/27-alpha-stabilization.md", "Alpha stabilization findings"),
 ]
 
 TEMPLATE_FILES = [
@@ -70,6 +82,11 @@ SCHEMA_FILES = [
     "schemas/run-record.schema.json",
     "schemas/adjudications.schema.json",
     "schemas/deployment-record.schema.json",
+    "schemas/module-registry.schema.json",
+]
+
+CATALOG_FILES = [
+    "assets/modules/registry.json",
 ]
 
 
@@ -111,6 +128,11 @@ def build() -> str:
     for relative_path in PROMPT_FILES:
         parts.append(f"\n\n---\n\n<!-- source: {relative_path} -->\n\n{_read(relative_path)}")
     for relative_path in SCHEMA_FILES:
+        parts.append(
+            f"\n\n---\n\n<!-- source: {relative_path} -->\n\n"
+            f"## {relative_path}\n\n```json\n{_read(relative_path)}\n```"
+        )
+    for relative_path in CATALOG_FILES:
         parts.append(
             f"\n\n---\n\n<!-- source: {relative_path} -->\n\n"
             f"## {relative_path}\n\n```json\n{_read(relative_path)}\n```"

@@ -1,0 +1,206 @@
+{
+  "id": "atlas-equipment",
+  "identity": {
+    "product": "Atlas Equipment",
+    "tagline": "Yard rentals, fleet stock and dispatch records",
+    "cookie": "atlas.sid",
+    "home": "/dashboard"
+  },
+  "branding": {
+    "theme": "finance",
+    "layout": "yard",
+    "mark": "A"
+  },
+  "presentation": "assets/applications/atlas-equipment",
+  "modules": [
+    "auth",
+    "listing",
+    "chart",
+    "settings",
+    "catalog",
+    "pricing",
+    "inventory",
+    "cart",
+    "checkout",
+    "orders",
+    "scheduling",
+    "lifecycle",
+    "documents",
+    "activity",
+    "notifications",
+    "reports"
+  ],
+  "config": {
+    "listing": { "page_size": 4 },
+    "catalog": { "pricing_mode": "tier", "stock_mode": "product" },
+    "pricing": { "mode": "tier" },
+    "inventory": { "mode": "product" }
+  },
+  "workflow": {
+    "lifecycle_machine": "rental",
+    "lifecycle_initial": "requested",
+    "copy": {
+      "reservation_missing": "Choose an open unit window",
+      "reservation_conflict": "That unit window is already reserved",
+      "reservation_activity": "Unit window reserved",
+      "reservation_cancel": "That reservation cannot be cancelled",
+      "reservation_cancel_activity": "Unit reservation cancelled",
+      "checkout_recipient": "Enter a site contact",
+      "checkout_title": "Rental checkout",
+      "checkout_note_prefix": "Site contact: ",
+      "checkout_stock": "A line is no longer available",
+      "checkout_activity": "Rental checkout placed",
+      "lifecycle_missing": "Enter a rental title and choose a reservation",
+      "lifecycle_illegal": "That rental transition is not allowed",
+      "lifecycle_opened": " opened",
+      "report_title": "Rental spend"
+    }
+  },
+  "routes": [
+    { "method": "GET", "path": "/dashboard", "owner": "auth" },
+    { "method": "GET", "path": "/catalog", "owner": "catalog" },
+    { "method": "GET", "path": "/catalog/:slug", "owner": "catalog" },
+    { "method": "GET", "path": "/inventory", "owner": "inventory" },
+    { "method": "GET", "path": "/cart", "owner": "cart" },
+    { "method": "POST", "path": "/cart", "owner": "cart" },
+    { "method": "POST", "path": "/cart/:id/remove", "owner": "cart" },
+    { "method": "GET", "path": "/checkout", "owner": "checkout" },
+    { "method": "POST", "path": "/checkout", "owner": "checkout" },
+    { "method": "GET", "path": "/orders", "owner": "orders" },
+    { "method": "GET", "path": "/orders/:id", "owner": "orders" },
+    { "method": "GET", "path": "/reservations", "owner": "scheduling" },
+    { "method": "POST", "path": "/reservations", "owner": "scheduling" },
+    { "method": "POST", "path": "/reservations/:id/cancel", "owner": "scheduling" },
+    { "method": "GET", "path": "/rentals", "owner": "lifecycle" },
+    { "method": "POST", "path": "/rentals", "owner": "lifecycle" },
+    { "method": "GET", "path": "/rentals/:id", "owner": "lifecycle" },
+    { "method": "POST", "path": "/rentals/:id/transition", "owner": "lifecycle" },
+    { "method": "GET", "path": "/rentals/:id/agreement", "owner": "documents" },
+    { "method": "GET", "path": "/documents", "owner": "documents" },
+    { "method": "GET", "path": "/documents/:id", "owner": "documents" },
+    { "method": "GET", "path": "/documents/:id/download", "owner": "documents" },
+    { "method": "GET", "path": "/activity", "owner": "activity" },
+    { "method": "GET", "path": "/notifications", "owner": "notifications" },
+    { "method": "POST", "path": "/notifications/read", "owner": "notifications" },
+    { "method": "GET", "path": "/reports", "owner": "reports" },
+    { "method": "GET", "path": "/settings", "owner": "settings" },
+    { "method": "POST", "path": "/settings", "owner": "settings" }
+  ],
+  "navigation": [
+    { "href": "/dashboard", "label": "Yard" },
+    { "href": "/reservations", "label": "Windows" },
+    { "href": "/catalog", "label": "Fleet" },
+    { "href": "/inventory", "label": "Stock" },
+    { "href": "/cart", "label": "Hold" },
+    { "href": "/orders", "label": "Checkouts" },
+    { "href": "/rentals", "label": "Rentals" },
+    { "href": "/documents", "label": "Papers" },
+    { "href": "/activity", "label": "Log" },
+    { "href": "/notifications", "label": "Alerts" },
+    { "href": "/reports", "label": "Reports" },
+    { "href": "/settings", "label": "Account" }
+  ],
+  "dataset": {
+    "categories": [
+      { "slug": "earthmoving", "name": "Earthmoving", "blurb": "Compact machines for site cuts and trenches." },
+      { "slug": "access", "name": "Access", "blurb": "Lifts for indoor and yard work at height." },
+      { "slug": "compaction", "name": "Compaction", "blurb": "Plates and rollers for prepared ground." },
+      { "slug": "power", "name": "Power", "blurb": "Generators and light towers for night work." }
+    ],
+    "products": [
+      {
+        "category": "earthmoving",
+        "slug": "mini-excavator",
+        "name": "Mini excavator",
+        "summary": "1.7 tonne excavator with a trenching bucket.",
+        "description": "A compact excavator issued from the north yard for short site cuts.",
+        "price_cents": 28000,
+        "stock": 3,
+        "image": "/fleet/excavator.svg",
+        "tiers": [{ "min_qty": 3, "unit_cents": 24000 }]
+      },
+      {
+        "category": "access",
+        "slug": "scissor-lift",
+        "name": "Scissor lift",
+        "summary": "Electric scissor lift for slab work.",
+        "description": "An indoor scissor lift with a 8 metre platform height.",
+        "price_cents": 16000,
+        "stock": 4,
+        "image": "/fleet/lift.svg",
+        "tiers": [{ "min_qty": 3, "unit_cents": 14000 }]
+      },
+      {
+        "category": "compaction",
+        "slug": "plate-compactor",
+        "name": "Plate compactor",
+        "summary": "Forward plate for trench backfill.",
+        "description": "A plate compactor for base and trench reinstatement.",
+        "price_cents": 9000,
+        "stock": 5,
+        "image": "/fleet/plate.svg",
+        "tiers": [{ "min_qty": 3, "unit_cents": 7500 }]
+      },
+      {
+        "category": "power",
+        "slug": "site-generator",
+        "name": "Site generator",
+        "summary": "Towable generator for temporary power.",
+        "description": "A silenced generator kept for sites without a temporary supply.",
+        "price_cents": 12000,
+        "stock": 1,
+        "image": "/fleet/generator.svg",
+        "tiers": [{ "min_qty": 2, "unit_cents": 11000 }]
+      },
+      {
+        "category": "power",
+        "slug": "light-tower",
+        "name": "Light tower",
+        "summary": "Diesel light tower for night pours.",
+        "description": "A four-head light tower issued from the east yard.",
+        "price_cents": 11000,
+        "stock": 2,
+        "image": "/fleet/tower.svg",
+        "tiers": [{ "min_qty": 2, "unit_cents": 9500 }]
+      },
+      {
+        "category": "earthmoving",
+        "slug": "skid-steer",
+        "name": "Skid steer",
+        "summary": "Wheeled skid steer with a general bucket.",
+        "description": "A skid steer for yard loading and short material moves.",
+        "price_cents": 22000,
+        "stock": 2,
+        "image": "/fleet/steer.svg",
+        "tiers": [{ "min_qty": 2, "unit_cents": 19000 }]
+      }
+    ],
+    "resources": [
+      { "name": "North yard bay", "kind": "bay", "location": "Gate 2" },
+      { "name": "East dispatch lane", "kind": "lane", "location": "Dispatch office" },
+      { "name": "Service pit", "kind": "pit", "location": "Workshop" }
+    ],
+    "slots": [
+      { "resource": "North yard bay", "starts_at": "2026-05-04 07:00", "ends_at": "2026-05-04 12:00" },
+      { "resource": "East dispatch lane", "starts_at": "2026-05-04 07:00", "ends_at": "2026-05-04 12:00" },
+      { "resource": "Service pit", "starts_at": "2026-05-04 13:00", "ends_at": "2026-05-04 17:00" },
+      { "resource": "North yard bay", "starts_at": "2026-05-05 07:00", "ends_at": "2026-05-05 12:00" },
+      { "resource": "East dispatch lane", "starts_at": "2026-05-05 13:00", "ends_at": "2026-05-05 17:00" },
+      { "resource": "Service pit", "starts_at": "2026-05-06 07:00", "ends_at": "2026-05-06 12:00" }
+    ],
+    "documents": [
+      {
+        "title": "Yard safety brief",
+        "reference": "ATL-SAFE",
+        "issued_at": "2026-04-01 08:00",
+        "body": "Hard hats, hi-vis and banksman control apply on every Atlas yard."
+      },
+      {
+        "title": "Rental terms",
+        "reference": "ATL-TERMS",
+        "issued_at": "2026-04-01 08:00",
+        "body": "A rental stays requested until dispatch confirms the unit window."
+      }
+    ]
+  }
+}

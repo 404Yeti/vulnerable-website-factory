@@ -1,0 +1,22 @@
+[
+  {
+    "id": "northline-bikes",
+    "requirement": "Northline Bikes is a neighbourhood parts counter. Riders browse a shared catalog of bicycle parts, hold stock, add parts to a cart and place a simulated checkout. Each rider sees only their own orders. There is no room booking and no membership billing."
+  },
+  {
+    "id": "quiet-rooms",
+    "requirement": "Quiet Rooms lets members reserve practice rooms, read house papers kept on their own account, and update a profile. The portal has no catalog, cart, checkout or orders."
+  },
+  {
+    "id": "cedar-yard",
+    "requirement": "Cedar Yard rents equipment. Customers browse fleet stock with quantity price tiers, reserve a unit time window, open a rental that moves from requested to confirmed to dispatched to returned, and download yard papers. Checkout is simulated. Catalog units and reservable windows stay separate."
+  },
+  {
+    "id": "quay-print",
+    "requirement": "Quay Print Studio sells paper and ink, and members reserve a press time. After a reservation they open a job that moves from queued to in progress to ready to collected. There is no rental dispatch workflow."
+  },
+  {
+    "id": "lantern-desk",
+    "requirement": "Lantern Desk charges members a monthly fee, stores a card, and automatically renews each subscription. The desk should email a receipt after every renewal."
+  }
+]

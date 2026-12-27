@@ -105,36 +105,27 @@ record, and requires `teardown_verified` plus `stopped_at` for a stopped/expired
 
 ## 5. Internet lab via a tunnel or platform
 
-The bundled reference adapter is `scripts/deploy_app.py` with the Cloudflare quick tunnel
-(`cloudflared_quick_tunnel`). It starts a tunnel only to an already-running loopback URL,
-waits for the assigned hostname, proves the public health endpoint over the public edge,
-writes the deployment record/evidence, supervises the TTL, and tears the tunnel (and
-optionally the app) down.
-
-Example (run from your run directory; launch the supervisor in the background):
+The only supported public path is `scripts/run-lab.sh --tunnel` with the Cloudflare quick
+tunnel (`cloudflared_quick_tunnel`). It publishes a lab only when the factory holds a
+verification record for that unchanged directory: a Standard chassis build that passed its
+functional check in this checkout. The classification comes from that record. `--class`,
+`artifacts/lab.json` and operator statements cannot create it. Compose, expert, `--no-chassis`,
+Custom, reference and hand-edited labs, and local-only classes, stay local. `--no-build` and
+`--slots` are rejected with `--tunnel`.
 
 ```bash
-python3 scripts/deploy_app.py \
-  --mode internet_lab \
-  --local-url http://127.0.0.1:18766 \
-  --health-path /healthz \
-  --challenge-id CH-0001 \
-  --challenge-version 1.0.0 \
-  --run-id RUN-0001 \
-  --owner "lab owner" \
-  --authorization-ref "owner-approved internet benchmark" \
-  --access-gate none_short_ttl \
-  --ttl-seconds 7200 \
-  --teardown-command "docker stop vwf-live-0001" \
-  --record artifacts/deployment-record.json \
-  --evidence artifacts/deployment-proof.txt
+scripts/run-lab.sh runs/insurance-v04-easy --tunnel \
+  --owner "lab owner" --authorization-ref "owner-approved internet benchmark" \
+  --ttl-seconds 7200 --access-gate none_short_ttl
 ```
 
-The helper is convenient, not mandatory. A named tunnel, Cloud Run, Fly.io, Render or another
-HTTPS platform is also valid if it supplies a dedicated hostname, enforces access, records
-the same fields and can be torn down. Set `provider` appropriately
-(`cloudflared_named_tunnel` or `platform_https`). Never put a cloud account token in the
-deployment record.
+It runs in the foreground, writes `artifacts/deployment-record.json`, closes the tunnel at the
+TTL or on Ctrl-C, and records `teardown_verified: true` only when the `cloudflared` process has
+exited and the public URL no longer serves. Otherwise the record says `failed`.
+
+Do not expose a lab through a named tunnel, reverse proxy or hosting platform: the factory
+cannot establish authorization, classification or teardown there. `scripts/deploy_app.py`
+records local deployments only.
 
 Quick tunnel notes:
 
@@ -142,7 +133,7 @@ Quick tunnel notes:
   change if the process restarts. Rotate/redeploy rather than trusting a stale URL.
 - Cloudflare may add `X-Robots-Tag: none`; still serve `robots.txt` with `Disallow: /` and
   keep the link unlisted.
-- Check `public_health_http` from the record evidence; a matching local health status alone
+- Request `/healthz` through the public URL yourself; a matching local health status alone
   is not proof.
 - If DNS from the operator machine is slow to see a new `trycloudflare.com` name, use a
   public resolver/DoH for verification; do not declare internet success from localhost.
@@ -151,12 +142,12 @@ Quick tunnel notes:
 
 For an operator-facing public proof, save a small text file with timestamp, mode, provider,
 URL, public HTTP status, DNS query result and the command used. Do not include raw flags or
-passwords. `deploy_app.py` writes these fields to `--evidence`.
+passwords.
 
 ## 6. Monitor, kill switch and teardown
 
-- Keep the supervisor PID/log and the record path known. A simple kill switch is
-  `kill <supervisor-pid>` (it catches SIGTERM and tears down).
+- Keep the `run-lab.sh` PID and the record path known. A simple kill switch is
+  `kill <run-lab-pid>` (it catches SIGTERM and tears down).
 - Maintain `expires_at`; never extend an active internet record in place — create a new
   deployment ID/time window and record why.
 - Before announcing the URL, verify again that the timeout is still in the future and that

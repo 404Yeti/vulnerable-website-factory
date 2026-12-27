@@ -1,0 +1,6 @@
+<%- include('partials/head', { title: statement.title }) %>
+<h1><%= statement.title %></h1>
+<p class="bank-kicker"><%= statement.period %> · <%= statement.status %></p>
+<p><%= statement.notes %></p>
+<p><a href="/statements/<%= statement.id %>/download">Download statement</a> · <a href="/statements">All statements</a></p>
+<%- include('partials/foot') %>

@@ -1,0 +1,11 @@
+<%- include('partials/head', { title: 'Account' }) %>
+<h1>Account</h1>
+<p class="care-kicker">These details are stored for this account.</p>
+<% if (saved) { %><p class="care-note">Account saved.</p><% } %>
+<form class="care-form" method="post" action="/settings">
+  <label>Display name <input name="display_name" value="<%= prefs.display_name %>" required maxlength="80"></label>
+  <label>Contact email <input name="contact_email" value="<%= prefs.contact_email %>" required maxlength="120"></label>
+  <label><input type="checkbox" name="notify_visits" value="1" <%= prefs.notify_visits ? 'checked' : '' %>> Notify me about visits</label>
+  <button class="btn btn--primary" type="submit">Save account</button>
+</form>
+<%- include('partials/foot') %>

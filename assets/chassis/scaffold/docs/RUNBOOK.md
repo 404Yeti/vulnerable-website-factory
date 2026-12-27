@@ -15,12 +15,14 @@ python3 scripts/chassis.py ensure
 
 ```bash
 scripts/run-lab.sh "{{lab_path}}"            # local only
-scripts/run-lab.sh "{{lab_path}}" --tunnel   # plus a Cloudflare quick tunnel
+# public tunnel: only for this unchanged lab after the factory has verified it
+scripts/run-lab.sh "{{lab_path}}" --tunnel --owner "lab owner" \
+  --authorization-ref "owner-approved internet benchmark" --ttl-seconds 7200 --access-gate none_short_ttl
 ```
 
 `run-lab.sh` builds the image, mints a fresh flag for the session, starts the container on a
 free 127.0.0.1 port and prints the URL. The factory console lists it under **Running labs**,
-where **Stop** closes the tunnel and removes the container.
+where **Stop** removes the container and closes any tunnel.
 
 ## 3. Run it by hand
 

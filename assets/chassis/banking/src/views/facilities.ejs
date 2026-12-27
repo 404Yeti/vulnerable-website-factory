@@ -1,0 +1,23 @@
+<%- include('partials/head', { title: 'Facilities' }) %>
+<h1>Facilities</h1>
+<p class="bank-kicker">Drawn amounts and remaining availability are stored on each facility. A drawdown credits the operating account.</p>
+<% if (error) { %><p class="bank-note" role="alert"><%= error %></p><% } %>
+<table class="bank-table">
+  <thead><tr><th>Facility</th><th class="numeric">Available</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td>
+          <%= row.name %>
+          <div class="bank-kicker">Limit <%= money(row.limit_cents) %> · Drawn <%= money(row.drawn_cents) %></div>
+          <form method="post" action="/facilities/<%= row.id %>/draw" class="bank-inline">
+            <label>Draw <input name="amount" inputmode="decimal" required></label>
+            <button class="btn btn--secondary" type="submit">Draw down</button>
+          </form>
+        </td>
+        <td class="numeric"><%= money(row.limit_cents - row.drawn_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

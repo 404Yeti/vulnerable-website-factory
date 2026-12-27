@@ -1,0 +1,11 @@
+<%- include('partials/head', { title: 'Account' }) %>
+<h1>Account</h1>
+<p class="shop-kicker">These details are stored for this account.</p>
+<% if (saved) { %><p class="shop-note">Account saved.</p><% } %>
+<form class="shop-form" method="post" action="/settings">
+  <label>Display name <input name="display_name" value="<%= prefs.display_name %>" required maxlength="80"></label>
+  <label>Contact email <input name="contact_email" value="<%= prefs.contact_email %>" required maxlength="120"></label>
+  <label><input type="checkbox" name="notify_orders" value="1" <%= prefs.notify_orders ? 'checked' : '' %>> Notify me when an order is placed</label>
+  <button class="btn btn--primary" type="submit">Save account</button>
+</form>
+<%- include('partials/foot') %>

@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: 'Checkout' }) %>
+<p class="plan-kicker">Checkout</p>
+<h1>Simulated checkout</h1>
+<p>Checkout writes the order and updates stock together.</p>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<ul>
+  <% rows.forEach(function (row) { %>
+    <li><%= row.name %> × <%= row.qty %></li>
+  <% }) %>
+</ul>
+<p>Total <%= total %></p>
+<form class="plan-form" method="post" action="/checkout">
+  <label for="recipient">Contact name</label>
+  <input class="input" id="recipient" name="recipient" maxlength="80" required>
+  <button class="btn btn--primary" type="submit">Place order</button>
+</form>
+<%- include('partials/foot') %>

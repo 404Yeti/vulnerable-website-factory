@@ -1,0 +1,21 @@
+<%- include('partials/head', { title: 'Activity' }) %>
+<h1>Activity</h1>
+<p class="bank-kicker"><%= total %> recorded events.</p>
+<form class="bank-toolbar" method="get" action="/activity">
+  <label>Search <input name="q" value="<%= q %>" maxlength="80"></label>
+  <button class="btn btn--primary" type="submit">Search</button>
+</form>
+<table class="bank-table">
+  <thead><tr><th>When</th><th>Who</th><th>Event</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr><td><%= row.happened_at %></td><td><%= row.actor %></td><td><%= row.summary %></td></tr>
+    <% }) %>
+  </tbody>
+</table>
+<p class="bank-pager">
+  <% if (page > 1) { %><a href="/activity?q=<%= encodeURIComponent(q) %>&page=<%= page - 1 %>">Previous</a><% } %>
+  <span>Page <%= page %> of <%= pages %></span>
+  <% if (page < pages) { %><a href="/activity?q=<%= encodeURIComponent(q) %>&page=<%= page + 1 %>">Next</a><% } %>
+</p>
+<%- include('partials/foot') %>

@@ -1,0 +1,154 @@
+/* Reed Workshop presentation. Business rules stay outside this stylesheet. */
+body.layout-workshop {
+  background: #f3efe6;
+  color: #1c2421;
+}
+
+body.layout-workshop .topbar {
+  background: #1f3d38;
+  color: #f7f3ea;
+}
+
+body.layout-workshop .topbar a,
+body.layout-workshop .topbar__who,
+body.layout-workshop .topbar .btn--ghost {
+  color: #f7f3ea;
+}
+
+body.layout-workshop .brand__mark {
+  background: #c4a574;
+  color: #1f3d38;
+}
+
+body.layout-workshop .btn--primary {
+  background: #1f4d45;
+  border-color: #1f4d45;
+}
+
+.workshop-kicker {
+  margin: 0 0 0.35rem;
+  color: #6d5433;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.workshop-hero {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1.5rem 0 0.5rem;
+}
+
+.workshop-metrics {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+}
+
+.workshop-metrics article,
+.workshop-card {
+  background: #fffdf8;
+  border: 1px solid #ddd2c0;
+  border-radius: 0.6rem;
+  padding: 0.9rem 1rem;
+}
+
+.workshop-metrics span {
+  display: block;
+  color: #5c675f;
+  font-size: 0.85rem;
+}
+
+.workshop-metrics strong {
+  font-size: 1.35rem;
+}
+
+.workshop-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fffdf8;
+}
+
+.workshop-table th,
+.workshop-table td {
+  padding: 0.65rem 0.7rem;
+  border-bottom: 1px solid #e4d9c8;
+  text-align: left;
+  vertical-align: top;
+}
+
+.workshop-table .numeric {
+  text-align: right;
+}
+
+.workshop-filters,
+.workshop-form {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.workshop-empty {
+  padding: 1rem;
+  background: #fffdf8;
+  border: 1px dashed #cbbda8;
+}
+
+.workshop-supply {
+  display: grid;
+  gap: 1rem;
+}
+
+.workshop-supply img {
+  width: 7rem;
+  height: 7rem;
+}
+
+.notice {
+  padding: 0.7rem 0.85rem;
+  background: #f6ead7;
+  border: 1px solid #e0c9a4;
+}
+
+@media (min-width: 48rem) {
+  .workshop-hero {
+    grid-template-columns: 1.4fr 0.8fr;
+    align-items: end;
+  }
+
+  .workshop-filters {
+    grid-template-columns: 1fr 12rem auto;
+    align-items: end;
+  }
+
+  .workshop-supply {
+    grid-template-columns: 8rem 1fr;
+  }
+}
+
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 47.9rem) {
+  body.layout-workshop .topbar {
+    height: auto;
+    min-height: var(--topbar-height);
+    flex-wrap: wrap;
+    padding-top: 0.55rem;
+    padding-bottom: 0.55rem;
+  }
+
+  body.layout-workshop .topbar__nav {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.75rem;
+  }
+
+  .workshop-table th,
+  .workshop-table td {
+    white-space: normal;
+  }
+}

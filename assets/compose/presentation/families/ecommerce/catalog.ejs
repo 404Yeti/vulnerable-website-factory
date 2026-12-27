@@ -1,0 +1,45 @@
+<%- include('partials/head', { title: 'Catalog' }) %>
+<p class="shop-kicker">Catalog</p>
+<h1>Catalog</h1>
+<p><%= total %> items match this view. Prices and stock come from the current catalog.</p>
+<nav class="shop-categories" aria-label="Categories">
+  <a href="/catalog">All</a>
+  <% categories.forEach(function (item) { %>
+    <a href="/catalog?category=<%= item.slug %>"><%= item.name %></a>
+  <% }) %>
+</nav>
+<form class="shop-toolbar" method="get" action="/catalog">
+  <label>Search <input class="input" name="q" value="<%= q %>" maxlength="80"></label>
+  <label>Category
+    <select class="input" name="category">
+      <option value="">All categories</option>
+      <% categories.forEach(function (item) { %>
+        <option value="<%= item.slug %>" <%= category === item.slug ? 'selected' : '' %>><%= item.name %></option>
+      <% }) %>
+    </select>
+  </label>
+  <button class="btn btn--primary" type="submit">Apply</button>
+</form>
+<% if (!rows.length) { %>
+  <p>No items match that search.</p>
+<% } else { %>
+  <section class="shop-grid">
+    <% rows.forEach(function (row) { %>
+      <article class="shop-card">
+        <a href="/catalog/<%= row.slug %>">
+          <img src="<%= row.image %>" alt="<%= row.name %>" width="640" height="480">
+          <h2><%= row.name %></h2>
+        </a>
+        <p><%= row.category_name %> · <%= row.price %></p>
+        <p><%= row.summary %></p>
+        <p class="shop-stock"><%= row.stock > 0 ? row.stock + ' available' : 'Sold out' %></p>
+      </article>
+    <% }) %>
+  </section>
+  <p class="shop-pager">
+    <% if (page > 1) { %><a href="/catalog?page=<%= page - 1 %>">Previous</a><% } %>
+    <span>Page <%= page %> of <%= pages %></span>
+    <% if (page < pages) { %><a href="/catalog?page=<%= page + 1 %>">Next page</a><% } %>
+  </p>
+<% } %>
+<%- include('partials/foot') %>

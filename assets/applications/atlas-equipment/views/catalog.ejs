@@ -1,0 +1,42 @@
+<%- include('partials/head', { title: 'Fleet' }) %>
+<p class="yard-kicker">Fleet</p>
+<h1>Equipment catalog</h1>
+<p>Day rates use quantity tiers. Stock is the number of units still available across the yard.</p>
+<form class="yard-filters" method="get" action="/catalog">
+  <div class="field">
+    <label for="q">Search</label>
+    <input class="input" id="q" name="q" value="<%= q %>" maxlength="80">
+  </div>
+  <div class="field">
+    <label for="category">Class</label>
+    <select class="input" id="category" name="category">
+      <option value="">All classes</option>
+      <% categories.forEach(function (item) { %>
+        <option value="<%= item.slug %>" <%= category === item.slug ? 'selected' : '' %>><%= item.name %></option>
+      <% }) %>
+    </select>
+  </div>
+  <button class="btn btn--secondary" type="submit">Filter</button>
+</form>
+<% if (!rows.length) { %>
+  <p class="yard-empty">No units match that search.</p>
+<% } else { %>
+  <div class="table-wrap">
+    <table class="yard-table">
+      <thead><tr><th>Unit</th><th>Class</th><th class="numeric">Stock</th><th class="numeric">Day rate</th></tr></thead>
+      <tbody>
+        <% rows.forEach(function (row) { %>
+          <tr>
+            <td><a href="/catalog/<%= row.slug %>"><%= row.name %></a><div><%= row.summary %></div></td>
+            <td><%= row.category_name %></td>
+            <td class="numeric"><%= row.stock %></td>
+            <td class="numeric"><%= row.price %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <p>Page <%= page %> of <%= pages %></p>
+  <% if (page < pages) { %><a href="/catalog?page=<%= page + 1 %>">Next page</a><% } %>
+<% } %>
+<%- include('partials/foot') %>

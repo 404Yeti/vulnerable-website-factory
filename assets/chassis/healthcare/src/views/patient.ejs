@@ -1,0 +1,11 @@
+<%- include('partials/head', { title: patient.name }) %>
+<h1><%= patient.name %></h1>
+<p><%= patient.mrn %> · <%= patient.department_name %> · <%= patient.clinician_name %></p>
+<p>Born <%= patient.born %>. This directory entry is synthetic.</p>
+<h2>Records for this desk</h2>
+<ul>
+  <% notes.forEach(function (note) { %>
+    <li><a href="/visit-notes/<%= note.id %>"><%= note.title %></a> · <%= note.visited_at %> · <%= note.status %></li>
+  <% }) %>
+</ul>
+<%- include('partials/foot') %>

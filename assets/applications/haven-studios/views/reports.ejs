@@ -1,0 +1,10 @@
+<%- include('partials/head', { title: 'Summary' }) %>
+<p class="studio-kicker">Summary</p>
+<h1>Session summary</h1>
+<p><%= count %> sessions recorded</p>
+<% if (!count) { %>
+  <p class="studio-empty">Reserve a studio session to draw the summary chart.</p>
+<% } else { %>
+  <%- include('partials/bar-chart', { chart: chart }) %>
+<% } %>
+<%- include('partials/foot') %>

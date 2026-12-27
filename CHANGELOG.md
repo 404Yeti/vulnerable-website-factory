@@ -2,7 +2,281 @@
 
 ## Unreleased
 
+### Fixed (review follow-up)
+
+- `--internet-lab --no-tunnel` now behaves as documented and deploys locally; previously the
+  no-tunnel override was misread as a failed public-tunnel authorization.
+- `run-lab.sh --tunnel` now removes the lab container when the tunnel ends (TTL or Ctrl-C), so
+  a recorded `teardown_verified` means both the public URL and the app stopped.
+- Removed stale internet-lab instructions from `deploy_app.py`, which is local-only.
+
+### Security and reliability (internal alpha remediation)
+
+- Compose (expert) and non-chassis builds are reported **unverified** (exit status 3,
+  `artifacts/verification.json`): they are not registered or deployed, and the agent is not asked
+  to add a registry row. Automatic selection skips expert cells so it cannot loop on them;
+  `--difficulty expert` still builds them.
+- Custom builds no longer fail at `docker build`: the composed Dockerfile ran the slot selector
+  on an empty slot directory, which the integrated upstream selector rejects.
+- Each Custom build gets its own directory, image, container name and state record.
+  `run-lab.sh` refuses to replace a container or Compose project that belongs to another lab
+  directory, and the functional check removes only what it created.
+- Public tunnels require a factory verification record for the unchanged lab; `--class` and
+  `lab.json` alone no longer authorize one. `--no-build` and `--slots` are rejected with
+  `--tunnel`. `deploy_app.py --mode internet_lab` is disabled. `teardown_verified` is recorded
+  only after `cloudflared` exits and the public URL stops serving.
+- Removed the raw `cloudflared` suggestion and corrected deployment documentation. The disposable
+  VM requirement now leads the quick starts, `start.sh` and the setup wizard.
+- Risk: Compose, expert, `--no-chassis`, Custom, reference and hand-edited labs can no longer be
+  published; labs verified before this change must be rebuilt or re-run through a factory build.
+  Tests: `tests/test_verification_integrity.py`, `tests/test_custom_isolation.py`,
+  `tests/test_public_exposure.py`.
+
+### Changed
+
+- Public tunnels now require a known vulnerability class that is not local
+  only, plus owner authorization, a TTL, and the `none_short_ttl` access-gate
+  waiver. `--deploy` stands a lab up locally. Missing or unknown classes,
+  V05, V07, and V09, and invalid authorization cannot open a tunnel.
+  `--allow-public-local-only` is rejected. A failed validation still does not
+  deploy. The console keeps Build & deploy and stands the lab up locally.
+  Risk: operators who previously received a Cloudflare URL from `--deploy`
+  must pass `--internet-lab` with the authorization flags. Tests:
+  `tests/test_deploy_policy.py` and the updated deploy, run-lab, and mode
+  suites.
+
+## 1.15.2 — 2026-12-27
+
+### Changed
+
+- Integrated the upstream chassis review fixes without dropping the alpha
+  generator. Upstream authentication, session, verification, cleanup, Node 22,
+  and local-only upload rules stay in place. Standard and Custom generation,
+  family variants, fidelity gates, stage timing, the two-mode console, and the
+  empty machine-local coverage registry stay in place. Family lab cards use the
+  same V10 decoy placeholder as the chassis scaffold. Family labs keep the
+  upstream oracle security checks and verify a player's existing own record,
+  because those applications do not expose the scaffold record-creation form.
+  Risk: a Custom console deploy still opens a public tunnel when no class is
+  selected. Tests: upstream chassis suite, alpha mode and coverage suites, and
+  package checksums.
+
+- Runtime coverage starts empty on a new installation. `coverage/registry.json`
+  is machine-local and git-ignored. The factory creates the file only when it
+  is missing, and later updates leave an existing file alone. Bundled reference
+  applications stay in the repository and are described by
+  `coverage/reference-labs.json`. Those reference rows are not counted as
+  registered labs. A successful Standard or reference build still registers
+  only after verification passes. A failed build and a Custom lab leave the
+  registry unchanged. Duplicate lab ids are not added twice. The coverage
+  summary reports registered labs and notes when a multi-class lab counts in
+  more than one class.
+  Risk: a checkout that still has the old tracked registry keeps that local
+  history until an operator runs the documented reset. The reset requires
+  `--yes` and does not delete generated labs or containers. Tests: empty
+  initialization, duplicate registration, failed verify-only builds, registry
+  gitignore, and the coverage summary.
+
+## 1.15.1 — 2026-12-27
+
+### Changed
+
+- The console no longer lists reference example models. Standard keeps the
+  family defaults. Custom plans, validates, composes, functionally tests, and
+  deploys the application. A public tunnel opens unless the selected class is
+  local only.
+  Risk: a Custom lab is reachable on the deployed URL after the functional
+  check passes. A failed functional check still does not deploy. Tests:
+  composed deploy, local-only tunnel suppression, and the console page.
+
+## 1.15.0 — 2026-12-26
+
 ### Added
+
+- Custom storefront presentation. A commerce catalog needs four categories and
+  24 to 36 products. Header and shop navigation keep readable contrast against
+  the reference family stylesheet. The landing hero uses the application
+  wordmark, category list and featured products instead of an empty banner.
+  Product art follows the category when a matching reference image is absent.
+  The catalog toolbar follows the reference storefront, and the first page
+  shows eight products. The functional check rejects low header contrast, an
+  empty hero banner, identical featured images, and a sparse catalog page.
+  Risk: a planner that returns a thin catalog is asked to correct it, and a
+  catalog outside 24 to 36 products is not composed. Tests: presentation
+  acceptance and the planning fixture catalog.
+
+- Custom presentation acceptance. A commerce catalog needs at least three
+  categories and six products, with descriptions, summaries, and distinct
+  product images. A reference product image is reused only when its name
+  matches the product. Other products get a generated illustration labeled
+  with the product name. The composed landing uses the application wordmark
+  instead of the reference logo. A one-product catalog that uses only `/mark.svg` is rejected
+  before composition. Healthcare and finance plans must use the matching
+  reference family. The functional check fails a commerce landing or catalog
+  that has no featured products or product media. Plans without a catalog are
+  unchanged.
+  Risk: a planner that returns a thin catalog is asked to correct it, and a
+  catalog that stays thin is not composed. Tests: presentation acceptance,
+  family selection, and the planning fixture catalog.
+
+- Reference presentation for Custom generation. A composed specification
+  selects the closest reference family. Commerce catalogs reuse the ecommerce
+  storefront layout, family stylesheet, and product media. Product images that
+  were only `/mark.svg` are replaced with those media files. Healthcare and
+  banking themes reuse the matching landing and media when those assets exist.
+  The working reference applications are unchanged.
+  Risk: composed commerce still uses `/catalog` routes, so the Lumen `/shop`
+  pages are not copied verbatim. Tests: family selection, media assignment,
+  and planning presentation output.
+
+- Two console modes. The console offers Standard and Custom. Standard shows
+  industry and reference-variant selection. Custom accepts a business
+  requirement. The command line and API still accept `standard`, `variant`,
+  and `composed`. `custom` is an alias for `composed`. A Standard request that
+  names a variant uses the existing variant path.
+  Risk: older console bookmarks that posted `variant` or `composed` still work
+  through the API. Tests: console labels, custom alias, and Standard variant
+  selection.
+
+- Standard stage timing. A chassis build records environment setup, chassis
+  cache utilization, generation, agent time, retries, changed files, factory
+  verification and total seconds in `timing.json`. The agent prompt points at
+  the configured validation Python and leaves the mandatory gates to the
+  factory, so the agent does not install a temporary Playwright environment or
+  rerun those gates. Composed public deployment is disabled again: `--deploy`
+  exits before planning, and the console composed command does not deploy.
+  Risk: an operator who expected a composed Cloudflare URL will get a local
+  accepted lab only. Tests: timing helpers, prompt gate ownership, composed
+  deploy refusal, factory mode commands.
+
+- Alpha stabilization findings. Standard and custom generation were measured
+
+- Alpha stabilization findings. Standard and custom generation were measured
+  and compared with the reference applications. The findings, the proposed
+  two-mode interface, and the acceptance plan are in
+  `references/27-alpha-stabilization.md`. No generation path was changed.
+  Risk: the operator's 900-second Standard log was not available, so the agent
+  stage of that run is not split. Tests: stage timings on a finished Lumen lab;
+  package tests after the findings document was added.
+
+- Alpha acceptance. The factory was evaluated as an internal alpha after the
+  factory-integration merge. Standard defaults, reference variants, composed
+  generation, fail-closed gates, fidelity suites and stage timings are recorded
+  in `references/26-alpha-acceptance.md`. Composed deployment stays disabled.
+  Risk: composed pages still have visual defects, including the Quiet Rooms
+  account button contrast, and those defects are listed separately from the
+  fail-closed gates. Tests: 421 package tests with 4 skipped; 11 deployment
+  tests; nine reference fidelity suites; five composed requirements on the
+  local planner.
+
+### Fixed
+
+- Playwright lookup. A missing helper interpreter no longer crashes the
+  fidelity gate. `start.sh` creates `.venv`, activates it, installs Playwright
+  and Chromium, and starts the console with that environment. The only command
+  the operator runs is `./start.sh`.
+- Composed planning. Claude stream-json output is read as the planner result
+  when `plan.json` is missing, and the planner prompt asks the agent to write
+  `plan.json`.
+
+## 1.14.0 — 2026-12-26
+
+### Added
+
+- Factory integration. Standard generation stays the default. Reference-variant
+  mode builds one existing application. AI-composed mode plans, validates,
+  composes, builds and functionally tests a lab from a business requirement.
+  The console keeps advanced composition options collapsed until they are
+  selected. Composed runs print each stage, stay out of the coverage registry,
+  and do not deploy. An unsupported requirement, an invalid specification, a
+  planner timeout or a failed functional check stops the run and does not
+  substitute another application. The planner prompt uses a placeholder shape
+  and rejects copied demonstration records. Local planning, fidelity and
+  failure-gate results are in `references/25-factory-integration.md`.
+  Risk: composed deployment stays disabled, and a failed plan, validation,
+  image build or functional check stops the run without registering a lab.
+  Tests: `python3 -m unittest discover -s tests -q` ran 421 tests with 4
+  skipped; ruff passed; the nine reference fidelity suites passed.
+
+## 1.13.0 — 2026-12-26
+
+### Added
+
+- Application planning. `scripts/plan_app.py` turns a business requirement into a
+  composition specification by selecting modules the registry already describes.
+  The planner validates the specification before composition, rejects unsupported
+  modules and excluded workflows, and can ask for a bounded correction. Five
+  fictional requirements were planned locally: Northline Bikes, Quiet Rooms,
+  Cedar Yard and Quay Print Studio composed and passed a functional check.
+  Lantern Desk was recorded as unsupported because monthly billing is not a
+  composed module. One-click defaults and the factory interface are unchanged.
+
+- Composition generalizability. The same composer writes Atlas Equipment and Haven Studios
+  from separate specifications, without naming either application. Atlas reuses catalog,
+  tier pricing, stock, cart, simulated checkout, yard-window reservations, rental records,
+  documents, activity, notifications and reports. Haven omits catalog, inventory, cart,
+  checkout and orders, and keeps studio sessions, member papers, profile settings, activity,
+  notifications and reports. Membership billing is recorded as unsupported rather than
+  added as a new module. Reed Workshop, the nine overlay applications and one-click
+  defaults are unchanged. Composition is not offered in the factory interface.
+
+- Composition proof of concept. `scripts/compose_app.py` validates an application
+  specification against the module registry and writes a local chassis lab. The composer
+  rejects an unsupported module, a missing dependency, a conflicting route and an invalid
+  configuration. Reed Workshop is the reference application: bench reservations, supplies,
+  stock, cart, simulated checkout, jobs, job sheets, activity, inbox, reports and account
+  settings, all on synthetic local data. The nine overlay applications and one-click
+  defaults are unchanged. Composition is not offered in the factory interface.
+
+- Reusable business modules. Catalog lookups, pricing, inventory, carts, simulated checkout,
+  activity history and notification inboxes now live in `assets/chassis/lib/`. Checkout writes
+  the order, stock or license, purchase order and cart clear in one transaction, and a failed
+  stock check leaves the workspace unchanged. Catalog rows stay shared. Carts, orders, activity
+  and notifications stay scoped to one workspace. The nine applications keep their layouts,
+  workflows and one-click defaults. Application composition is left for a later milestone.
+
+- Shared chassis utilities. Lifecycle transitions, appointment slot conflicts, text documents,
+  bar charts, search parsing and pagination now live in `assets/chassis/lib/`. Family overlays
+  keep their queries, rules and layouts, and the nine applications are unchanged in behavior.
+  The module registry validator checks the JSON Schema shape and points the shared modules at
+  those library files. One-click defaults, deploy controls and the validation gates stay the
+  same. Application composition is left for a later milestone.
+
+- Module registry. `assets/modules/registry.json` describes reusable module contracts and the
+  nine existing applications. The validator rejects a missing dependency, a conflicting route,
+  invalid configuration and an undeclared table scope. Lab generation, the one-click panel,
+  the chassis image and the validation gates are unchanged.
+
+- Healthcare fidelity slice. `new_lab.py --industry healthcare` writes Meridian Health, Aster
+  Clinical or Helix Diagnostics. The workspaces share scheduling, document and status-transition
+  modules. Appointment times cannot be double-booked, and cancelled or rescheduled visits release
+  the slot. Invalid appointment, referral, order and specimen transitions are refused. Dashboard
+  and report totals come from stored rows, and activity records the workflow that wrote them.
+  The Playwright gate covers those workflows and account isolation. Banking and ecommerce labs
+  are unchanged. Binary document downloads are left for a later slice.
+
+- Ecommerce fidelity slice. `new_lab.py --industry ecommerce` writes Lumen Atelier, Keel Trade
+  or Folio Market. The shops share catalog, cart, checkout, orders, settings and reports, and
+  each variant keeps its own layout, landing page, overview and workflow. Product art is
+  original SVG. Catalog copy, prices, stock and seeded orders stay consistent, and Folio
+  licenses available titles. The Playwright gate covers search, filters, pagination, cart,
+  checkout and account isolation. Banking labs are unchanged. Binary image copying, including
+  WebP, is left for a later slice.
+
+- Banking stabilization. `build_challenge.py` now runs the Playwright fidelity gate after the
+  dual oracle, and a banking deploy does not start if that gate fails or Playwright is missing.
+  Banking generation accepts `--banking-variant northgate|harbourline|marrow`, which change
+  layout, navigation, typography, density, personality and the home workflow. Reports use a
+  local SVG bar chart whose values come from workspace queries. Other design families are
+  unchanged.
+
+- Banking fidelity slice. A generated banking lab now writes `artifacts/app-spec.json`,
+  uses the banking design family (rail navigation, compact tables, institutional type),
+  and ships eight working pages with search, filters, pagination, simulated transfers,
+  settings, notifications and activity. Dashboard figures are summed from account rows.
+  `scripts/check_fidelity.py` runs the Playwright checks and saves desktop and mobile
+  screenshots. Other industries stay on the existing chassis scaffold. Challenge
+  difficulty remains separate from the application spec.
 
 - The console Activity log prefixes every line with the local time it arrived, so a build's
   duration is visible without watching the clock.

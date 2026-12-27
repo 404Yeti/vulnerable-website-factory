@@ -1,0 +1,3 @@
+/* Healthcare pages use the family stylesheet in the chassis image. */
+.care-form label { display: grid; gap: 4px; }
+.care-hero img { max-width: 100%; height: auto; }

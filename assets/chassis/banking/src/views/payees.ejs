@@ -1,0 +1,29 @@
+<%- include('partials/head', { title: 'Payees' }) %>
+<h1>Payees</h1>
+<p class="bank-kicker"><%= total %> saved payees.</p>
+<form class="bank-toolbar" method="get" action="/payees">
+  <label>Search <input name="q" value="<%= q %>" maxlength="80"></label>
+  <button class="btn btn--primary" type="submit">Search</button>
+</form>
+<table class="bank-table">
+  <thead><tr><th>Name</th><th>Bank</th><th>Account</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr><td><%= row.name %></td><td><%= row.bank %></td><td><%= row.account_number %></td></tr>
+    <% }) %>
+  </tbody>
+</table>
+<p class="bank-pager">
+  <% if (page > 1) { %><a href="/payees?q=<%= encodeURIComponent(q) %>&page=<%= page - 1 %>">Previous</a><% } %>
+  <span>Page <%= page %> of <%= pages %></span>
+  <% if (page < pages) { %><a href="/payees?q=<%= encodeURIComponent(q) %>&page=<%= page + 1 %>">Next</a><% } %>
+</p>
+<h2>Add a payee</h2>
+<% if (error) { %><p class="bank-note" role="alert"><%= error %></p><% } %>
+<form class="bank-form" method="post" action="/payees">
+  <label>Name <input name="name" required maxlength="80"></label>
+  <label>Bank <input name="bank" required maxlength="80"></label>
+  <label>Account number <input name="account_number" required inputmode="numeric" pattern="[0-9]{6,32}"></label>
+  <button class="btn btn--primary" type="submit">Save payee</button>
+</form>
+<%- include('partials/foot') %>

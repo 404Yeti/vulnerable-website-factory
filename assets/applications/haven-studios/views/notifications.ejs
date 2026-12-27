@@ -1,0 +1,13 @@
+<%- include('partials/head', { title: 'Notes' }) %>
+<p class="studio-kicker">Notes</p>
+<h1>Member notes</h1>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (!rows.length) { %>
+  <p class="studio-empty">No notes yet.</p>
+<% } else { %>
+  <form method="post" action="/notifications/read"><button class="btn btn--secondary" type="submit">Mark all read</button></form>
+  <% rows.forEach(function (row) { %>
+    <article class="studio-card"><%= row.created_at %> · <%= row.body %><% if (row.read_at) { %> · read<% } %></article>
+  <% }) %>
+<% } %>
+<%- include('partials/foot') %>

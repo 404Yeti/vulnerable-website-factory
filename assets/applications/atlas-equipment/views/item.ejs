@@ -1,0 +1,25 @@
+<%- include('partials/head', { title: product.name }) %>
+<p class="yard-kicker"><%= product.category_name %></p>
+<h1><%= product.name %></h1>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<section class="yard-item">
+  <img src="<%= product.image %>" alt="">
+  <div>
+    <p><%= product.description %></p>
+    <p><%= price %> · <%= stock %> available</p>
+    <% if (tiers && tiers.length) { %>
+      <p>Quantity tiers apply at checkout.</p>
+    <% } %>
+    <% if (stock > 0) { %>
+      <form class="yard-form" method="post" action="/cart">
+        <input type="hidden" name="product_id" value="<%= product.id %>">
+        <label for="qty">Days or units</label>
+        <input class="input" id="qty" name="qty" type="number" min="1" max="<%= stock %>" value="1" required>
+        <button class="btn btn--primary" type="submit">Hold unit</button>
+      </form>
+    <% } else { %>
+      <p class="yard-empty">This unit is fully committed.</p>
+    <% } %>
+  </div>
+</section>
+<%- include('partials/foot') %>

@@ -1,0 +1,43 @@
+<%- include('partials/head', { title: 'Transfers' }) %>
+<h1>Transfers</h1>
+<p class="bank-kicker">Payments are simulated. Confirming a transfer reduces the selected account and writes the ledger.</p>
+<% if (error) { %><p class="bank-note" role="alert"><%= error %></p><% } %>
+<form class="bank-form" method="post" action="/transfers">
+  <label>From account
+    <select name="account_id" required>
+      <% accounts.forEach(function (account) { %>
+        <option value="<%= account.id %>"><%= account.name %> · <%= money(account.balance_cents) %></option>
+      <% }) %>
+    </select>
+  </label>
+  <label>Payee
+    <select name="payee_id" required>
+      <% payees.forEach(function (payee) { %>
+        <option value="<%= payee.id %>"><%= payee.name %></option>
+      <% }) %>
+    </select>
+  </label>
+  <label>Amount (USD) <input name="amount" inputmode="decimal" required></label>
+  <label>Memo <input name="memo" maxlength="120"></label>
+  <button class="btn btn--primary" type="submit">Prepare transfer</button>
+</form>
+<table class="bank-table">
+  <thead><tr><th>When</th><th>From</th><th>Payee</th><th>Status</th><th class="numeric">Amount</th><th></th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><%= row.created_at %></td>
+        <td><%= row.account_name %></td>
+        <td><%= row.payee_name %></td>
+        <td><%= row.status %></td>
+        <td class="numeric"><%= money(row.amount_cents) %></td>
+        <td>
+          <% if (row.status === 'pending') { %>
+            <form method="post" action="/transfers/<%= row.id %>/confirm"><button class="btn btn--secondary" type="submit">Confirm</button></form>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

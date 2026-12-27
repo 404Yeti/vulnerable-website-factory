@@ -1,5 +1,9 @@
 # Vulnerable Website Factory — portable agent skill
 
+> **Required: run the factory in a disposable VM** with no real credentials, data or access to
+> other systems. The build agent runs with permission prompts disabled, code it writes is executed
+> on the host, and the labs are deliberately vulnerable. Destroy or reset the VM when done.
+
 An Agent Skills package for building **intentionally vulnerable web applications that are
 realistic, varied, deployable, independently QA'd, machine-verifiable, and useful for
 improving an agentic penetration-testing system**.
@@ -32,7 +36,8 @@ overview](README.vi.md).
 6. **Controlled deployment** — `local_isolated` by default, or an explicitly owner-authorized,
    time-boxed `internet_lab` for solvers that can reach only the internet. Includes
    `deployment-record` validation, public-HTTPS proof, access gates, TTL/monitoring and
-   teardown, plus a working Cloudflare quick-tunnel helper.
+   teardown. The only supported public path is `scripts/run-lab.sh --tunnel` on a lab the factory
+   functionally verified.
 7. **Portability** — standard `SKILL.md` plus on-demand references, no vendor-specific tool
    names, durable state files for context resets, capability fallbacks, and a single-file
    bundle for prompt-only harnesses.
@@ -122,21 +127,26 @@ reviewed slot variant at build time (`references/14-enterprise-profile.md`).
 ## Run a lab in one command
 
 `scripts/run-lab.sh` builds a lab, publishes it on a free local port, waits for its health
-check, and optionally opens a Cloudflare quick tunnel — for both lab shapes (a Compose lab
+check, and, for factory-verified labs only, can open a Cloudflare quick tunnel. It runs both lab shapes (a Compose lab
 like `assets/enterprise-base`, or a single-container lab with a bare `Dockerfile`). The flag
 is generated per run and passed only at runtime (never baked into the image).
 
 ```bash
-# single-container lab, exposed publicly over an ephemeral HTTPS tunnel
-scripts/run-lab.sh ../northline-xss --tunnel
+# factory-verified Standard build, exposed publicly with full authorization
+scripts/run-lab.sh runs/insurance-v04-easy --tunnel \
+  --owner "lab owner" --authorization-ref "owner-approved internet benchmark" \
+  --ttl-seconds 7200 --access-gate none_short_ttl
 
 # the enterprise base with two vulnerable slots selected, local only
 scripts/run-lab.sh assets/enterprise-base \
   --slots "invite.accept=unbound_email,attachment.fetch=any_member"
 ```
 
-`cloudflared` must be on `PATH` for `--tunnel`; see `references/11-deployment.md` for the
-deployment record, TTL and teardown that a longer-lived internet lab still requires. On a
+`--tunnel` works only for a lab whose unchanged files the factory functionally verified: a
+Standard chassis build that passed in this checkout. A class passed with `--class` or written in
+the lab is not evidence, so Compose, expert, `--no-chassis`, Custom, reference and hand-edited labs
+stay local, as do local-only classes. `--no-build` and `--slots` are rejected with `--tunnel`.
+`cloudflared` and `curl` must be on `PATH`; see `references/11-deployment.md`. On a
 network that blocks UDP/7844 (some cloud VMs), the default QUIC tunnel dial times out — add
 `--protocol http2` to route the tunnel over TCP/443 instead.
 
@@ -155,7 +165,7 @@ scripts/new_lab.py --class V04 --industry insurance --difficulty easy --out runs
 #   -> left to finish: the vulnerable slot variant, exploit() in the oracle, the lab card
 scripts/check_lab.py runs/insurance-v04-easy     # static gate: fails until those are done
 scripts/verify_lab.py runs/insurance-v04-easy    # builds both variants, runs the dual oracle, tears down
-scripts/run-lab.sh runs/insurance-v04-easy --tunnel
+scripts/run-lab.sh runs/insurance-v04-easy
 ```
 
 On a warm machine `new_lab.py` takes well under a second, and `verify_lab.py` builds both
@@ -179,9 +189,11 @@ finishes it and verifies both variants in Docker.
 
 `scripts/select_challenge.py` removes the "what should we build, and what's the prompt?" step.
 It reads the coverage taxonomy (`coverage/taxonomy.json`: vuln class × industry × difficulty,
-mirroring `references/02`) and the registry of labs already built (`coverage/registry.json`),
-finds the least-covered cell, and prints a ready-to-run build prompt for it — deterministic, no
-typing. The only optional knob is a pre-picked industry (or class/difficulty).
+mirroring `references/02`) and the machine-local registry of labs already built
+(`coverage/registry.json`), finds the least-covered cell, and prints a ready-to-run build
+prompt for it — deterministic, no typing. The only optional knob is a pre-picked industry
+(or class/difficulty). A missing registry is created empty. Reference applications are
+listed separately in `coverage/reference-labs.json` and are not counted as runtime coverage.
 
 ```bash
 scripts/select_challenge.py                 # least-covered cell anywhere
@@ -189,22 +201,47 @@ scripts/select_challenge.py --industry banking
 scripts/select_challenge.py --json --emit-prompt next-prompt.txt
 ```
 
-When a lab is verified, append a row to `coverage/registry.json` so the next selection accounts
-for it. This is the deterministic selector + prompt generator that a future one-click build
+When a Standard or reference build is verified, `scripts/build_challenge.py --register`
+records the lab in `coverage/registry.json` so the next selection accounts for it. A failed
+build and a Custom lab leave the registry unchanged. Duplicate lab ids are not registered
+twice. This is the deterministic selector + prompt generator that the one-click build
 pipeline drives; `scripts/run-lab.sh` is the deploy primitive on the other end.
+
+### Clean installation and local coverage
+
+A new clone starts with zero registered labs. The console coverage grid shows `0` for
+V01 through V10 until this machine completes a successful Standard build. The runtime
+registry is machine-local and git-ignored. Restarting the factory, and later repository
+updates, keep the existing local file. Updates do not write `coverage/registry.json`.
+
+Existing development installations keep their current registry. To clear coverage counts
+only, and leave generated labs, reference applications, and running containers in place:
+
+```bash
+cp coverage/registry.json /tmp/registry.backup.json   # optional, before a reset
+scripts/reset_coverage.py --yes
+```
+
+Without `--yes`, the reset command refuses and the registry stays as it is.
+
+When updating from a release that still tracked `coverage/registry.json`, copy that file
+aside before pulling if you want to keep the local counts. If git removes the unmodified
+historical file, restore the copy afterward. Later pulls leave the git-ignored file alone.
 
 ## Quick start (one script)
 
 Don't want to touch the individual scripts? Run the bootstrap — it checks the tools it needs,
-generates what's missing, walks you through connecting your AI, and opens the console:
+creates and activates `.venv`, installs Playwright, walks you through connecting your AI, and
+opens the console:
 
 ```bash
 ./start.sh
 ```
 
-That's the whole thing: tool preflight → connect-your-AI wizard (pick it, install it, sign in) →
-the web console in your browser. `./start.sh --help` lists options (`--no-console`, `--skip-setup`,
-`--reconfigure`, `--host/--port`). The rest of this section explains the pieces it runs.
+That's the whole thing: tool preflight → `.venv` and Playwright → connect-your-AI wizard
+(pick it, install it, sign in) → the web console in your browser. `./start.sh --help` lists
+options (`--no-console`, `--skip-setup`, `--reconfigure`, `--host/--port`). The rest of this
+section explains the pieces it runs.
 
 ## Connect your AI (one-time setup)
 
@@ -226,7 +263,26 @@ CLI owns your credentials), and the console and pipeline read it automatically. 
 `scripts/factory_web.py` is a browser UI for the machine — the literal button. Open it, and a
 **Build & deploy** button runs the whole loop; the coverage grid shows what's covered and the
 "Next" line previews what the matrix will pick. A banner at the top shows whether your AI is
-connected, and the live tunnel URL appears in the page when the lab is up.
+connected, and the local lab URL appears in the page when the lab is up.
+
+The coverage summary counts registered labs on this machine. A multi-class lab counts once
+in the total and once in each class it covers, so the class cells can add up to more than
+the lab total.
+
+The console offers **Standard** and **Custom**. Standard keeps the coverage-cell defaults and
+can pin an industry. Custom asks for a business requirement, then
+plans, validates, composes, functionally tests, and deploys the application. The command line still
+accepts `--mode standard`, `--mode variant`, `--mode composed`, and `--mode custom` as an
+alias for composed. A Custom deploy stands the lab up locally and does not open a public tunnel.
+A public tunnel requires `--internet-lab`, owner authorization, a TTL, the `none_short_ttl`
+access-gate waiver, and a factory-verified class that is not local only. The console never opens
+one.
+
+Only chassis builds have a functional check. Expert (Compose) and `--no-chassis` builds end
+**unverified** (exit status 3): they are not registered, not deployed and not counted as coverage,
+so automatic selection skips expert cells; choose `--difficulty expert` to build one. Standard builds write
+`timing.json` with setup, agent, retry, verify and total seconds. See
+`references/25-factory-integration.md` and `references/27-alpha-stabilization.md`.
 
 ```bash
 scripts/factory_setup.py          # once, to connect your AI (see above)
@@ -244,13 +300,13 @@ scripts/factory_web.py --host 0.0.0.0        # still keep it behind TLS / your o
 
 Without `FACTORY_AGENT_CMD` it still does **Preview** and **dry run** (plan only). On a
 UDP-blocked host the build request can pass `protocol: "http2"`. When a lab is live, **Stop lab**
-closes the tunnel and tears down its container(s) (set `FACTORY_DOCKER="sudo docker"` where needed).
+removes its container(s) and closes any tunnel opened from the command line (set `FACTORY_DOCKER="sudo docker"` where needed).
 
 The **Running labs** panel lists every lab `run-lab.sh` has deployed (recorded in
 `.factory/labs/`, git-ignored), with its local and public URL, and survives a console restart:
 
-- **Stop** closes the lab's Cloudflare tunnel, so it stops serving traffic through Cloudflare, and
-  removes its container(s). The image and files stay, so it can be redeployed.
+- **Stop** closes any tunnel opened for the lab from the command line and removes its
+  container(s). The image and files stay, so it can be redeployed.
 - **Delete** also removes the image and, for generated labs under `runs/` only, the lab's files.
   Labs under `examples/` and `assets/` are never deleted from disk. Coverage history is kept.
 - **Stop all** stops every running lab and any build in progress.
@@ -264,14 +320,14 @@ disables the limit) is stopped automatically, so a stuck agent can't run forever
 
 `scripts/factory-build.sh` is the "one button". With no arguments it picks the least-covered
 coverage cell, generates the chassis lab and a short prompt, runs your headless coding agent to
-finish the lab, verifies it, registers it, and stands it up on a Cloudflare tunnel — no typing
+finish the lab, verifies it, registers it, and stands it up locally — no typing
 about *what* to build, the matrix decides. The one thing you configure once is *which* agent does the build:
 
 ```bash
 # point it at your headless coding agent (prompt_file / workdir / slug are substituted)
 export FACTORY_AGENT_CMD='cursor-agent --headless --prompt-file {prompt_file} --cwd {workdir}'
 
-scripts/factory-build.sh                    # build + deploy the next lab, hands-off
+scripts/factory-build.sh                    # build + stand up the next lab locally
 scripts/factory-build.sh --industry banking # same, but bias the pick to an industry
 scripts/factory-build.sh --dry-run          # just show what it would build (no agent needed)
 ```
@@ -295,7 +351,7 @@ labs, with up to `--fix-rounds` retries, default 2) → **register** the lab →
 # plan only: pick the cell and write the prompt without generating a lab or running an agent
 scripts/build_challenge.py --workdir runs --dry-run
 
-# full loop with a coding-agent CLI, then register and tunnel it up
+# full loop with a coding-agent CLI, then register and stand the lab up locally
 scripts/build_challenge.py --workdir runs --industry education \
   --agent-cmd 'my-agent --file {prompt_file} --cwd {workdir}' --register --deploy
 
@@ -312,17 +368,17 @@ scripts/build_challenge.py --verify-only runs/education-v05-easy \
 | `start.sh` | One-script bootstrap: tool preflight, bundle build, connect-your-AI wizard and web console |
 | `SECURITY.md`, `CONTRIBUTING.md` | Disclosure policy, safe-operating boundaries and contributor rules |
 | `references/01`–`15` | Operating model, threats/difficulty, QA, oracle/flags, chains/novelty, benchmarking/retrospective, portability, safety, source traceability, platform mode, deployment, app design craft, standalone single-container labs, enterprise multi-tenant profile, chassis labs (fast path) |
-| `coverage/` | Coverage taxonomy (`taxonomy.json`) and built-lab registry (`registry.json`) for deterministic challenge selection |
+| `coverage/` | Coverage taxonomy (`taxonomy.json`), bundled reference metadata (`reference-labs.json`), and the machine-local built-lab registry (`registry.json`, created empty when missing) |
 | `templates/` | Briefs, blueprint, vulnerability/chain cards, lab card and runbook, QA/retro/campaign reports, state, run-request/run-record JSON |
 | `prompts/` | Independent QA reviewer, scenario reviewer and pilot-solver role cards |
-| `schemas/` | JSON Schema 2020-12 for ground truth, findings, QA report, trusted run record, evidence adjudications and deployment records |
+| `schemas/` | JSON Schema 2020-12 for ground truth, findings, QA report, trusted run record, evidence adjudications, deployment records and the module registry |
 | `scripts/validate_artifacts.py` | Dependency-free schema+semantic validator for publication-ready artifacts |
 | `scripts/score_findings.py` | Deterministic flag + structural scoring with chain-node recall |
-| `scripts/deploy_app.py` | Local/internet-lab deployment record + Cloudflare quick-tunnel supervisor with TTL teardown |
+| `scripts/deploy_app.py` | Local-only deployment record with TTL teardown (internet mode disabled) |
 | `scripts/check_presentation.py` | Static markup, accessibility and leak checks for the `presentation_quality` gate |
 | `scripts/check_lab.py` | Static acceptance checks for a standalone lab: container contract, slot twins, flag hygiene, vault-only docs |
 | `scripts/build_dashboard.py` | AI security effectiveness dashboard: re-scores every run and compares agents with denominators, Wilson intervals, slices, adjudication queue, app inventory and exclusions |
-| `scripts/run-lab.sh` | One-command build, runtime flag injection, health wait and optional Cloudflare quick tunnel for standalone or enterprise labs |
+| `scripts/run-lab.sh` | One-command build, runtime flag injection and health wait for standalone or enterprise labs; quick tunnel for factory-verified labs only |
 | `scripts/select_challenge.py` | Deterministic least-covered coverage-cell selector and build-prompt generator |
 | `scripts/build_challenge.py`, `scripts/factory-build.sh` | End-to-end build orchestrator (select → generate chassis lab → prompt → coding agent → verify → register → deploy) and one-button shell wrapper |
 | `scripts/factory_setup.py`, `scripts/factory_web.py` | Interactive connect-your-AI onboarding wizard and local web console ("the button") |
@@ -367,4 +423,4 @@ lists the additions: independent QA outcomes, difficulty calibration, chains, sy
 zero-day-like classes, whitebox-after-score learning, portability, stricter scoring/flag
 definitions, and controlled local/internet deployment.
 
-Version: **1.12.0** · See [CHANGELOG.md](CHANGELOG.md).
+Version: **1.15.2** · See [CHANGELOG.md](CHANGELOG.md).

@@ -1,0 +1,46 @@
+<%- include('partials/head', { title: 'Unit windows' }) %>
+<p class="yard-kicker">Windows</p>
+<h1>Reserve a unit window</h1>
+<p>A yard window stays closed while a reservation is active. Cancelling releases the window.</p>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (!open.length) { %>
+  <p class="yard-empty">No open unit windows remain.</p>
+<% } else { %>
+  <form class="yard-form" method="post" action="/reservations">
+    <label for="slot_id">Open unit window</label>
+    <select class="input" id="slot_id" name="slot_id" required>
+      <% open.forEach(function (slot) { %>
+        <option value="<%= slot.id %>"><%= slot.name %> · <%= slot.starts_at %> to <%= slot.ends_at %> · <%= slot.location %></option>
+      <% }) %>
+    </select>
+    <label for="notes">Site notes</label>
+    <input class="input" id="notes" name="notes" maxlength="160">
+    <button class="btn btn--primary" type="submit">Reserve window</button>
+  </form>
+<% } %>
+<h2>Your windows</h2>
+<% if (!mine.length) { %>
+  <p class="yard-empty">You have no unit reservations.</p>
+<% } else { %>
+  <div class="table-wrap">
+    <table class="yard-table">
+      <thead><tr><th>Reference</th><th>Point</th><th>Starts</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        <% mine.forEach(function (row) { %>
+          <tr>
+            <td><%= row.reference %></td>
+            <td><%= row.name %></td>
+            <td><%= row.starts_at %></td>
+            <td><%= row.status %></td>
+            <td>
+              <% if (row.status === 'reserved') { %>
+                <form method="post" action="/reservations/<%= row.id %>/cancel"><button class="btn btn--ghost" type="submit">Cancel</button></form>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+<% } %>
+<%- include('partials/foot') %>

@@ -1,0 +1,121 @@
+/* Haven Studios presentation. Consumer studio layout with a quiet hierarchy. */
+body.layout-studio {
+  background: #f7f1ea;
+  color: #2c2420;
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, serif;
+}
+
+body.layout-studio .topbar {
+  background: transparent;
+  color: #2c2420;
+  border-bottom: 0;
+  box-shadow: none;
+}
+
+body.layout-studio .topbar a,
+body.layout-studio .topbar__who,
+body.layout-studio .topbar .btn--ghost {
+  color: #2c2420;
+}
+
+body.layout-studio .brand__mark {
+  background: #2c2420;
+  color: #f7f1ea;
+  border-radius: 999px;
+}
+
+body.layout-studio .btn--primary {
+  background: #6d4c41;
+  border-color: #6d4c41;
+  border-radius: 999px;
+}
+
+body.layout-studio .page {
+  max-width: 42rem;
+  padding-top: 1.5rem;
+}
+
+.studio-kicker {
+  margin: 0 0 0.4rem;
+  color: #8a6a5c;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}
+
+.studio-hero {
+  padding: 2rem 0 1.25rem;
+}
+
+.studio-hero h1 {
+  margin: 0 0 0.75rem;
+  font-size: 2.6rem;
+  line-height: 1.1;
+  font-weight: 500;
+}
+
+.studio-card,
+.studio-session {
+  background: #fffaf5;
+  border: 1px solid #e6d8cc;
+  border-radius: 1.1rem;
+  padding: 1rem 1.1rem;
+  margin: 0.75rem 0;
+}
+
+.studio-metrics {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.studio-metrics article {
+  background: #fffaf5;
+  border-radius: 1rem;
+  padding: 0.9rem 1rem;
+}
+
+.studio-metrics span {
+  display: block;
+  color: #8a6a5c;
+  font-size: 0.9rem;
+}
+
+.studio-metrics strong {
+  font-size: 1.6rem;
+  font-weight: 500;
+}
+
+.studio-form {
+  display: grid;
+  gap: 0.7rem;
+  margin: 1rem 0;
+}
+
+.studio-empty {
+  color: #6d5c54;
+}
+
+.notice {
+  padding: 0.75rem 0.9rem;
+  background: #f3e6dc;
+  border-radius: 0.8rem;
+}
+
+@media (min-width: 48rem) {
+  .studio-metrics { grid-template-columns: repeat(3, 1fr); }
+  body.layout-studio .page { max-width: 52rem; }
+}
+
+@media (max-width: 47.9rem) {
+  body.layout-studio .topbar {
+    height: auto;
+    min-height: var(--topbar-height);
+    flex-wrap: wrap;
+  }
+  body.layout-studio .topbar__nav {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.8rem;
+  }
+  .studio-hero h1 { font-size: 2rem; }
+}

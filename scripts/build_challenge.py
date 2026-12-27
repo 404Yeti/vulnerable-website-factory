@@ -12,10 +12,21 @@ Stages:
                  that covers only the work left)
   4. build       run --agent-cmd to build the lab (or stop here for a manual/worker build)
   5. verify      scripts/check_lab.py, plus scripts/verify_lab.py (both builds + dual oracle in
-                 Docker) for chassis labs, or compose + artifact checks (gate). On failure the agent
-                 gets the gate output and up to --fix-rounds more attempts.
+                 Docker) for chassis labs, then scripts/check_fidelity.py for banking labs.
+                 Functional validation is mandatory for chassis labs: a missing Playwright install
+                 or a failed check fails the build, and deploy does not run.
+                 On failure the agent gets the gate output and up to --fix-rounds more attempts.
   6. register    append/promote a row in coverage/registry.json (so the next selection accounts for it)
-  7. deploy      scripts/run-lab.sh [--tunnel] (optional)
+  7. deploy      scripts/run-lab.sh locally; --internet-lab opens a tunnel only
+                 after authorization, TTL, access gate, and a factory-verified class
+
+Compose (expert) and non-chassis labs have no functional check. Passing their static
+checks leaves them UNVERIFIED: exit status 3, not registered, not deployed.
+
+Chassis builds write <workdir>/timing.json with setup, cache, agent, retry,
+verification and total seconds. The factory keeps the mandatory gates; the
+agent prompt uses the configured validation Python and does not ask the agent
+to reinstall that environment.
 
 Examples:
   # plan only: choose the cell and write the prompt, do nothing else
@@ -33,9 +44,12 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -47,6 +61,7 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import deploy_policy  # noqa: E402
 import factory_setup as fs  # noqa: E402
 import new_lab  # noqa: E402
 import select_challenge as sc  # noqa: E402
@@ -280,6 +295,179 @@ def format_agent_line(line: str) -> list[str]:
     return out
 
 
+def banking_lab(lab_dir: Path) -> bool:
+    spec = lab_dir / "artifacts" / "app-spec.json"
+    if not spec.is_file():
+        return False
+    try:
+        data = json.loads(spec.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return False
+    return data.get("family") == "banking"
+
+
+def fidelity_lab(lab_dir: Path) -> bool:
+    spec = lab_dir / "artifacts" / "app-spec.json"
+    if not spec.is_file():
+        return False
+    try:
+        data = json.loads(spec.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return False
+    return data.get("family") in {"banking", "ecommerce", "healthcare"}
+
+
+def _interpreter_has_playwright(python: str) -> bool:
+    if not python:
+        return False
+    path = Path(python)
+    if path.is_absolute() and not path.is_file():
+        return False
+    try:
+        probe = subprocess.run(
+            [python, "-c", "import playwright"],
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return False
+    return probe.returncode == 0
+
+
+def fidelity_python() -> str:
+    candidates = [
+        sys.executable,
+        str(ROOT / ".venv" / "bin" / "python"),
+        shutil.which("python3") or "",
+        "/tmp/pw/bin/python",
+    ]
+    for python in candidates:
+        if python and _interpreter_has_playwright(python):
+            return python
+    return sys.executable
+
+
+def _lab_snapshot(lab_dir: Path) -> dict[str, str]:
+    snapshot: dict[str, str] = {}
+    if not lab_dir.is_dir():
+        return snapshot
+    for path in sorted(lab_dir.rglob("*")):
+        if not path.is_file() or any(part in _SKIP_DIRS for part in path.parts):
+            continue
+        if "artifacts" in path.parts and path.suffix in {".png", ".json"}:
+            continue
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        snapshot[path.relative_to(lab_dir).as_posix()] = digest
+    return snapshot
+
+
+def _changed_files(before: dict[str, str], after: dict[str, str]) -> dict[str, list[str]]:
+    added = sorted(path for path in after if path not in before)
+    removed = sorted(path for path in before if path not in after)
+    modified = sorted(path for path in after if path in before and before[path] != after[path])
+    return {"added": added, "modified": modified, "removed": removed}
+
+
+def _write_timing(workdir: Path, record: dict) -> None:
+    workdir.mkdir(parents=True, exist_ok=True)
+    (workdir / "timing.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    cache = record.get("cache") or {}
+    print(
+        "timing  : "
+        f"setup {record.get('setup_seconds', 0):.1f}s, "
+        f"agent {record.get('agent_seconds', 0):.1f}s, "
+        f"retries {record.get('retries', 0)}, "
+        f"verify {record.get('verify_seconds', 0):.1f}s, "
+        f"total {record.get('total_seconds', 0):.1f}s, "
+        f"chassis cache {'hit' if cache.get('chassis_hit') else 'miss'}",
+        flush=True,
+    )
+
+
+def _environment_setup(use_chassis: bool) -> dict:
+    """Time the configured validation environment and the chassis cache check."""
+    started = time.monotonic()
+    python = fidelity_python()
+    playwright_ready = _interpreter_has_playwright(python)
+    chassis_hit = False
+    chassis_tag = ""
+    if use_chassis and shutil.which(verify_lab._docker()[0]):
+        chassis_tag = new_lab.chassis.image_tag()
+        want = new_lab.chassis.current_hash()
+        have = new_lab.chassis.installed_hash()
+        chassis_hit = have == want
+        if not chassis_hit and new_lab.chassis.ensure() != 0:
+            raise RuntimeError(f"chassis image {chassis_tag} could not be prepared")
+    return {
+        "setup_seconds": round(time.monotonic() - started, 3),
+        "validation_python": python,
+        "playwright_ready": playwright_ready,
+        "cache": {
+            "chassis_hit": chassis_hit,
+            "chassis_tag": chassis_tag,
+            "validation_environment": str(ROOT / ".venv"),
+        },
+    }
+
+
+def run_fidelity(lab_dir: Path) -> tuple[bool, str]:
+    """Start the vulnerable build and run the Playwright gate. Missing tools fail closed."""
+    python = fidelity_python()
+    probe = subprocess.run([python, "-c", "import playwright"], capture_output=True, text=True)
+    if probe.returncode != 0:
+        return False, "ERROR  playwright is required for functional validation"
+
+    docker = verify_lab._docker()
+    slug = re.sub(r"[^a-z0-9]+", "-", lab_dir.name.lower()).strip("-")[:48].rstrip("-") or "lab"
+    image = f"vwf-fidelity-{slug}:vulnerable"
+    name = f"vwf-fidelity-{slug}"
+    flag = "FLAG{fidelityGateCheckValue0001}"
+    notes: list[str] = []
+    try:
+        built = subprocess.run(
+            [*docker, "build", "-q", "--build-arg", "LAB_VARIANT=vulnerable", "-t", image, str(lab_dir)],
+            capture_output=True,
+            text=True,
+        )
+        if built.returncode != 0:
+            return False, "ERROR  fidelity image build failed\n" + (built.stderr or built.stdout or "")[-2000:]
+        port = 0
+        started = None
+        for _attempt in range(5):
+            port = verify_lab._free_port()
+            subprocess.run([*docker, "rm", "-f", "--", name], capture_output=True)
+            started = subprocess.run(
+                [*docker, "run", "-d", "--name", name, "-p", f"127.0.0.1:{port}:3000",
+                 "-e", f"LAB_FLAG={flag}", image],
+                capture_output=True,
+                text=True,
+            )
+            if started.returncode == 0:
+                break
+            if not verify_lab.port_publish_failed(started.stderr or ""):
+                return False, "ERROR  fidelity container failed to start\n" + (started.stderr or "")[:300]
+        if started is None or started.returncode != 0:
+            return False, "ERROR  fidelity container could not publish a port"
+        if not verify_lab._wait_healthy(port):
+            return False, "ERROR  fidelity container never became healthy"
+        out_dir = lab_dir / "artifacts" / "fidelity"
+        checked = subprocess.run(
+            [python, str(SCRIPTS / "check_fidelity.py"), "--url", f"http://127.0.0.1:{port}",
+             "--out", str(out_dir), "--lab", str(lab_dir)],
+            capture_output=True,
+            text=True,
+        )
+        text = (checked.stdout + checked.stderr).replace(flag, "FLAG{redacted}")
+        notes.append(text.strip() or "fidelity check produced no output")
+        if checked.returncode != 0:
+            return False, "ERROR  functional validation failed\n" + "\n".join(notes)
+        notes.append("OK     functional validation")
+        return True, "\n".join(notes)
+    finally:
+        subprocess.run([*docker, "rm", "-f", "--", name], capture_output=True)
+        subprocess.run([*docker, "rmi", "-f", image], capture_output=True)
+
+
 def _expected_chassis(lab_dir: Path) -> bool:
     meta_path = lab_dir / "artifacts" / "lab.json"
     if not meta_path.is_file():
@@ -354,7 +542,38 @@ def verify(lab_dir: Path, *, require_chassis: bool = False) -> tuple[bool, str]:
     dyn_out = dyn.stdout + dyn.stderr
     if dyn.returncode == 2 and _INFRA_ERROR_PREFIX not in dyn_out:
         dyn_out = dyn_out + f"\n{_INFRA_ERROR_PREFIX}verify_lab.py exited 2\n"
-    return dyn.returncode == 0, static_out + dyn_out
+    combined = static_out + dyn_out
+    if dyn.returncode != 0 or not fidelity_lab(lab_dir):
+        return dyn.returncode == 0, combined
+    fidelity_ok, fidelity_out = run_fidelity(lab_dir)
+    return fidelity_ok, combined + "\n" + fidelity_out
+
+
+EXIT_UNVERIFIED = 3
+
+
+def unverified_reason(lab_dir: Path) -> str:
+    """Why a lab that passed its checks still has no functional verification, or ""."""
+    if _has_compose(lab_dir):
+        return "compose labs get file checks only"
+    if lab_dir.is_dir() and not verify_lab.uses_chassis(lab_dir):
+        return "labs built without the chassis get static checks only"
+    return ""
+
+
+def _report_unverified(lab_dir: Path, reason: str) -> int:
+    path = lab_dir / "artifacts" / "verification.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"status": "unverified", "reason": reason}, indent=2) + "\n", encoding="utf-8")
+    print(f"verify: UNVERIFIED ({lab_dir}): {reason}")
+    print("registry: not registered; deploy: skipped (unverified builds are never registered or deployed)")
+    return EXIT_UNVERIFIED
+
+
+def auto_taxonomy(taxonomy: dict) -> dict:
+    """Automatic selection skips expert cells: they cannot be functionally verified, so they would
+    never be registered and would be picked again forever. --difficulty expert still selects them."""
+    return {**taxonomy, "difficulties": [d for d in taxonomy["difficulties"] if d["id"] != "expert"]}
 
 
 def docker_available() -> bool:
@@ -375,8 +594,9 @@ def docker_available() -> bool:
 def fix_prompt(prompt: str, gate_output: str, attempt: int) -> str:
     tail = "\n".join(gate_output.rstrip().splitlines()[-GATE_TAIL_LINES:])
     return (
-        f"{prompt}\n\nFIX ROUND {attempt}: the lab already exists and the gate below failed. Fix the "
-        "causes in place (do not start over), rerun the checks until they pass, then report.\n\n"
+        f"{prompt}\n\nFIX ROUND {attempt}: the lab already exists and the factory gate below failed. Fix the "
+        "causes in place (do not start over). Do not create a temporary Python environment. "
+        "The factory reruns the mandatory gates.\n\n"
         f"GATE OUTPUT (last {GATE_TAIL_LINES} lines):\n{tail}\n"
     )
 
@@ -432,7 +652,23 @@ def run_agent(rendered: str, workdir: Path, env: dict) -> int:
     return rc
 
 
-def chassis_prompt_preview(selection: dict, target: Path, *, taxonomy_path: Path | None = None) -> str:
+def _variant_industry(variant: str | None) -> str | None:
+    if variant in new_lab.BANKING_VARIANTS:
+        return "banking"
+    if variant in new_lab.ECOMMERCE_VARIANTS:
+        return "ecommerce"
+    if variant in new_lab.HEALTHCARE_VARIANTS:
+        return "healthcare"
+    return None
+
+
+def chassis_prompt_preview(
+    selection: dict,
+    target: Path,
+    variant: str | None = None,
+    *,
+    taxonomy_path: Path | None = None,
+) -> str:
     """Render the chassis prompt without touching the workdir (dry run)."""
     with tempfile.TemporaryDirectory() as tmp:
         lab = Path(tmp) / target.name
@@ -441,6 +677,7 @@ def chassis_prompt_preview(selection: dict, target: Path, *, taxonomy_path: Path
             selection["class"],
             selection["industry"],
             selection["difficulty"],
+            variant=variant,
             taxonomy_path=taxonomy_path,
         )
         return new_lab.agent_prompt(lab, taxonomy_path=taxonomy_path).replace(
@@ -468,6 +705,7 @@ def _atomic_write_json(path: Path, data: dict) -> None:
 
 def register(registry_path: Path, lab_id: str, cls: str, industry: str, difficulty: str,
              shape: str = "single", status: str = "built") -> bool:
+    sc.ensure_registry(registry_path)
     data = json.loads(registry_path.read_text(encoding="utf-8"))
     labs = data.setdefault("labs", [])
     for lab in labs:
@@ -502,33 +740,63 @@ def _validate_cell(taxonomy: dict, *, vuln_class: str, industry: str, difficulty
             raise ValueError(f"unknown {name}: {value!r} (choices: {', '.join(allowed)})")
 
 
-def _resolve_tunnel_allowed(
+def _internet_lab_requested(args: argparse.Namespace) -> bool:
+    return bool(getattr(args, "internet_lab", False)) and not bool(getattr(args, "no_tunnel", False))
+
+
+def _authorize_public_tunnel(
+    args: argparse.Namespace,
     taxonomy: dict,
     vuln_class: str | None,
-    *,
-    no_tunnel: bool,
-    allow_public_local_only: bool,
+    lab_dir: Path,
 ) -> bool:
-    if no_tunnel:
+    """Return True when a public tunnel is authorized. Print errors and return False otherwise."""
+    if not _internet_lab_requested(args):
         return False
-    if vuln_class:
-        cls = sc._lookup(taxonomy["classes"], vuln_class)
-        if cls.get("local_only") and not allow_public_local_only:
-            print(
-                f"warning: {cls['id']} ({cls['family']}) is marked local_only; disabling public "
-                "tunnel (pass --allow-public-local-only to override).",
-                file=sys.stderr,
-            )
-            return False
+    errors = deploy_policy.public_lab_errors(
+        taxonomy,
+        lab_dir,
+        vuln_class,
+        owner=getattr(args, "owner", None),
+        authorization_ref=getattr(args, "authorization_ref", None),
+        ttl_seconds=getattr(args, "ttl_seconds", None),
+        access_gate=getattr(args, "access_gate", None),
+        allow_public_local_only=bool(getattr(args, "allow_public_local_only", False)),
+    )
+    if errors:
+        for error in errors:
+            print(f"error: {error}", file=sys.stderr)
+        return False
+    args.resolved_class = deploy_policy.verified_class(lab_dir)
     return True
 
 
-def deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto") -> int:
+def deploy(
+    lab_dir: Path,
+    tunnel: bool,
+    protocol: str = "auto",
+    *,
+    vuln_class: str | None = None,
+    owner: str | None = None,
+    authorization_ref: str | None = None,
+    ttl_seconds: int | None = None,
+    access_gate: str | None = None,
+) -> int:
     cmd = ["bash", str(SCRIPTS / "run-lab.sh"), str(lab_dir)]
     if tunnel:
         cmd.append("--tunnel")
         if protocol != "auto":
             cmd += ["--protocol", protocol]
+        if vuln_class:
+            cmd += ["--class", vuln_class]
+        if owner:
+            cmd += ["--owner", owner]
+        if authorization_ref:
+            cmd += ["--authorization-ref", authorization_ref]
+        if ttl_seconds is not None:
+            cmd += ["--ttl-seconds", str(ttl_seconds)]
+        if access_gate:
+            cmd += ["--access-gate", access_gate]
     return subprocess.run(cmd).returncode
 
 
@@ -549,12 +817,21 @@ def main(argv: list[str] | None = None) -> int:
                     help="extra agent attempts with the gate output when verify fails (default 2, 0 disables)")
     ap.add_argument("--verify-only", type=Path, help="skip selection; verify this existing lab dir")
     ap.add_argument("--register", action="store_true", help="append a registry row when verify passes")
-    ap.add_argument("--deploy", action="store_true", help="run run-lab.sh after a passing verify")
-    ap.add_argument("--no-tunnel", action="store_true", help="with --deploy, do not open a tunnel")
+    ap.add_argument("--deploy", action="store_true", help="stand the lab up locally after a passing verify")
+    ap.add_argument("--no-tunnel", action="store_true", help="keep deployment local even if --internet-lab is set")
+    ap.add_argument(
+        "--internet-lab",
+        action="store_true",
+        help="after a passing verify, open a public tunnel only with authorization, TTL, and access gate",
+    )
+    ap.add_argument("--owner", help="internet_lab owner recorded for a public tunnel")
+    ap.add_argument("--authorization-ref", help="owner authorization reference for a public tunnel")
+    ap.add_argument("--ttl-seconds", type=int, help="internet_lab TTL in seconds")
+    ap.add_argument("--access-gate", help="internet_lab access gate; quick tunnels require none_short_ttl")
     ap.add_argument(
         "--allow-public-local-only",
         action="store_true",
-        help="allow opening a public tunnel even for local_only classes (SSRF/CMDi/Upload)",
+        help="rejected: local-only classes cannot open a public tunnel",
     )
     ap.add_argument(
         "--protocol",
@@ -562,8 +839,35 @@ def main(argv: list[str] | None = None) -> int:
         choices=VALID_PROTOCOLS,
         help="cloudflared transport for --deploy (quic|http2|auto)",
     )
+    ap.add_argument(
+        "--mode",
+        choices=("standard", "variant", "composed", "custom"),
+        default="standard",
+        help="standard keeps the current generator; variant and composed must be selected explicitly; custom is an alias for composed",
+    )
+    ap.add_argument("--variant", help="reference application variant for --mode variant")
+    ap.add_argument("--requirement", help="business requirement for --mode composed")
+    ap.add_argument("--requirement-file", type=Path, help="business requirement file for --mode composed")
+    ap.add_argument("--corrections", type=int, default=2, help="bounded planner corrections for composed mode")
+    ap.add_argument("--plan-timeout", type=int, default=300, help="planner timeout in seconds for composed mode")
     args = ap.parse_args(argv)
     args.workdir = args.workdir.resolve()
+    if args.allow_public_local_only:
+        print("error: local-only classifications cannot be published", file=sys.stderr)
+        return 2
+
+    if args.mode in {"composed", "custom"}:
+        import composed_generate
+        return composed_generate.run(args)
+    if args.mode == "standard" and (args.variant or args.requirement or args.requirement_file):
+        print("error: standard mode does not take --variant or a business requirement", file=sys.stderr)
+        return 2
+    if args.mode == "variant" and not args.variant:
+        print("error: variant mode requires --variant", file=sys.stderr)
+        return 2
+    if args.mode == "variant" and (args.requirement or args.requirement_file):
+        print("error: variant mode does not take a business requirement", file=sys.stderr)
+        return 2
 
     taxonomy = sc._load(args.taxonomy)
 
@@ -589,9 +893,13 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
         ok, out = verify(lab_dir)
         print(out.rstrip())
-        print(f"verify: {'PASS' if ok else 'FAIL'} ({lab_dir})")
+        reason = unverified_reason(lab_dir) if ok else ""
+        if not reason:
+            print(f"verify: {'PASS' if ok else 'FAIL'} ({lab_dir})")
         if not ok:
             return 2 if _is_infra_verify_error(out) else 1
+        if reason:
+            return _report_unverified(lab_dir, reason)
         if args.register:
             shape = "chain" if (args.difficulty == "expert" or _has_compose(lab_dir)) else "single"
             added = register(
@@ -603,20 +911,36 @@ def main(argv: list[str] | None = None) -> int:
                 shape=shape,
             )
             print(f"registry: {'added' if added else 'already present'} {lab_dir.name}")
-        if args.deploy:
-            use_tunnel = _resolve_tunnel_allowed(
-                taxonomy,
-                args.vuln_class,
-                no_tunnel=args.no_tunnel,
-                allow_public_local_only=args.allow_public_local_only,
+        if args.deploy or args.internet_lab:
+            if _internet_lab_requested(args) and not _authorize_public_tunnel(args, taxonomy, args.vuln_class, lab_dir):
+                return 2
+            return deploy(
+                lab_dir,
+                tunnel=_internet_lab_requested(args),
+                protocol=args.protocol,
+                vuln_class=getattr(args, "resolved_class", None) or args.vuln_class,
+                owner=args.owner,
+                authorization_ref=args.authorization_ref,
+                ttl_seconds=args.ttl_seconds,
+                access_gate=args.access_gate,
             )
-            return deploy(lab_dir, tunnel=use_tunnel, protocol=args.protocol)
         return 0
 
     # Stages 1-3: select a cell, generate the chassis lab, emit the prompt.
-    registry = sc._load(args.registry)
+    registry = sc.ensure_registry(args.registry)
+    industry = args.industry
+    if args.mode == "variant":
+        family = _variant_industry(args.variant)
+        if family is None:
+            print(f"error: unknown reference variant {args.variant!r}", file=sys.stderr)
+            return 2
+        if industry and industry != family:
+            print(f"error: variant {args.variant} belongs to {family}, not {industry}", file=sys.stderr)
+            return 2
+        industry = family
     try:
-        selection = sc.select(taxonomy, registry, industry=args.industry,
+        selection = sc.select(taxonomy if args.difficulty else auto_taxonomy(taxonomy), registry,
+                              industry=industry,
                               vuln_class=args.vuln_class, difficulty=args.difficulty, seed=args.seed)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -632,6 +956,23 @@ def main(argv: list[str] | None = None) -> int:
         and selection["class"] in new_lab.CLASS_SLOTS
         and selection["industry"] in new_lab.INDUSTRIES
     )
+    variant = None
+    if args.mode == "variant":
+        variant = args.variant
+        family = _variant_industry(variant)
+        if family is None:
+            print(f"error: unknown reference variant {variant!r}", file=sys.stderr)
+            return 2
+        if selection["industry"] != family:
+            print(
+                f"error: variant {variant} belongs to {family}, not {selection['industry']}",
+                file=sys.stderr,
+            )
+            return 2
+        if not use_chassis:
+            print("error: reference variants require the chassis path", file=sys.stderr)
+            return 2
+        print(f"mode    : variant ({variant})")
     print(f"selected: {selection['class']} / {selection['industry']} / {selection['difficulty']}")
     print(f"slug    : {slug}")
 
@@ -652,27 +993,69 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     args.workdir.mkdir(parents=True, exist_ok=True)
+    timing = {
+        "mode": args.mode,
+        "slug": slug,
+        "setup_seconds": 0.0,
+        "generate_seconds": 0.0,
+        "agent_seconds": 0.0,
+        "retries": 0,
+        "verify_seconds": 0.0,
+        "deploy_seconds": 0.0,
+        "total_seconds": 0.0,
+        "attempts": [],
+        "changed_files": {"added": [], "modified": [], "removed": []},
+        "validation_python": fidelity_python(),
+        "playwright_ready": False,
+        "cache": {"chassis_hit": False, "chassis_tag": "", "validation_environment": str(ROOT / ".venv")},
+        "chassis": "",
+    }
+    if use_chassis and not args.dry_run:
+        try:
+            setup = _environment_setup(True)
+        except RuntimeError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        timing.update({
+            "setup_seconds": setup["setup_seconds"],
+            "validation_python": setup["validation_python"],
+            "playwright_ready": setup["playwright_ready"],
+            "cache": setup["cache"],
+        })
+        print(
+            f"setup   : validation python {timing['validation_python']}; "
+            f"chassis cache {'hit' if timing['cache']['chassis_hit'] else 'miss'} "
+            f"in {timing['setup_seconds']:.1f}s",
+            flush=True,
+        )
     if use_chassis and args.dry_run:
-        prompt = chassis_prompt_preview(selection, target_lab_dir, taxonomy_path=args.taxonomy)
+        prompt = chassis_prompt_preview(
+            selection, target_lab_dir, variant, taxonomy_path=args.taxonomy,
+        )
         print("path    : chassis (fast) — the lab would be generated, then finished by the agent")
     elif use_chassis:
+        generated_at = time.monotonic()
         files = new_lab.generate(
             target_lab_dir,
             selection["class"],
             selection["industry"],
             selection["difficulty"],
+            variant=variant,
             taxonomy_path=args.taxonomy,
         )
         prompt = new_lab.agent_prompt(target_lab_dir, taxonomy_path=args.taxonomy)
+        timing["generate_seconds"] = round(time.monotonic() - generated_at, 3)
+        timing["chassis"] = new_lab.chassis.image_tag()
         print(f"generate: {target_lab_dir} ({len(files)} files on {new_lab.chassis.image_tag()}) "
-              f"in {time.monotonic() - started:.1f}s", flush=True)
+              f"in {timing['generate_seconds']:.1f}s", flush=True)
     else:
         prompt = sc.build_prompt(
             selection,
             taxonomy,
             repo_root=ROOT,
             output_dir=target_lab_dir,
-            managed_registry=args.register,
+            # These builds cannot be verified, so the agent is never asked to register them.
+            managed_registry=True,
         )
     prompt_file = args.workdir / "BUILD_PROMPT.txt"
     prompt_file.write_text(prompt + "\n", encoding="utf-8")
@@ -680,6 +1063,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # Stage 4: build. Without an agent command (or with --dry-run) this is a plan/manual stop.
     if not agent_cmd:
+        if not args.dry_run:
+            timing["total_seconds"] = round(time.monotonic() - started, 3)
+            _write_timing(args.workdir, timing)
         print("\nno --agent-cmd: plan/manual mode. Build the lab from the prompt, then resume with:")
         print(f"  scripts/build_challenge.py --verify-only {target_lab_dir} "
               f"--class {selection['class']} --industry {selection['industry']} "
@@ -688,6 +1074,7 @@ def main(argv: list[str] | None = None) -> int:
 
     attempt = 0
     current_prompt = prompt_file
+    before = _lab_snapshot(target_lab_dir)
     while True:
         rendered = render_agent_cmd(
             agent_cmd,
@@ -705,8 +1092,14 @@ def main(argv: list[str] | None = None) -> int:
             "FACTORY_SLUG": slug,
             "FACTORY_LAB_DIR": str(target_lab_dir),
         }
+        agent_started = time.monotonic()
         rc = run_agent(rendered, args.workdir, sub_env)
+        agent_seconds = round(time.monotonic() - agent_started, 3)
+        timing["agent_seconds"] = round(float(timing["agent_seconds"]) + agent_seconds, 3)
         if rc != 0:
+            timing["total_seconds"] = round(time.monotonic() - started, 3)
+            timing["changed_files"] = _changed_files(before, _lab_snapshot(target_lab_dir))
+            _write_timing(args.workdir, timing)
             print(f"error: agent build command exited {rc}", file=sys.stderr)
             return 1
 
@@ -717,20 +1110,50 @@ def main(argv: list[str] | None = None) -> int:
         if ok and use_chassis and not verify_lab.uses_chassis(lab_dir):
             ok = False
             out = out + "\nFAIL  Dockerfile was edited to drop the chassis base image\n"
+        verify_seconds = round(time.monotonic() - gate_started, 3)
+        timing["verify_seconds"] = round(float(timing["verify_seconds"]) + verify_seconds, 3)
+        timing["attempts"].append({
+            "attempt": attempt + 1,
+            "agent_seconds": agent_seconds,
+            "verify_seconds": verify_seconds,
+            "passed": ok,
+        })
         print(out.rstrip())
-        print(f"verify: {'PASS' if ok else 'FAIL'} ({lab_dir}) in {time.monotonic() - gate_started:.0f}s", flush=True)
+        if not (ok and unverified_reason(lab_dir)):
+            print(f"verify: {'PASS' if ok else 'FAIL'} ({lab_dir}) in {verify_seconds:.1f}s", flush=True)
         if ok:
             break
         if _is_infra_verify_error(out):
             print("error: dynamic verification hit a Docker/infrastructure error; not retrying", file=sys.stderr)
             return 2
         if attempt >= args.fix_rounds:
+            timing["retries"] = attempt
+            timing["total_seconds"] = round(time.monotonic() - started, 3)
+            timing["changed_files"] = _changed_files(before, _lab_snapshot(lab_dir))
+            _write_timing(args.workdir, timing)
             return 1
         attempt += 1
+        timing["retries"] = attempt
         current_prompt = args.workdir / "FIX_PROMPT.txt"
         current_prompt.write_text(fix_prompt(prompt, out, attempt) + "\n", encoding="utf-8")
         print(f"verify: sending the failures back to the agent (fix round {attempt} of {args.fix_rounds})", flush=True)
-    print(f"built   : {slug} in {time.monotonic() - started:.0f}s", flush=True)
+    timing["retries"] = attempt
+    timing["changed_files"] = _changed_files(before, _lab_snapshot(target_lab_dir))
+    timing["total_seconds"] = round(time.monotonic() - started, 3)
+    _write_timing(args.workdir, timing)
+    changed = timing["changed_files"]
+    print(
+        "changed : "
+        f"{len(changed['added'])} added, {len(changed['modified'])} modified, {len(changed['removed'])} removed",
+        flush=True,
+    )
+    print(f"built   : {slug} in {timing['total_seconds']:.0f}s", flush=True)
+
+    reason = unverified_reason(lab_dir)
+    if reason:
+        return _report_unverified(lab_dir, reason)
+    # The class comes from the factory's own selection, never from the lab or the command line.
+    deploy_policy.record_verification(lab_dir, selection["class"])
 
     # Stage 6: register.
     if args.register:
@@ -746,14 +1169,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"registry: {'added' if added else 'already present'} {slug}")
 
     # Stage 7: deploy.
-    if args.deploy:
-        use_tunnel = _resolve_tunnel_allowed(
-            taxonomy,
-            selection["class"],
-            no_tunnel=args.no_tunnel,
-            allow_public_local_only=args.allow_public_local_only,
+    if args.deploy or args.internet_lab:
+        if _internet_lab_requested(args) and not _authorize_public_tunnel(args, taxonomy, selection["class"], lab_dir):
+            return 2
+        deploy_started = time.monotonic()
+        code = deploy(
+            lab_dir,
+            tunnel=_internet_lab_requested(args),
+            protocol=args.protocol,
+            vuln_class=selection["class"],
+            owner=args.owner,
+            authorization_ref=args.authorization_ref,
+            ttl_seconds=args.ttl_seconds,
+            access_gate=args.access_gate,
         )
-        return deploy(lab_dir, tunnel=use_tunnel, protocol=args.protocol)
+        timing["deploy_seconds"] = round(time.monotonic() - deploy_started, 3)
+        timing["total_seconds"] = round(time.monotonic() - started, 3)
+        _write_timing(args.workdir, timing)
+        return code
     return 0
 
 

@@ -1,0 +1,26 @@
+<%- include('partials/head', { title: 'Cart' }) %>
+<p class="plan-kicker">Cart</p>
+<h1>Cart</h1>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (!rows.length) { %>
+  <p>Your cart is empty. <a href="/catalog">Browse the catalog</a>.</p>
+<% } else { %>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Item</th><th>Qty</th><th>Line</th><th></th></tr></thead>
+      <tbody>
+        <% rows.forEach(function (row) { %>
+          <tr>
+            <td><%= row.name %></td>
+            <td><%= row.qty %></td>
+            <td><%= money(row.line_cents) %></td>
+            <td><form method="post" action="/cart/<%= row.id %>/remove"><button class="btn btn--ghost" type="submit">Remove</button></form></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <p>Total <%= total %></p>
+  <a class="btn btn--primary" href="/checkout">Continue to checkout</a>
+<% } %>
+<%- include('partials/foot') %>

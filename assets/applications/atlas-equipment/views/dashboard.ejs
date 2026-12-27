@@ -1,0 +1,21 @@
+<%- include('partials/head', { title: 'Yard overview' }) %>
+<p class="yard-kicker">Yard</p>
+<h1><%= displayName || 'Yard account' %></h1>
+<p>Open windows, rentals and checkouts for this account.</p>
+<section class="yard-strip">
+  <article><span>Open windows</span><strong><%= reservations %></strong></article>
+  <article><span>Open rentals</span><strong><%= jobs %></strong></article>
+  <article><span>Checkouts</span><strong><%= orders %></strong></article>
+  <article><span>Spend</span><strong><%= spend %></strong></article>
+</section>
+<h2>Yard log</h2>
+<% if (!recent.length) { %>
+  <p class="yard-empty">No yard activity yet. Reserve a unit window to start the record.</p>
+<% } else { %>
+  <ul>
+    <% recent.forEach(function (row) { %>
+      <li><%= row.created_at %> · <%= row.summary %></li>
+    <% }) %>
+  </ul>
+<% } %>
+<%- include('partials/foot') %>

@@ -1,0 +1,18 @@
+<%- include('partials/head', { title: 'Member home' }) %>
+<p class="studio-kicker">Home</p>
+<h1><%= displayName || 'Member' %></h1>
+<p>Your next sessions and recent notes.</p>
+<section class="studio-metrics">
+  <article><span>Open sessions</span><strong><%= reservations %></strong></article>
+  <article><span>Journal entries</span><strong><%= recent.length %></strong></article>
+  <article><span>Profile</span><strong><%= displayName ? 'Saved' : 'New' %></strong></article>
+</section>
+<h2>Recent journal</h2>
+<% if (!recent.length) { %>
+  <p class="studio-empty">No journal entries yet. Reserve a studio session to begin.</p>
+<% } else { %>
+  <% recent.forEach(function (row) { %>
+    <article class="studio-card"><%= row.created_at %> · <%= row.summary %></article>
+  <% }) %>
+<% } %>
+<%- include('partials/foot') %>

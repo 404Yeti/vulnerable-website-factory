@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: brand.tagline || 'Yard' }) %>
+<section class="yard-hero">
+  <div>
+    <p class="yard-kicker">Industrial rental desk</p>
+    <h1>Reserve a yard window, then dispatch the unit.</h1>
+    <p>Atlas Equipment keeps fleet stock, rental checkouts and dispatch records on one yard account.</p>
+    <div class="cluster">
+      <% if (registration) { %><a class="btn btn--primary" href="/register">Open a yard account</a><% } %>
+      <a class="btn btn--secondary" href="/login">Sign in</a>
+    </div>
+  </div>
+  <aside class="yard-panel">
+    <h2>On the yard</h2>
+    <p>Three dispatch points, shared fleet stock and rental agreements issued after a reservation.</p>
+  </aside>
+</section>
+<%- include('partials/foot') %>

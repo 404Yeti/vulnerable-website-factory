@@ -126,6 +126,7 @@ class PackageTests(unittest.TestCase):
             "scripts/factory-build.sh",
             "scripts/factory_setup.py",
             "scripts/factory_web.py",
+            "scripts/reset_coverage.py",
             "scripts/chassis.py",
             "scripts/new_lab.py",
             "scripts/verify_lab.py",
@@ -139,7 +140,7 @@ class PackageTests(unittest.TestCase):
             "assets/chassis/scaffold/src/app.js",
             "assets/chassis/scaffold/oracle/oracle.py",
             "coverage/taxonomy.json",
-            "coverage/registry.json",
+            "coverage/reference-labs.json",
             ".github/workflows/ci.yml",
             "dist/vulnerable-website-factory.full.md",
         ]
@@ -154,7 +155,7 @@ class PackageTests(unittest.TestCase):
     def test_markdown_links_resolve(self) -> None:
         link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
         for markdown in ROOT.rglob("*.md"):
-            if "dist" in markdown.parts or "node_modules" in markdown.parts:
+            if {"dist", "node_modules", ".venv", "venv"} & set(markdown.parts):
                 continue
             text = markdown.read_text(encoding="utf-8")
             for target in link_re.findall(text):

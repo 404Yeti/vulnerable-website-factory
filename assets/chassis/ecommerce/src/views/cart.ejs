@@ -1,0 +1,29 @@
+<%- include('partials/head', { title: 'Cart' }) %>
+<h1><%= brand.variant === 'keel' ? 'Order pad' : 'Cart' %></h1>
+<% if (notice) { %><p class="shop-note"><%= notice %></p><% } %>
+<% if (rows.length === 0) { %>
+  <p>The cart is empty.</p>
+<% } else { %>
+  <table class="shop-table">
+    <thead><tr><th>Item</th><th>Variant</th><th class="numeric">Qty</th><th class="numeric">Unit</th><th class="numeric">Line</th><th></th></tr></thead>
+    <tbody>
+      <% rows.forEach(function (row) { %>
+        <tr>
+          <td><a href="/products/<%= row.slug %>"><%= row.name %></a></td>
+          <td><%= row.variant_label || '—' %></td>
+          <td class="numeric"><%= row.qty %></td>
+          <td class="numeric"><%= money(row.unit_cents) %></td>
+          <td class="numeric"><%= money(row.line_cents) %></td>
+          <td>
+            <form method="post" action="/cart/<%= row.id %>/remove">
+              <button class="btn btn--ghost" type="submit">Remove</button>
+            </form>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <p class="shop-price">Total <%= total %></p>
+  <p><a class="btn btn--primary" href="/checkout">Checkout</a></p>
+<% } %>
+<%- include('partials/foot') %>

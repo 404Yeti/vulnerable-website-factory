@@ -1,0 +1,24 @@
+<%- include('partials/head', { title: 'Specimens' }) %>
+<h1>Specimens</h1>
+<% if (notice) { %><p class="care-note"><%= notice %></p><% } %>
+<table class="care-table">
+  <thead><tr><th>Specimen</th><th>Order</th><th>Status</th><th>Next</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><%= row.accession %></td>
+        <td><%= row.title %></td>
+        <td><%= row.status %></td>
+        <td>
+          <% row.next.forEach(function (status) { %>
+            <form method="post" action="/specimens/<%= row.id %>/status">
+              <input type="hidden" name="status" value="<%= status %>">
+              <button class="btn btn--secondary" type="submit">Mark <%= status %></button>
+            </form>
+          <% }) %>
+        </td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

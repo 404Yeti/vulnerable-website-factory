@@ -1,0 +1,51 @@
+<%- include('partials/head', { title: product.name }) %>
+<article class="shop-product">
+  <img src="/media/<%= product.image %>" alt="<%= product.name %>" width="640" height="480">
+  <div>
+    <p class="shop-kicker"><%= product.category_name %></p>
+    <h1><%= product.name %></h1>
+    <p><%= product.description %></p>
+    <p class="shop-price"><%= money(product.price_cents) %></p>
+    <% if (brand.variant === 'lumen') { %>
+      <p class="shop-stock"><%= product.stock > 0 ? product.stock + ' available across variants' : 'Sold out' %></p>
+    <% } else if (brand.variant === 'keel') { %>
+      <p>Case of <%= product.case_size %>. Minimum <%= product.moq %>. <%= product.stock %> units on hand.</p>
+      <table class="shop-table">
+        <thead><tr><th class="numeric">From quantity</th><th class="numeric">Unit price</th></tr></thead>
+        <tbody>
+          <% tiers.forEach(function (tier) { %>
+            <tr><td class="numeric"><%= tier.min_qty %></td><td class="numeric"><%= money(tier.unit_cents) %></td></tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } else { %>
+      <p><%= product.available ? 'Available to license' : 'Not available' %></p>
+    <% } %>
+    <% if (notice) { %><p class="shop-note"><%= notice %></p><% } %>
+    <% if (user) { %>
+      <form class="shop-form" method="post" action="/cart">
+        <input type="hidden" name="slug" value="<%= product.slug %>">
+        <% if (brand.variant === 'lumen' && variants.length) { %>
+          <label>Variant
+            <select name="variant" required>
+              <% variants.forEach(function (variant) { %>
+                <option value="<%= variant.label %>"><%= variant.label %> · <%= variant.stock %> available · <%= money(product.price_cents + variant.price_delta_cents) %></option>
+              <% }) %>
+            </select>
+          </label>
+        <% } %>
+        <label>Quantity <input name="qty" type="number" min="1" value="<%= brand.variant === 'keel' ? product.moq : 1 %>" required></label>
+        <button class="btn btn--primary" type="submit">Add to cart</button>
+      </form>
+      <% if (brand.variant === 'lumen') { %>
+        <form method="post" action="/wishlist">
+          <input type="hidden" name="slug" value="<%= product.slug %>">
+          <button class="btn btn--secondary" type="submit"><%= wished ? 'Saved to wishlist' : 'Save to wishlist' %></button>
+        </form>
+      <% } %>
+    <% } else { %>
+      <p><a href="/login">Sign in</a> to add this item to a cart.</p>
+    <% } %>
+  </div>
+</article>
+<%- include('partials/foot') %>

@@ -1,0 +1,9 @@
+<%- include('partials/head', { title: 'Activity' }) %>
+<h1>Activity</h1>
+<p class="care-kicker">Each line was written when a workflow changed a stored record.</p>
+<ul class="care-activity">
+  <% rows.forEach(function (row) { %>
+    <li><span><%= row.created_at %></span> <%= row.kind %>: <%= row.summary %></li>
+  <% }) %>
+</ul>
+<%- include('partials/foot') %>

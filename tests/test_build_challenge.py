@@ -21,7 +21,7 @@ if str(SCRIPTS) not in sys.path:
 import build_challenge as bc  # noqa: E402
 import factory_setup as fs  # noqa: E402
 
-REGISTRY = json.loads((ROOT / "coverage" / "registry.json").read_text(encoding="utf-8"))
+REGISTRY = {"version": "1.0.0", "labs": []}
 
 
 class RegisterTest(unittest.TestCase):
@@ -237,7 +237,7 @@ class PlanAndPipelineTest(unittest.TestCase):
     def test_local_only_forces_no_tunnel_unless_override(self) -> None:
         calls: list[tuple[Path, bool, str]] = []
 
-        def fake_deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto") -> int:
+        def fake_deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto", **_auth) -> int:
             calls.append((lab_dir, tunnel, protocol))
             return 0
 
@@ -258,16 +258,19 @@ class PlanAndPipelineTest(unittest.TestCase):
                 rc2 = bc.main([
                     "--workdir", str(wd), "--registry", str(reg),
                     "--class", "V05", "--industry", "banking", "--difficulty", "easy",
-                    "--agent-cmd", "mkdir -p {lab_dir}", "--deploy", "--allow-public-local-only",
+                    "--agent-cmd", "mkdir -p {lab_dir}", "--deploy", "--internet-lab",
+                    "--owner", "lab owner", "--authorization-ref", "owner-approved internet benchmark",
+                    "--ttl-seconds", "7200", "--access-gate", "none_short_ttl",
+                    "--allow-public-local-only",
                 ])
         self.assertEqual(rc1, 0)
-        self.assertEqual(rc2, 0)
-        self.assertEqual([c[1] for c in calls], [False, True])
+        self.assertEqual(rc2, 2)
+        self.assertEqual([c[1] for c in calls], [False])
 
     def test_upload_class_is_local_only_unless_override(self) -> None:
         calls: list[bool] = []
 
-        def fake_deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto") -> int:
+        def fake_deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto", **_auth) -> int:
             calls.append(tunnel)
             return 0
 
@@ -288,11 +291,13 @@ class PlanAndPipelineTest(unittest.TestCase):
                 rc2 = bc.main([
                     "--workdir", str(wd), "--registry", str(reg),
                     "--class", "V09", "--industry", "hr-payroll", "--difficulty", "easy",
-                    "--agent-cmd", "true", "--deploy", "--allow-public-local-only",
+                    "--agent-cmd", "true", "--deploy", "--internet-lab",
+                    "--owner", "lab owner", "--authorization-ref", "owner-approved internet benchmark",
+                    "--ttl-seconds", "7200", "--access-gate", "none_short_ttl",
                 ])
         self.assertEqual(rc1, 0)
-        self.assertEqual(rc2, 0)
-        self.assertEqual(calls, [False, True])
+        self.assertEqual(rc2, 2)
+        self.assertEqual(calls, [False])
 
     def test_unknown_filter_exits_two(self) -> None:
         with TemporaryDirectory() as d:
@@ -360,11 +365,17 @@ class FixRoundTest(PlanAndPipelineTest):
     def test_verify_lab_infra_exit_2_does_not_burn_fix_rounds(self) -> None:
         calls = []
 
+        real_run = subprocess.run
+
         def fake_run(cmd, **kw):
-            calls.append(Path(cmd[1]).name)
-            if Path(cmd[1]).name == "check_lab.py":
+            name = Path(cmd[1]).name if isinstance(cmd, (list, tuple)) and len(cmd) > 1 else ""
+            if name == "check_lab.py":
+                calls.append(name)
                 return subprocess.CompletedProcess(cmd, 0, "PASS: 0 error(s)\n", "")
-            return subprocess.CompletedProcess(cmd, 2, "", "verify: ERROR could not build the chassis image\n")
+            if name == "verify_lab.py":
+                calls.append(name)
+                return subprocess.CompletedProcess(cmd, 2, "", "verify: ERROR could not build the chassis image\n")
+            return real_run(cmd, **kw)
 
         with TemporaryDirectory() as d:
             wd = Path(d) / "runs"
@@ -498,6 +509,54 @@ class ChassisGateTest(unittest.TestCase):
             self.assertNotIn("verify_lab.py", out)
             self.assertEqual(run.call_count, 1)
 
+    def test_healthcare_fidelity_failure_fails_verify(self) -> None:
+        def fake_run(cmd, **kw):
+            script = Path(cmd[1]).name
+            return subprocess.CompletedProcess(cmd, 0, f"{script} ok\n", "")
+
+        with TemporaryDirectory() as d:
+            lab = Path(d) / "meridian-v04-easy"
+            (lab / "artifacts").mkdir(parents=True)
+            (lab / "Dockerfile").write_text("FROM vwf-chassis:1\n", encoding="utf-8")
+            (lab / "artifacts" / "app-spec.json").write_text('{"family": "healthcare"}\n', encoding="utf-8")
+            with mock.patch.object(bc.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(bc, "run_fidelity", return_value=(False, "fidelity failed")):
+                ok, out = bc.verify(lab)
+            self.assertFalse(ok)
+            self.assertIn("fidelity failed", out)
+
+    def test_ecommerce_fidelity_failure_fails_verify(self) -> None:
+        def fake_run(cmd, **kw):
+            script = Path(cmd[1]).name
+            return subprocess.CompletedProcess(cmd, 0, f"{script} ok\n", "")
+
+        with TemporaryDirectory() as d:
+            lab = Path(d) / "lumen-v04-easy"
+            (lab / "artifacts").mkdir(parents=True)
+            (lab / "Dockerfile").write_text("FROM vwf-chassis:1\n", encoding="utf-8")
+            (lab / "artifacts" / "app-spec.json").write_text('{"family": "ecommerce"}\n', encoding="utf-8")
+            with mock.patch.object(bc.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(bc, "run_fidelity", return_value=(False, "fidelity failed")):
+                ok, out = bc.verify(lab)
+            self.assertFalse(ok)
+            self.assertIn("fidelity failed", out)
+
+    def test_banking_fidelity_failure_fails_verify(self) -> None:
+        def fake_run(cmd, **kw):
+            script = Path(cmd[1]).name
+            return subprocess.CompletedProcess(cmd, 0, f"{script} ok\n", "")
+
+        with TemporaryDirectory() as d:
+            lab = Path(d) / "northgate-v04-easy"
+            (lab / "artifacts").mkdir(parents=True)
+            (lab / "Dockerfile").write_text("FROM vwf-chassis:1\n", encoding="utf-8")
+            (lab / "artifacts" / "app-spec.json").write_text('{"family": "banking"}\n', encoding="utf-8")
+            with mock.patch.object(bc.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(bc, "run_fidelity", return_value=(False, "fidelity failed")):
+                ok, out = bc.verify(lab)
+            self.assertFalse(ok)
+            self.assertIn("fidelity failed", out)
+
     def test_failed_static_gate_skips_the_docker_pass(self) -> None:
         def fake_run(cmd, **kw):
             return subprocess.CompletedProcess(cmd, 1, "ERROR  nothing is declared vulnerable\n", "")
@@ -552,11 +611,55 @@ class VerifyOnlyTest(unittest.TestCase):
                 ])
                 self.assertEqual(rc, 2)
 
+    def test_changed_files_summarize_agent_edits(self) -> None:
+        with TemporaryDirectory() as d:
+            lab = Path(d) / "lab"
+            lab.mkdir()
+            (lab / "keep.txt").write_text("same\n", encoding="utf-8")
+            (lab / "edit.txt").write_text("before\n", encoding="utf-8")
+            before = bc._lab_snapshot(lab)
+            (lab / "edit.txt").write_text("after\n", encoding="utf-8")
+            (lab / "new.txt").write_text("added\n", encoding="utf-8")
+            (lab / "keep.txt").unlink()
+            changed = bc._changed_files(before, bc._lab_snapshot(lab))
+            self.assertEqual(changed["added"], ["new.txt"])
+            self.assertEqual(changed["modified"], ["edit.txt"])
+            self.assertEqual(changed["removed"], ["keep.txt"])
+
+    def test_agent_prompt_leaves_mandatory_gates_to_the_factory(self) -> None:
+        with TemporaryDirectory() as d:
+            lab = Path(d) / "lumen-v04-easy"
+            import new_lab
+            new_lab.generate(lab, "V04", "ecommerce", "easy")
+            prompt = new_lab.agent_prompt(lab)
+            self.assertIn("check_fidelity.py", prompt)
+            self.assertIn("Do not rerun those gates", prompt)
+            self.assertIn("temporary Python environment", prompt)
+            self.assertIn(bc.fidelity_python(), prompt)
+            self.assertNotIn("python3 ", prompt)
+
+    def test_fidelity_python_skips_a_missing_interpreter(self) -> None:
+        real_run = subprocess.run
+
+        def fake_run(cmd, *args, **kwargs):
+            if cmd and cmd[0] == "/tmp/pw/bin/python":
+                raise FileNotFoundError(cmd[0])
+            if cmd and cmd[0] == sys.executable and cmd[1:] == ["-c", "import playwright"]:
+                return subprocess.CompletedProcess(cmd, 1, "", "No module named playwright")
+            return real_run(cmd, *args, **kwargs)
+
+        with mock.patch.object(bc.subprocess, "run", side_effect=fake_run):
+            python = bc.fidelity_python()
+        self.assertNotEqual(python, "/tmp/pw/bin/python")
+        self.assertTrue(python)
+
     def test_verify_pass_then_register(self) -> None:
         with mock.patch.object(bc, "verify", return_value=(True, "ok")):
             with TemporaryDirectory() as d:
                 lab = Path(d) / "education-v05-easy"
                 lab.mkdir()
+                # Only a chassis lab has a functional check, so only it can be registered.
+                (lab / "Dockerfile").write_text("FROM vwf-chassis:1\n", encoding="utf-8")
                 reg = Path(d) / "registry.json"
                 reg.write_text(json.dumps({"labs": []}, indent=2) + "\n", encoding="utf-8")
                 rc = bc.main(["--verify-only", str(lab), "--registry", str(reg),

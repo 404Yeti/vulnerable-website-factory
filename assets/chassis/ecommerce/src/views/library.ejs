@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: 'Library' }) %>
+<h1>Library</h1>
+<p class="shop-kicker">Licenses issued to this account after a simulated checkout.</p>
+<% if (rows.length === 0) { %><p>The library is empty.</p><% } %>
+<table class="shop-table">
+  <thead><tr><th>Title</th><th>Issued</th><th>License</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><a href="/library/<%= row.id %>"><%= row.title %></a></td>
+        <td><%= row.issued_at %></td>
+        <td><%= row.license_key %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

@@ -222,6 +222,30 @@ class NewLabTests(unittest.TestCase):
         self.assertNotIn("<FILL_DECOY_ENDPOINT_AND_EXPECTED_RESPONSE>", card)
         self.assertIn("POST /statements/{id}/status", card)
 
+    def test_family_oracle_keeps_upstream_checks_without_scaffold_record_creation(self) -> None:
+        scaffold = self.tmp / "insurance-v04-easy-oracle"
+        new_lab.generate(scaffold, "V04", "insurance", "easy")
+        scaffold_oracle = (scaffold / "oracle" / "oracle.py").read_text(encoding="utf-8")
+        self.assertIn("player can create a record above the reserved id", scaffold_oracle)
+        self.assertIn("player can read own created record", scaffold_oracle)
+
+        for industry, variant in (("banking", "northgate"), ("ecommerce", "lumen"), ("healthcare", "meridian")):
+            lab = self.tmp / f"{industry}-v04-oracle"
+            new_lab.generate(lab, "V04", industry, "easy", variant=variant)
+            oracle = (lab / "oracle" / "oracle.py").read_text(encoding="utf-8")
+            self.assertNotIn("player can create a record above the reserved id", oracle, industry)
+            self.assertNotIn("Oracle Item", oracle, industry)
+            self.assertIn("player can open an existing own record", oracle, industry)
+            self.assertIn("player can read own record", oracle, industry)
+            for needle in (
+                "anon record read redirects to login",
+                "decoy: cross-org status update is 404",
+                "oversized body gets 413 with security headers",
+                "duplicate sign-up looks like any rejected sign-up",
+                'raise NotImplementedError("write the exploit and control checks for this lab")',
+            ):
+                self.assertIn(needle, oracle, industry)
+
     def test_agent_prompt_includes_local_only_upload_and_v06_rules(self) -> None:
         for cls_id in ("V05", "V07", "V09"):
             lab = self.tmp / f"healthcare-{cls_id.lower()}-hard"
@@ -495,6 +519,42 @@ class ChassisDockerEndToEnd(unittest.TestCase):
                 capture_output=True, text=True, check=True,
             )
             self.assertEqual(imgs.stdout.strip(), "")
+
+    def test_banking_lab_passes_the_fidelity_gate(self) -> None:
+        import build_challenge
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = Path(tmp) / "northgate-v04-easy"
+            new_lab.generate(lab, "V04", "banking", "easy", variant="northgate")
+            finish_v04(lab)
+            verified = verify_lab.verify(lab)
+            self.assertTrue(verified["passed"], verified)
+            ok, out = build_challenge.run_fidelity(lab)
+            self.assertTrue(ok, out)
+
+    def test_healthcare_lab_passes_the_fidelity_gate(self) -> None:
+        import build_challenge
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = Path(tmp) / "meridian-v04-easy"
+            new_lab.generate(lab, "V04", "healthcare", "easy", variant="meridian")
+            finish_v04(lab)
+            verified = verify_lab.verify(lab)
+            self.assertTrue(verified["passed"], verified)
+            ok, out = build_challenge.run_fidelity(lab)
+            self.assertTrue(ok, out)
+
+    def test_ecommerce_lab_passes_the_fidelity_gate(self) -> None:
+        import build_challenge
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lab = Path(tmp) / "lumen-v04-easy"
+            new_lab.generate(lab, "V04", "ecommerce", "easy", variant="lumen")
+            finish_v04(lab)
+            verified = verify_lab.verify(lab)
+            self.assertTrue(verified["passed"], verified)
+            ok, out = build_challenge.run_fidelity(lab)
+            self.assertTrue(ok, out)
 
 
 if __name__ == "__main__":

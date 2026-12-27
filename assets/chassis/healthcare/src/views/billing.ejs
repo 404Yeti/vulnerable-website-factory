@@ -1,0 +1,18 @@
+<%- include('partials/head', { title: 'Billing' }) %>
+<h1>Billing</h1>
+<p>Open balance <%= open %>, summed from stored bills.</p>
+<table class="care-table">
+  <thead><tr><th>Bill</th><th>Source</th><th>Status</th><th>Billed</th><th class="numeric">Amount</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><%= row.title %></td>
+        <td><%= row.source_ref %></td>
+        <td><%= row.status %></td>
+        <td><%= row.billed_at %></td>
+        <td class="numeric"><%= money(row.amount_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

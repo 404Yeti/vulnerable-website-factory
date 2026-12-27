@@ -1,0 +1,4 @@
+/* Storefront pages use the ecommerce family stylesheet in the chassis image. */
+.shop-form label { display: grid; gap: 4px; }
+.shop-hero img { max-width: 100%; height: auto; }
+.shop-card img, .folio-card img, .shop-product img { width: 100%; height: auto; }

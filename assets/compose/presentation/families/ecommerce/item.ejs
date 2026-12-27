@@ -1,0 +1,22 @@
+<%- include('partials/head', { title: product.name }) %>
+<article class="shop-product">
+  <img src="<%= product.image %>" alt="<%= product.name %>" width="640" height="480">
+  <div>
+    <p class="shop-kicker"><%= product.category_name %></p>
+    <h1><%= product.name %></h1>
+    <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+    <p><%= product.description %></p>
+    <p class="shop-price"><%= price %> · <%= stock %> available</p>
+    <% if (stock > 0) { %>
+      <form class="plan-form" method="post" action="/cart">
+        <input type="hidden" name="product_id" value="<%= product.id %>">
+        <label for="qty">Quantity</label>
+        <input class="input" id="qty" name="qty" type="number" min="1" max="<%= stock %>" value="1" required>
+        <button class="btn btn--primary" type="submit">Add to cart</button>
+      </form>
+    <% } else { %>
+      <p>This item is out of stock.</p>
+    <% } %>
+  </div>
+</article>
+<%- include('partials/foot') %>

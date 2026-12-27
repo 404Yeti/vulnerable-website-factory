@@ -1,0 +1,72 @@
+<%- include('partials/head', { title: brand.tagline }) %>
+<% if (brand.variant === 'keel') { %>
+<section class="trade-hero">
+  <p class="shop-kicker">Trade desk</p>
+  <h1>Case prices for working kitchens</h1>
+  <p>Keel Trade sells by the case. Each line shows the case size, the minimum order and the unit price that applies at that quantity.</p>
+  <div class="cluster">
+    <a class="btn btn--primary" href="/register">Open a trade account</a>
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+    <a href="/catalog">Browse the catalog</a>
+  </div>
+</section>
+<section class="trade-terms">
+  <article>
+    <h2>Case quantities</h2>
+    <p>Orders below the line minimum are refused. The order pad keeps the case quantity with the line.</p>
+  </article>
+  <article>
+    <h2>Bulk prices</h2>
+    <p>Unit price steps down when the quantity reaches the next tier on the trade list.</p>
+  </article>
+  <article>
+    <h2>Purchase orders</h2>
+    <p>Checkout submits a purchase order. Confirm it from the desk to release the invoice.</p>
+  </article>
+</section>
+<% } else if (brand.variant === 'folio') { %>
+<section class="shelf-hero">
+  <p class="shop-kicker">Your shelf</p>
+  <h1>License a title and keep it</h1>
+  <p>Folio Market sells licensed files. A simulated checkout writes the title into the customer library, and later downloads stay on the download history.</p>
+  <div class="cluster">
+    <a class="btn btn--primary" href="/register">Create a library account</a>
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+    <a href="/discover">Discover titles</a>
+  </div>
+</section>
+<section class="shelf-collections">
+  <% categories.forEach(function (item) { %>
+    <a href="/discover?category=<%= item.slug %>">
+      <strong><%= item.name %></strong>
+      <span><%= item.blurb %></span>
+    </a>
+  <% }) %>
+</section>
+<% } else { %>
+<section class="shop-hero">
+  <img src="/media/lumen-logo.svg" alt="Lumen Atelier" width="240" height="48">
+  <img class="shop-hero__banner" src="/media/lumen-banner.svg" alt="" width="1200" height="360">
+  <p class="shop-kicker">The collection</p>
+  <h1>Cloth, clay and quiet rooms</h1>
+  <p class="lead">A considered collection for the rooms you actually use. Prices and stock come from the current catalog. Checkout is simulated.</p>
+  <div class="cluster">
+    <a class="btn btn--primary" href="/register">Create an account</a>
+    <a class="btn btn--secondary" href="/login">Sign in</a>
+    <a href="/shop">View the collection</a>
+  </div>
+</section>
+<section class="shop-grid shop-featured">
+  <% featured.forEach(function (row) { %>
+    <article class="shop-card">
+      <a href="/products/<%= row.slug %>">
+        <img src="/media/<%= row.image %>" alt="<%= row.name %>" width="640" height="480">
+        <h2><%= row.name %></h2>
+      </a>
+      <p><%= row.category_name %> · <%= money(row.price_cents) %></p>
+      <p class="shop-stock"><%= row.stock > 0 ? row.stock + ' available' : 'Sold out' %></p>
+    </article>
+  <% }) %>
+</section>
+<% } %>
+<%- include('partials/foot') %>

@@ -16,7 +16,7 @@ if str(SCRIPTS) not in sys.path:
 import select_challenge as sc  # noqa: E402
 
 TAXONOMY = json.loads((ROOT / "coverage" / "taxonomy.json").read_text(encoding="utf-8"))
-REGISTRY = json.loads((ROOT / "coverage" / "registry.json").read_text(encoding="utf-8"))
+REGISTRY = {"version": "1.0.0", "labs": []}
 
 
 class SelectTest(unittest.TestCase):

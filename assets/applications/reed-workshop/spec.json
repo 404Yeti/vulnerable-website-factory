@@ -1,0 +1,183 @@
+{
+  "id": "reed-workshop",
+  "identity": {
+    "product": "Reed Workshop",
+    "tagline": "Bench time, supplies and jobs for working makers",
+    "cookie": "reed.sid",
+    "home": "/dashboard"
+  },
+  "branding": {
+    "theme": "civic",
+    "layout": "workshop",
+    "mark": "R"
+  },
+  "presentation": "assets/applications/reed-workshop",
+  "modules": [
+    "auth",
+    "listing",
+    "chart",
+    "settings",
+    "catalog",
+    "pricing",
+    "inventory",
+    "cart",
+    "checkout",
+    "orders",
+    "scheduling",
+    "lifecycle",
+    "documents",
+    "activity",
+    "notifications",
+    "reports"
+  ],
+  "config": {
+    "listing": { "page_size": 6 },
+    "catalog": { "pricing_mode": "variant", "stock_mode": "product" },
+    "pricing": { "mode": "variant" },
+    "inventory": { "mode": "product" }
+  },
+  "routes": [
+    { "method": "GET", "path": "/dashboard", "owner": "auth" },
+    { "method": "GET", "path": "/catalog", "owner": "catalog" },
+    { "method": "GET", "path": "/catalog/:slug", "owner": "catalog" },
+    { "method": "GET", "path": "/inventory", "owner": "inventory" },
+    { "method": "GET", "path": "/cart", "owner": "cart" },
+    { "method": "POST", "path": "/cart", "owner": "cart" },
+    { "method": "POST", "path": "/cart/:id/remove", "owner": "cart" },
+    { "method": "GET", "path": "/checkout", "owner": "checkout" },
+    { "method": "POST", "path": "/checkout", "owner": "checkout" },
+    { "method": "GET", "path": "/orders", "owner": "orders" },
+    { "method": "GET", "path": "/orders/:id", "owner": "orders" },
+    { "method": "GET", "path": "/reservations", "owner": "scheduling" },
+    { "method": "POST", "path": "/reservations", "owner": "scheduling" },
+    { "method": "POST", "path": "/reservations/:id/cancel", "owner": "scheduling" },
+    { "method": "GET", "path": "/jobs", "owner": "lifecycle" },
+    { "method": "POST", "path": "/jobs", "owner": "lifecycle" },
+    { "method": "GET", "path": "/jobs/:id", "owner": "lifecycle" },
+    { "method": "POST", "path": "/jobs/:id/transition", "owner": "lifecycle" },
+    { "method": "GET", "path": "/jobs/:id/sheet", "owner": "documents" },
+    { "method": "GET", "path": "/activity", "owner": "activity" },
+    { "method": "GET", "path": "/notifications", "owner": "notifications" },
+    { "method": "POST", "path": "/notifications/read", "owner": "notifications" },
+    { "method": "GET", "path": "/reports", "owner": "reports" },
+    { "method": "GET", "path": "/settings", "owner": "settings" },
+    { "method": "POST", "path": "/settings", "owner": "settings" }
+  ],
+  "navigation": [
+    { "href": "/dashboard", "label": "Overview" },
+    { "href": "/reservations", "label": "Benches" },
+    { "href": "/catalog", "label": "Supplies" },
+    { "href": "/inventory", "label": "Stock" },
+    { "href": "/cart", "label": "Cart" },
+    { "href": "/orders", "label": "Orders" },
+    { "href": "/jobs", "label": "Jobs" },
+    { "href": "/activity", "label": "Activity" },
+    { "href": "/notifications", "label": "Inbox" },
+    { "href": "/reports", "label": "Reports" },
+    { "href": "/settings", "label": "Account" }
+  ],
+  "dataset": {
+    "categories": [
+      { "slug": "measuring", "name": "Measuring", "blurb": "Layout tools for accurate joinery." },
+      { "slug": "workholding", "name": "Workholding", "blurb": "Dogs, hooks and bench fixtures." },
+      { "slug": "finishing", "name": "Finishing", "blurb": "Scrapers, burnishers and wax." },
+      { "slug": "adhesives", "name": "Adhesives", "blurb": "Traditional glue for furniture repairs." },
+      { "slug": "cutting", "name": "Cutting", "blurb": "Saws kept for member bench work." }
+    ],
+    "products": [
+      {
+        "category": "measuring",
+        "slug": "brass-marking-gauge",
+        "name": "Brass marking gauge",
+        "summary": "Wheel gauge with a locking brass stem.",
+        "description": "A marking gauge for shoulders and grooves. The stem locks with a brass thumb screw.",
+        "price_cents": 4200,
+        "stock": 12,
+        "image": "/supplies/gauge.svg"
+      },
+      {
+        "category": "workholding",
+        "slug": "bench-dog-pair",
+        "name": "Bench dog pair",
+        "summary": "Two round dogs for the workshop benches.",
+        "description": "Matched dogs that seat in the bench dog holes. Sold as a pair.",
+        "price_cents": 2800,
+        "stock": 2,
+        "image": "/supplies/dogs.svg"
+      },
+      {
+        "category": "finishing",
+        "slug": "card-scraper",
+        "name": "Card scraper",
+        "summary": "Rectangular scraper for tear-out and glue.",
+        "description": "A hardened card scraper for final surface work before finish.",
+        "price_cents": 1600,
+        "stock": 8,
+        "image": "/supplies/scraper.svg"
+      },
+      {
+        "category": "adhesives",
+        "slug": "hide-glue-pearls",
+        "name": "Hide glue pearls",
+        "summary": "250 g of pearl hide glue.",
+        "description": "Traditional hide glue for repairs that may need to be reversed later.",
+        "price_cents": 1900,
+        "stock": 6,
+        "image": "/supplies/glue.svg"
+      },
+      {
+        "category": "finishing",
+        "slug": "scraper-burnisher",
+        "name": "Scraper burnisher",
+        "summary": "Hardened rod for turning a scraper hook.",
+        "description": "A burnisher sized for card scrapers used on the finishing bench.",
+        "price_cents": 2400,
+        "stock": 5,
+        "image": "/supplies/burnisher.svg"
+      },
+      {
+        "category": "workholding",
+        "slug": "oak-bench-hook",
+        "name": "Oak bench hook",
+        "summary": "Shop-made hook for sawing short stock.",
+        "description": "An oak bench hook with a replaceable fence, issued from workshop stock.",
+        "price_cents": 3200,
+        "stock": 4,
+        "image": "/supplies/hook.svg"
+      },
+      {
+        "category": "cutting",
+        "slug": "pull-saw",
+        "name": "Japanese pull saw",
+        "summary": "Fine crosscut saw for bench joinery.",
+        "description": "A replaceable-blade pull saw kept for member projects.",
+        "price_cents": 5400,
+        "stock": 7,
+        "image": "/supplies/saw.svg"
+      },
+      {
+        "category": "finishing",
+        "slug": "wax-finishing-cloth",
+        "name": "Wax finishing cloth",
+        "summary": "Lint-free cloth charged with workshop wax.",
+        "description": "A finishing cloth for the last coat on oil and wax work.",
+        "price_cents": 900,
+        "stock": 15,
+        "image": "/supplies/cloth.svg"
+      }
+    ],
+    "resources": [
+      { "name": "North bench", "kind": "bench", "location": "Window bay" },
+      { "name": "Centre bench", "kind": "bench", "location": "Main floor" },
+      { "name": "Joinery bench", "kind": "bench", "location": "East wall" }
+    ],
+    "slots": [
+      { "resource": "North bench", "starts_at": "2026-04-14 09:00", "ends_at": "2026-04-14 12:00" },
+      { "resource": "Centre bench", "starts_at": "2026-04-14 09:00", "ends_at": "2026-04-14 12:00" },
+      { "resource": "Joinery bench", "starts_at": "2026-04-14 13:00", "ends_at": "2026-04-14 16:00" },
+      { "resource": "North bench", "starts_at": "2026-04-15 09:00", "ends_at": "2026-04-15 12:00" },
+      { "resource": "Centre bench", "starts_at": "2026-04-15 13:00", "ends_at": "2026-04-15 16:00" },
+      { "resource": "Joinery bench", "starts_at": "2026-04-16 09:00", "ends_at": "2026-04-16 12:00" }
+    ]
+  }
+}

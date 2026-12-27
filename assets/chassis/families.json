@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "industries": {
+    "banking": "banking",
+    "insurance": "banking",
+    "healthcare": "healthcare",
+    "logistics": "logistics",
+    "ecommerce": "ecommerce",
+    "procurement": "ecommerce",
+    "saas-admin": "saas",
+    "developer-tooling": "saas",
+    "hr-payroll": "saas",
+    "education": "legacy"
+  },
+  "families": [
+    {
+      "id": "saas",
+      "label": "Modern SaaS",
+      "implemented": false,
+      "layouts": ["sidebar"],
+      "nav": ["sidebar"],
+      "typography": ["ui-sans"],
+      "density": ["comfortable"],
+      "personality": ["product"]
+    },
+    {
+      "id": "banking",
+      "label": "Banking and fintech",
+      "implemented": true,
+      "layouts": ["rail", "top", "mast"],
+      "nav": ["rail", "top", "mast"],
+      "typography": ["institutional", "grotesk", "ledger"],
+      "density": ["compact", "comfortable", "dense"],
+      "personality": ["reserved", "open", "formal"],
+      "defaults": {
+        "layout": "rail",
+        "nav": "rail",
+        "typography": "institutional",
+        "density": "compact",
+        "personality": "reserved"
+      },
+      "variants": ["northgate", "harbourline", "marrow"]
+    },
+    {
+      "id": "healthcare",
+      "label": "Healthcare",
+      "implemented": true,
+      "layouts": ["portal", "clinic", "lab"],
+      "nav": ["portal", "rail", "ops"],
+      "typography": ["clinical", "compact", "operational"],
+      "density": ["comfortable", "dense", "compact"],
+      "personality": ["welcoming", "clinical", "operational"],
+      "defaults": {
+        "layout": "portal",
+        "nav": "portal",
+        "typography": "clinical",
+        "density": "comfortable",
+        "personality": "welcoming"
+      },
+      "variants": ["meridian", "aster", "helix"]
+    },
+    {
+      "id": "logistics",
+      "label": "Logistics",
+      "implemented": false,
+      "layouts": ["operations"],
+      "nav": ["operations"],
+      "typography": ["industrial"],
+      "density": ["compact"],
+      "personality": ["operational"]
+    },
+    {
+      "id": "ecommerce",
+      "label": "E-commerce",
+      "implemented": true,
+      "layouts": ["storefront", "trade", "gallery"],
+      "nav": ["storefront", "trade", "gallery"],
+      "typography": ["editorial", "industrial", "library"],
+      "density": ["comfortable", "compact", "gallery"],
+      "personality": ["atelier", "trade", "library"],
+      "defaults": {
+        "layout": "storefront",
+        "nav": "storefront",
+        "typography": "editorial",
+        "density": "comfortable",
+        "personality": "atelier"
+      },
+      "variants": ["lumen", "keel", "folio"]
+    },
+    {
+      "id": "legacy",
+      "label": "Legacy enterprise",
+      "implemented": false,
+      "layouts": ["workbench"],
+      "nav": ["workbench"],
+      "typography": ["system"],
+      "density": ["compact"],
+      "personality": ["formal"]
+    }
+  ]
+}

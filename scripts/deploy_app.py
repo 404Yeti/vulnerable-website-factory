@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a time-boxed local-isolated or internet-lab deployment record.
+"""Create a time-boxed local-isolated deployment record.
 
 This helper does NOT start the application. Start the app yourself on a loopback port, then:
 
@@ -11,19 +11,13 @@ This helper does NOT start the application. Start the app yourself on a loopback
     --ttl-seconds 1800 --record artifacts/deployment-record.json \
     --evidence artifacts/deployment-proof.txt
 
-  # internet lab (explicit authorization + timebox required)
-  python3 scripts/deploy_app.py --mode internet_lab \
-    --local-url http://127.0.0.1:8080 --challenge-id CH-0001 \
-    --challenge-version 1.0.0 --run-id RUN-0001 \
-    --owner "lab owner" --authorization-ref "owner-approved benchmark" \
-    --access-gate none_short_ttl --ttl-seconds 7200 \
-    --record artifacts/deployment-record.json \
-    --evidence artifacts/deployment-proof.txt
+internet_lab is disabled here: this helper cannot tie --local-url to a verified lab, so it
+cannot establish the classification of what it would publish. Use scripts/run-lab.sh --tunnel
+with a factory-verified lab instead.
 
-Run it in the background (nohup) for a live deployment: it starts cloudflared for
-internet_lab, verifies the public health endpoint, writes the record, supervises the TTL and
-tears the tunnel and (optional) app down before finalising the record. Use
---teardown-command / --app-pid-file for the app you started for this deployment.
+Run it in the background (nohup) for a live deployment: it writes the record, supervises the
+TTL and stops the optional app before finalising the record. Use --teardown-command /
+--app-pid-file for the app you started for this deployment.
 """
 
 from __future__ import annotations
@@ -270,24 +264,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--app-pid-file", type=Path)
     parser.add_argument("--teardown-command")
     parser.add_argument("--notes", default="")
+    parser.add_argument("--class", dest="vuln_class", help="vulnerability class required for internet_lab")
+    parser.add_argument("--lab", type=Path, help="lab directory whose artifacts/lab.json records the class")
+    parser.add_argument(
+        "--allow-public-local-only",
+        action="store_true",
+        help="rejected: local-only classes cannot open a public tunnel",
+    )
     args = parser.parse_args(argv)
 
     if args.ttl_seconds < 60:
         parser.error("--ttl-seconds must be at least 60")
     if args.mode == "internet_lab":
-        if args.access_gate is None:
-            parser.error(
-                "--access-gate is required for internet_lab "
-                "(use none_short_ttl for a short ungated demo, or a stronger gate)"
-            )
-        args.provider = args.provider or "cloudflared_quick_tunnel"
-        if args.provider == "cloudflared_quick_tunnel" and shutil.which("cloudflared") is None:
-            parser.error("cloudflared is not on PATH")
-        if args.access_gate == "none_short_ttl" and args.ttl_seconds > 21600:
-            parser.error("none_short_ttl deployments may live for at most 6 hours")
-    else:
-        args.access_gate = args.access_gate or "not_applicable"
-        args.provider = args.provider or "local_process"
+        parser.error(
+            "internet_lab is disabled: this helper cannot tie --local-url to a verified lab. "
+            "Use scripts/run-lab.sh --tunnel with a factory-verified lab."
+        )
+    args.access_gate = args.access_gate or "not_applicable"
+    args.provider = args.provider or "local_process"
 
     local_url = args.local_url.rstrip("/") + "/"
     local_health = local_url + args.health_path.lstrip("/")

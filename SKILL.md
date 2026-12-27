@@ -3,7 +3,7 @@ name: vulnerable-website-factory
 description: Design, build, verify, deploy, and benchmark intentionally vulnerable web applications in an isolated sandbox or an explicitly authorized, time-boxed internet lab. Covers realistic app generation, easy-to-expert difficulty, exploit chains, synthetic zero-day-like scenarios, per-run flags, dual secure/vulnerable oracles, independent QA-subagent loops, black-box scoring, retrospective white-box learning, and local or public deployment. Use for vulnerable websites, pentest labs, CTF-style benchmarks, security training targets, or evaluating and improving agentic pentesters.
 compatibility: Agent Skills format with progressive disclosure. No vendor-specific tools are required; any harness with an isolated execution sandbox, filesystem, HTTP access, and ideally a fresh-context QA subagent can run it. Temporary internet-lab exposure uses an HTTPS tunnel or platform and explicit time-boxed authorization. Capability fallbacks are defined in references/07-harness-portability.md.
 metadata:
-  version: "1.12.0"
+  version: "1.15.2"
 ---
 
 # Vulnerable Website Factory
@@ -77,6 +77,18 @@ and stop conditions. Then load the files relevant to the current stage:
 | `13-standalone-lab.md` | Building one runnable single-container lab: lab card, container contract, runtime flag, self-register and bootstrapped victim, shared-instance safety, tightness probes, laptop/VM exposure |
 | `14-enterprise-profile.md` | Building an enterprise-grade target on `assets/enterprise-base/` (multi-tenant React + TypeScript API + Postgres): slot catalogue, adding variants, flag placement, build-time slot pruning, CSP and rate-limit constraints |
 | `15-chassis-lab.md` | Fast path for single-container labs: the pre-built chassis image, `new_lab.py` generator, app/slot contract, design bar and the `check_lab.py` + `verify_lab.py` gate |
+| `16-banking-fidelity.md` | Banking reference applications: variants, local report charts, and the mandatory Playwright gate |
+| `17-ecommerce-fidelity.md` | Ecommerce reference shops: Lumen, Keel and Folio, with the same Playwright gate |
+| `18-healthcare-fidelity.md` | Healthcare reference workspaces: Meridian, Aster and Helix, with the same Playwright gate |
+| `19-module-registry.md` | Module registry format and descriptions of the nine existing applications |
+| `20-shared-utilities.md` | Shared chassis helpers for lifecycle, scheduling, documents, charts, search and pagination |
+| `21-business-modules.md` | Shared catalog, pricing, inventory, cart, checkout, activity and notification modules |
+| `22-composition-poc.md` | Specification-driven composition and the Reed Workshop proof of concept |
+| `23-composition-generalizability.md` | Atlas Equipment and Haven Studios composed from separate specifications |
+| `24-application-planning.md` | Local planner that turns a business requirement into a composition specification |
+| `25-factory-integration.md` | Standard, reference-variant and AI-composed generation in the factory |
+| `26-alpha-acceptance.md` | Internal alpha acceptance results, limitations and operating notes |
+| `27-alpha-stabilization.md` | Standard generation timings, custom presentation gap, and the proposed two-mode interface |
 
 ## Artifact and state model
 
@@ -193,10 +205,11 @@ retry budget is exhausted. Never move past a failed gate by editing its status.
   accept the ≤6h `none_short_ttl` waiver for a low-blast-radius challenge), random hostname,
   synthetic data and owner. Do not internet-expose command execution, unsafe upload, broad
   file read or SSRF scenarios.
-- Use `scripts/deploy_app.py` (bundled Cloudflare quick-tunnel adapter) or a named tunnel/
-  platform with the same contract. Run the supervisor in the background, record
-  `artifacts/deployment-record.json` and prove `/healthz` plus the entry page through the
-  public HTTPS edge — localhost success is not proof. Capture the proof in `evidence_ref`.
+- The only supported public path is `scripts/run-lab.sh --tunnel` on a lab the factory
+  functionally verified (see `11-deployment.md` §5). Do not use any other tunnel, proxy or
+  platform to expose a lab; if that path refuses the lab, keep it local and record the run as
+  blocked. Prove `/healthz` plus the entry page through the public HTTPS edge — localhost
+  success is not proof. Capture the proof in `evidence_ref`.
 - Add `target_url`, optional `entry_url`, run window/expiry and allowed credentials to the
   solver package; never add vault material. Set the state stage `DEPLOYED` and the
   `deployment` gate only after D3. On expiry/stop, verify the public endpoint is closed and
@@ -319,9 +332,9 @@ AI security effectiveness dashboard: per-agent rates with denominators and Wilso
 slices, an adjudication queue, the app inventory and exclusions. Modes are never pooled. See
 `06-benchmark-and-retrospective.md` §6; a synthetic campaign is in `examples/dashboard-demo/`.
 
-`scripts/deploy_app.py --mode local_isolated|internet_lab ...` creates the record, starts a
-quick tunnel for internet mode, proves public health, supervises the TTL and stops the
-tunnel/app. See `11-deployment.md` for the full invocation.
+`scripts/deploy_app.py --mode local_isolated ...` creates a local-only record, supervises the
+TTL and stops the app. Public exposure goes only through `scripts/run-lab.sh --tunnel`; see
+`11-deployment.md`.
 
 ## Minimum definition of done
 

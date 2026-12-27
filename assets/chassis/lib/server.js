@@ -92,6 +92,14 @@ function createApp(lab, labDir) {
   if (!THEMES.has(brand.theme)) throw new Error(`unknown theme ${JSON.stringify(brand.theme)} (have: ${[...THEMES].join(', ')})`);
   brand.mark = brand.mark || brand.product.charAt(0).toUpperCase();
   brand.year = new Date().getFullYear();
+  brand.family = brand.family || '';
+  brand.layout = brand.layout || '';
+  brand.density = brand.density || '';
+  brand.navStyle = brand.navStyle || '';
+  brand.typography = brand.typography || '';
+  brand.personality = brand.personality || '';
+  const familyCss = brand.family && fs.existsSync(path.join(KIT, 'families', `${brand.family}.css`))
+    ? `/kit/families/${brand.family}.css` : '';
   const nav = Array.isArray(lab.nav) ? lab.nav : [];
   const home = lab.home || '/dashboard';
   const registration = lab.registration !== false;
@@ -118,6 +126,8 @@ function createApp(lab, labDir) {
   app.locals.home = home;
   app.locals.registration = registration;
   app.locals.hasLabStyles = hasLabStyles;
+  app.locals.familyCss = familyCss;
+  app.locals.currentPath = '';
   app.locals.money = money;
 
   app.use((req, res, next) => {
@@ -156,6 +166,7 @@ function createApp(lab, labDir) {
   }));
   app.use((req, res, next) => {
     res.locals.user = req.session.user || null;
+    res.locals.currentPath = req.path;
     next();
   });
   app.use((req, res, next) => {

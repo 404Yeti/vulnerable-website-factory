@@ -1,0 +1,21 @@
+<%- include('partials/head', { title: job.title }) %>
+<p class="workshop-kicker"><%= job.reference %></p>
+<h1><%= job.title %></h1>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<p>Status <%= job.status %> · opened <%= job.opened_at %></p>
+<p><%= job.notes || 'No notes recorded.' %></p>
+<% if (next.length) { %>
+  <form class="workshop-form" method="post" action="/jobs/<%= job.id %>/transition">
+    <label for="status">Move job to</label>
+    <select class="input" id="status" name="status">
+      <% next.forEach(function (status) { %>
+        <option value="<%= status %>"><%= status %></option>
+      <% }) %>
+    </select>
+    <button class="btn btn--primary" type="submit">Update job</button>
+  </form>
+<% } else { %>
+  <p class="workshop-empty">This job is closed.</p>
+<% } %>
+<% if (canSheet) { %><p><a href="/jobs/<%= job.id %>/sheet">Download job sheet</a></p><% } %>
+<%- include('partials/foot') %>

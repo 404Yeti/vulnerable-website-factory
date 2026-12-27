@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: 'Prescriptions' }) %>
+<h1>Prescriptions</h1>
+<p class="care-kicker">These simulated prescriptions are stored for this account. They are not medical advice.</p>
+<table class="care-table">
+  <thead><tr><th>Medication</th><th>Dose</th><th>Status</th><th>Prescribed</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><%= row.medication %></td>
+        <td><%= row.dose %></td>
+        <td><%= row.status %></td>
+        <td><%= row.prescribed_at %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

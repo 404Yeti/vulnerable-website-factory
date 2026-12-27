@@ -1,0 +1,35 @@
+<%- include('partials/head', { title: 'Sessions' }) %>
+<p class="studio-kicker">Sessions</p>
+<h1>Reserve a studio</h1>
+<p>A session stays closed while it is reserved. Cancelling opens the room again.</p>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (!open.length) { %>
+  <p class="studio-empty">No open studio sessions remain.</p>
+<% } else { %>
+  <form class="studio-form" method="post" action="/reservations">
+    <label for="slot_id">Open session</label>
+    <select class="input" id="slot_id" name="slot_id" required>
+      <% open.forEach(function (slot) { %>
+        <option value="<%= slot.id %>"><%= slot.name %> · <%= slot.starts_at %> to <%= slot.ends_at %> · <%= slot.location %></option>
+      <% }) %>
+    </select>
+    <label for="notes">Session notes</label>
+    <input class="input" id="notes" name="notes" maxlength="160">
+    <button class="btn btn--primary" type="submit">Reserve session</button>
+  </form>
+<% } %>
+<h2>Your sessions</h2>
+<% if (!mine.length) { %>
+  <p class="studio-empty">You have no studio sessions.</p>
+<% } else { %>
+  <% mine.forEach(function (row) { %>
+    <article class="studio-session">
+      <p><strong><%= row.name %></strong> · <%= row.starts_at %></p>
+      <p><%= row.reference %> · <%= row.status %></p>
+      <% if (row.status === 'reserved') { %>
+        <form method="post" action="/reservations/<%= row.id %>/cancel"><button class="btn btn--ghost" type="submit">Cancel</button></form>
+      <% } %>
+    </article>
+  <% }) %>
+<% } %>
+<%- include('partials/foot') %>

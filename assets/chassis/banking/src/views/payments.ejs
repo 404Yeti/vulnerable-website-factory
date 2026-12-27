@@ -1,0 +1,26 @@
+<%- include('partials/head', { title: 'Payments' }) %>
+<h1>Payments desk</h1>
+<p class="bank-kicker">Prepared and settled supplier payments for this workspace. Receipts are issued only after settlement.</p>
+<div class="bank-metrics">
+  <div><span>Open payments</span><strong><%= openCount %></strong></div>
+  <div><span>Settled payments</span><strong><%= settledCount %></strong></div>
+  <div><span>Settled value</span><strong><%= settledValue %></strong></div>
+  <div><span>Payees on file</span><strong><%= payeeCount %></strong></div>
+</div>
+<p><a href="/transfers">Prepare a payment</a></p>
+<table class="bank-table">
+  <thead><tr><th>Payee</th><th>Status</th><th class="numeric">Amount</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td>
+          <%= row.payee_name %>
+          <div class="bank-kicker"><%= row.created_at %><% if (row.status === 'settled') { %> · <a href="/payments/<%= row.id %>/receipt">Receipt</a><% } %></div>
+        </td>
+        <td><%= row.status %></td>
+        <td class="numeric"><%= money(row.amount_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<%- include('partials/foot') %>

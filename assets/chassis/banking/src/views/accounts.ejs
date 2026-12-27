@@ -1,0 +1,34 @@
+<%- include('partials/head', { title: 'Accounts' }) %>
+<h1>Accounts</h1>
+<p class="bank-kicker"><%= total %> accounts match this view.</p>
+<form class="bank-toolbar" method="get" action="/accounts">
+  <label>Search <input name="q" value="<%= q %>" maxlength="80"></label>
+  <label>Type
+    <select name="kind">
+      <option value="">All</option>
+      <option value="checking" <%= kind === 'checking' ? 'selected' : '' %>>Checking</option>
+      <option value="savings" <%= kind === 'savings' ? 'selected' : '' %>>Savings</option>
+    </select>
+  </label>
+  <button class="btn btn--primary" type="submit">Apply</button>
+</form>
+<table class="bank-table">
+  <thead><tr><th>Account</th><th>Number</th><th>Type</th><th class="numeric">Balance</th></tr></thead>
+  <tbody>
+    <% rows.forEach(function (row) { %>
+      <tr>
+        <td><a href="/accounts/<%= row.id %>"><%= row.name %></a></td>
+        <td><%= row.number %></td>
+        <td><%= row.kind %></td>
+        <td class="numeric"><%= money(row.balance_cents) %></td>
+      </tr>
+    <% }) %>
+  </tbody>
+</table>
+<% if (rows.length === 0) { %><p>No accounts match that search.</p><% } %>
+<p class="bank-pager">
+  <% if (page > 1) { %><a href="/accounts?q=<%= encodeURIComponent(q) %>&kind=<%= encodeURIComponent(kind) %>&page=<%= page - 1 %>">Previous</a><% } %>
+  <span>Page <%= page %> of <%= pages %></span>
+  <% if (page < pages) { %><a href="/accounts?q=<%= encodeURIComponent(q) %>&kind=<%= encodeURIComponent(kind) %>&page=<%= page + 1 %>">Next</a><% } %>
+</p>
+<%- include('partials/foot') %>

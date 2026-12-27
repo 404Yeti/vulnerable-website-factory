@@ -1,0 +1,19 @@
+<%- include('partials/head', { title: 'Stock' }) %>
+<p class="plan-kicker">Stock</p>
+<h1>Inventory</h1>
+<p>Quantities are shared stock. Checkout is the write path.</p>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Item</th><th>Category</th><th>On hand</th></tr></thead>
+    <tbody>
+      <% rows.forEach(function (row) { %>
+        <tr>
+          <td><a href="/catalog/<%= row.slug %>"><%= row.name %></a></td>
+          <td><%= row.category_name %></td>
+          <td><%= row.stock %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</div>
+<%- include('partials/foot') %>

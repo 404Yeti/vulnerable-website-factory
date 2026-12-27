@@ -1,0 +1,41 @@
+<%- include('partials/head', { title: 'Jobs' }) %>
+<p class="workshop-kicker">Jobs</p>
+<h1>Workshop jobs</h1>
+<p>Open a job from an active bench reservation, then move it through the workshop states.</p>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (!reservations.length) { %>
+  <p class="workshop-empty">Reserve a bench before opening a job.</p>
+<% } else { %>
+  <form class="workshop-form" method="post" action="/jobs">
+    <label for="title">Job title</label>
+    <input class="input" id="title" name="title" maxlength="80" required>
+    <label for="reservation_id">Reservation</label>
+    <select class="input" id="reservation_id" name="reservation_id" required>
+      <% reservations.forEach(function (row) { %>
+        <option value="<%= row.id %>"><%= row.reference %></option>
+      <% }) %>
+    </select>
+    <label for="notes">Notes</label>
+    <input class="input" id="notes" name="notes" maxlength="240">
+    <button class="btn btn--primary" type="submit">Open job</button>
+  </form>
+<% } %>
+<% if (!rows.length) { %>
+  <p class="workshop-empty">No jobs on this account.</p>
+<% } else { %>
+  <div class="table-wrap">
+    <table class="workshop-table">
+      <thead><tr><th>Job</th><th>Status</th><th>Opened</th></tr></thead>
+      <tbody>
+        <% rows.forEach(function (row) { %>
+          <tr>
+            <td><a href="/jobs/<%= row.id %>"><%= row.title %></a></td>
+            <td><%= row.status %></td>
+            <td><%= row.opened_at %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+<% } %>
+<%- include('partials/foot') %>

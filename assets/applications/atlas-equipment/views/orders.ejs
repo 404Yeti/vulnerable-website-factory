@@ -1,0 +1,23 @@
+<%- include('partials/head', { title: 'Checkouts' }) %>
+<p class="yard-kicker">Checkouts</p>
+<h1>Rental checkouts</h1>
+<% if (!rows.length) { %>
+  <p class="yard-empty">No rental checkouts yet.</p>
+<% } else { %>
+  <div class="table-wrap">
+    <table class="yard-table">
+      <thead><tr><th>Checkout</th><th>Status</th><th>Placed</th><th class="numeric">Total</th></tr></thead>
+      <tbody>
+        <% rows.forEach(function (row) { %>
+          <tr>
+            <td><a href="/orders/<%= row.id %>"><%= row.title %></a></td>
+            <td><%= row.status %></td>
+            <td><%= row.placed_at %></td>
+            <td class="numeric"><%= money(row.amount_cents) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+<% } %>
+<%- include('partials/foot') %>
