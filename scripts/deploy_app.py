@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a time-boxed local-isolated or internet-lab deployment record.
+"""Create a time-boxed local-isolated deployment record.
 
 This helper does NOT start the application. Start the app yourself on a loopback port, then:
 
@@ -15,10 +15,9 @@ internet_lab is disabled here: this helper cannot tie --local-url to a verified 
 cannot establish the classification of what it would publish. Use scripts/run-lab.sh --tunnel
 with a factory-verified lab instead.
 
-Run it in the background (nohup) for a live deployment: it starts cloudflared for
-internet_lab, verifies the public health endpoint, writes the record, supervises the TTL and
-tears the tunnel and (optional) app down before finalising the record. Use
---teardown-command / --app-pid-file for the app you started for this deployment.
+Run it in the background (nohup) for a live deployment: it writes the record, supervises the
+TTL and stops the optional app before finalising the record. Use --teardown-command /
+--app-pid-file for the app you started for this deployment.
 """
 
 from __future__ import annotations

@@ -129,6 +129,34 @@ class DeployPolicyTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(calls, [True])
 
+    def test_no_tunnel_keeps_an_internet_lab_request_local(self) -> None:
+        calls: list[bool] = []
+
+        def fake_deploy(lab_dir: Path, tunnel: bool, protocol: str = "auto", **_auth) -> int:
+            calls.append(tunnel)
+            return 0
+
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = Path(tmp) / "runs"
+            registry = Path(tmp) / "registry.json"
+            registry.write_text(json.dumps({"labs": []}) + "\n", encoding="utf-8")
+            with (
+                mock.patch.object(bc, "docker_available", return_value=True),
+                mock.patch.object(bc, "verify", return_value=(True, "PASS")),
+                mock.patch.object(bc, "deploy", side_effect=fake_deploy),
+            ):
+                rc = bc.main([
+                    "--workdir", str(workdir), "--registry", str(registry),
+                    "--class", "V04", "--industry", "insurance", "--difficulty", "easy",
+                    "--agent-cmd", "true", "--deploy", "--internet-lab", "--no-tunnel",
+                    "--owner", AUTH["owner"],
+                    "--authorization-ref", AUTH["authorization_ref"],
+                    "--ttl-seconds", str(AUTH["ttl_seconds"]),
+                    "--access-gate", AUTH["access_gate"],
+                ])
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, [False])
+
     def test_failed_validation_does_not_deploy(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workdir = Path(tmp) / "runs"

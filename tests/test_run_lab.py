@@ -348,6 +348,12 @@ class RunLabTest(unittest.TestCase):
                 proc.send_signal(signal.SIGTERM)
                 proc.wait(timeout=10)
                 self.assertFalse(state_path.exists(), "cleanup_tunnel resurrected deleted state file")
+                log = docker_log.read_text(encoding="utf-8")
+                self.assertIn(
+                    "rm -f -- tun-lab",
+                    log,
+                    "stopping the public tunnel must also remove the lab container",
+                )
             finally:
                 if proc.poll() is None:
                     proc.kill()

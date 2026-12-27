@@ -912,7 +912,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(f"registry: {'added' if added else 'already present'} {lab_dir.name}")
         if args.deploy or args.internet_lab:
-            if args.internet_lab and not _authorize_public_tunnel(args, taxonomy, args.vuln_class, lab_dir):
+            if _internet_lab_requested(args) and not _authorize_public_tunnel(args, taxonomy, args.vuln_class, lab_dir):
                 return 2
             return deploy(
                 lab_dir,
@@ -1170,7 +1170,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Stage 7: deploy.
     if args.deploy or args.internet_lab:
-        if args.internet_lab and not _authorize_public_tunnel(args, taxonomy, selection["class"], lab_dir):
+        if _internet_lab_requested(args) and not _authorize_public_tunnel(args, taxonomy, selection["class"], lab_dir):
             return 2
         deploy_started = time.monotonic()
         code = deploy(

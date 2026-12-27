@@ -343,6 +343,7 @@ cleanup_tunnel() {
   else
     gone=(--tunnel-stopped)
   fi
+  cleanup_containers
   rm -f "$TLOG"
   write_state --update-only "" ""
   [ "$TUNNEL_EXPIRED" -eq 0 ] || final=expired
@@ -383,7 +384,7 @@ echo "  $NAME is live"
 echo "  local  : $LOCAL_URL"
 echo "  public : $PUBLIC_URL"
 echo "  ttl    : ${TTL_SECONDS}s"
-echo "  (tunnel is foreground; press Ctrl-C to close it, app keeps running)"
+echo "  (tunnel is foreground; press Ctrl-C to stop the lab and close the tunnel)"
 echo "================================================================"
 SECONDS=0
 while kill -0 "$TPID" 2>/dev/null; do

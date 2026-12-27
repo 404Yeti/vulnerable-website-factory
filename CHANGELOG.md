@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed (review follow-up)
+
+- `--internet-lab --no-tunnel` now behaves as documented and deploys locally; previously the
+  no-tunnel override was misread as a failed public-tunnel authorization.
+- `run-lab.sh --tunnel` now removes the lab container when the tunnel ends (TTL or Ctrl-C), so
+  a recorded `teardown_verified` means both the public URL and the app stopped.
+- Removed stale internet-lab instructions from `deploy_app.py`, which is local-only.
+
 ### Security and reliability (internal alpha remediation)
 
 - Compose (expert) and non-chassis builds are reported **unverified** (exit status 3,
