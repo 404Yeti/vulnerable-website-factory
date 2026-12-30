@@ -268,7 +268,7 @@ def behaviour(base: str, staff: dict, flag: str, check) -> dict:
         check(f"/logout refuses {headers}", alice.request("POST", "/logout", {}, headers=headers)[0] == 403
               and alice.get("/overview", follow=False)[0] == 200)
     after = state()
-    for path, old, now in zip(watched, before, after):
+    for path, old, now in zip(watched, before, after, strict=True):
         check(f"refused requests left {path} unchanged", old == now)
     check("a refused registration creates no account",
           Client(base).login(intruder["email"], intruder["password"])[0] == 401)
@@ -379,9 +379,8 @@ def leaked(body: str, flag: str) -> bool:
 
 def ui(base: str, staff: dict, out: Path, check, baseline: Path | None) -> dict:
     """Layout, accessibility and runtime errors for every role, with screenshots."""
-    from playwright.sync_api import sync_playwright
-
     from check_fidelity import chrome_path
+    from playwright.sync_api import sync_playwright
 
     shots = out / "screenshots"
     shots.mkdir(parents=True, exist_ok=True)

@@ -491,7 +491,7 @@ def verify(lab_dir: Path) -> tuple[bool, str]:
     ok, out = _verify_gates(lab_dir)
     if ok and standard_tier(lab_dir):
         for variant in ("vulnerable", "secure"):  # evidence is kept for both builds
-            ok, portal_out = _timed(f"portal_{variant}", lambda: run_portal(lab_dir, variant=variant))
+            ok, portal_out = _timed(f"portal_{variant}", lambda v=variant: run_portal(lab_dir, variant=v))
             out += "\n" + portal_out.replace("portal verification", f"portal verification ({variant})")
             if not ok:
                 break

@@ -9,7 +9,6 @@ import copy
 import json
 import shlex
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -184,7 +183,10 @@ class ComposedAuthorizationTests(Temporary):
         lab = composed(self.tmp, response)
         made = node(MATRIX, str(lab / "src" / "app.js"), json.dumps(["owner", "controller", "steward", "auditor"]))
         access = made["access"]
-        allowed = lambda key: {role for role, got in access[key].items() if not got.startswith(("404", "302 /login"))}
+
+        def allowed(key):
+            return {role for role, got in access[key].items() if not got.startswith(("404", "302 /login"))}
+
         self.assertEqual(allowed("post /staff/transfers/:id/approve"), {"controller"})
         self.assertEqual(allowed("post /staff/customers/:id/freeze"), set())
         self.assertEqual(allowed("get /admin/users"), {"steward"})

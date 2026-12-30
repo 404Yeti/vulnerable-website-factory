@@ -36,7 +36,7 @@ def scan(url: str, spec: dict, out: Path) -> tuple[int, list[str]]:
         for width in WIDTHS:
             page = browser.new_page(viewport={"width": width, "height": 844}, reduced_motion="reduce")
 
-            def visit(path: str) -> None:
+            def visit(path: str, page=page, width=width) -> None:
                 nonlocal scans
                 page.goto(base + path, wait_until="networkidle")
                 page.evaluate(axe)  # injected over the debug protocol; the application's CSP stays on

@@ -77,7 +77,7 @@ def _slug(text: str) -> str:
 def _catalog(rng: random.Random, tier: bool) -> dict:
     categories, names = rng.choice(TRADES)
     rows = []
-    for category, items in zip(categories, names):
+    for category, items in zip(categories, names, strict=True):
         for name in items:
             price = rng.randrange(250, 9000, 25)
             row = {"category": _slug(category), "slug": _slug(name), "name": name,

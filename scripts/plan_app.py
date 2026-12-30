@@ -24,8 +24,8 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-import build_challenge  # noqa: E402
 import access_spec  # noqa: E402
+import build_challenge  # noqa: E402
 import compose_app  # noqa: E402
 import factory_setup  # noqa: E402
 
