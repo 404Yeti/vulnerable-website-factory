@@ -15,7 +15,8 @@ overview](README.vi.md).
 ## v0.1.0-alpha (for review)
 
 Unattended application generation with an orchestrator: [orchestrator/README.md](orchestrator/README.md).
-Alpha software; see its known limitations and security requirements.
+Alpha software, not yet accepted: see its [known limitations](orchestrator/docs/alpha/LIMITATIONS.md),
+[security model](orchestrator/docs/alpha/SECURITY.md) and [acceptance status](orchestrator/docs/alpha/ACCEPTANCE.md).
 
 ## What it covers
 

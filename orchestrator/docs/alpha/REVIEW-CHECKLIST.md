@@ -1,6 +1,7 @@
 # Reviewer checklist
 
-- [ ] Read `ARCHITECTURE.md` and `SECURITY.md`.
+- [ ] Read `ARCHITECTURE.md`, `SECURITY.md`, `LIMITATIONS.md` and `ACCEPTANCE.md`.
+- [ ] Decide on the either-indicator planted-account rule (`evaluation/defense/m2/README.md`).
 - [ ] `test_compose.py` passes on your machine (stub Docker, nothing runs).
 - [ ] `orch/blueprint.py`, `orch/runner.py` (`compose`), `orch/runnerapi.py`, `orch/quality_gate.py`.
 - [ ] Factory: `scripts/generate_app.py`, `scripts/check_generated.py`.

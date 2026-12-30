@@ -44,7 +44,8 @@ https://localhost:8443. The certificate is self-signed: compare its fingerprint 
     sudo git clone -b release/v0.1.0-alpha https://github.com/404Yeti/vulnerable-website-factory.git /opt/factory
     sudo chown -R orch-runner: /opt/factory
     sudo ln -s /opt/factory/orchestrator /opt/factory-orchestrator
-Build what the quality gate needs. These are the only steps that use the network.
+Build what the quality gate needs, from a checkout made under umask 022. These are the only steps that use the
+network.
 
     cd /opt/factory
     sudo -u orch-runner python3 scripts/chassis.py ensure
@@ -113,5 +114,18 @@ key on the control plane restricted to
 `restrict,port-forwarding,permitopen="127.0.0.1:8443",command="/bin/false"`. All checks then pass.
 
 ## Upgrade and rollback
-Take `ctl.sh backup` first. Install a newer bundle and `switch.sh` to it. Before returning to a release
-without the `compose` workflow, run `cli emergency-stop`.
+Before an upgrade:
+1. No unfinished jobs, and the schedule disabled.
+2. `ctl.sh backup`, then `ctl.sh restore --check` on that backup from your workstation. Copy it off the server.
+3. Note `readlink current` (the release to return to).
+4. On the execution host, stop the runner and tag the image you are about to replace:
+   `docker tag vwf-chassis:2 vwf-chassis:2-previous`.
+
+Upgrade: build and `install.sh` the new bundle, `releases/<V>/deploy/switch.sh <V>`, then `status` and
+`cli audit verify`. On the execution host check out the new commit in a **separate** directory with umask 022, run
+`chassis.py ensure`, pin that path and commit in a copy of `runner.json`, and run `runner-check`.
+
+Rollback: `cli emergency-stop`, `releases/<previous>/deploy/switch.sh <previous>`, then on the execution host
+retag `vwf-chassis:2-previous` as `vwf-chassis:2` and start the runner with the old configuration. The database
+changes in this release only add to it; returning to the first alpha snapshot has not been tested. Restore a
+backup only if `audit verify` fails, and note that a restore discards records made after it.

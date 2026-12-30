@@ -23,4 +23,13 @@
 - **Research eligibility**: derived from vulnerability verification only. A generated application never
   becomes eligible.
 
+These are different claims and none implies another. Two more, about the process itself:
+
+- **Automated testing**: verification follows a build, composed applications pass the quality gate, and every
+  attempt is recorded. A passing test says the run completed, not that a defense worked.
+- **Rule-based self-improvement** (what exists): fixed rules propose the next experiment from recorded results,
+  changing the defense profile or the scripted behaviour. A person approves it. See [the feedback cycle](FEEDBACK-LOOP.md).
+- **AI-driven self-improvement** (future, not built): a model proposing or changing defenses or code. No model is
+  called anywhere in this release.
+
 Origin is recorded per application: `composed` (real), `lab`, `mock` or `registered`.

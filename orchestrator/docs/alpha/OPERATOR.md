@@ -29,6 +29,15 @@ The reason is in `production` and the console. A quality failure is deterministi
 functionality is not offered again. An error (host, image, network) is retried up to `max_attempts`; after
 fixing the cause, retry it from the console's workflow table.
 
+## Test record and experiments
+    tests [APP]                          # every attempt, JSON lines
+    research list APP                    # proposals and results
+    research approve ID --user NAME      # runs it once, in an isolated range
+    research report APP                  # comparisons with the baseline
+    audit verify
+Proposals are off until `schedule --set auto_propose=true`. Approving is the only thing that runs one. Read the
+[feedback cycle](FEEDBACK-LOOP.md) first: the evaluator is scripted.
+
 ## Existing functions
 Lab verification, approvals and research cycles work as before (`orch research --help`), on a dedicated
 execution host only.

@@ -25,5 +25,7 @@ Do not run a runner with `lab_execution` on a shared machine.
 - [Application generation](docs/alpha/GENERATION.md)
 - [Security and isolation](docs/alpha/SECURITY.md)
 - [Known limitations](docs/alpha/LIMITATIONS.md)
+- [The feedback cycle](docs/alpha/FEEDBACK-LOOP.md)
 - [Release notes](docs/alpha/RELEASE-NOTES.md)
+- [Acceptance status](docs/alpha/ACCEPTANCE.md)
 - [Reviewer checklist](docs/alpha/REVIEW-CHECKLIST.md)

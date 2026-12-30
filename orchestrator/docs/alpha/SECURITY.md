@@ -11,3 +11,8 @@
 - The runner's SSH key should allow only the one port forward shown in `DEPLOY.md`.
 - Labs produced by the factory engine can be intentionally vulnerable. Never expose one.
 - External evaluators and model providers are disabled.
+- Run flags reach containers through private files that are removed after start, never through command lines.
+- Verification and experiment builds have no network. Experiment ranges have no route to the host or internet.
+- An experiment is four choices from closed lists and needs a named approval. Higher seeds are held out.
+- Portal sign-in is limited to 40 requests a minute; second-factor and payee codes lock after ten failures.
+- Threat model and remaining gaps: [Known limitations](LIMITATIONS.md).
