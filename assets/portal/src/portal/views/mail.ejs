@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: 'Mailbox' }) %>
+<%- include('components/header', { heading: 'Mailbox', lead: 'Simulated mail for this browser. Nothing is sent outside this service.' }) %>
+<% if (!rows.length) { %>
+  <%- include('components/empty', { text: hasBox ? 'No messages yet.' : 'This browser has no mailbox. Create a workspace to get one.' }) %>
+<% } else { %>
+  <ul class="cards">
+    <% rows.forEach(function (row) { %>
+      <li class="panel">
+        <h2><%= row.subject %></h2>
+        <p><%= row.body %></p>
+        <% if (row.link) { %><p><a href="<%= row.link %>">Open link</a></p><% } %>
+        <p class="meta"><time><%= row.sent_at %></time></p>
+      </li>
+    <% }) %>
+  </ul>
+<% } %>
+<%- include('partials/foot') %>

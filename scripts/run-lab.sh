@@ -121,6 +121,22 @@ LOCAL_URL="http://127.0.0.1:${HOST_PORT}"
 ABS_LAB_DIR="$(cd "$LAB_DIR" && pwd -P)"
 MODE="$([ -n "$COMPOSE_FILE" ] && echo compose || echo single)"
 
+# Standard-tier labs have seeded officer and administrator accounts. Their password is chosen at
+# each start and shown to the operator only.
+STAFF_ENV=()
+if [ -d "$LAB_DIR/src/portal" ]; then
+  if [ -z "${LAB_STAFF_PASSWORD:-}" ]; then
+    rand="$(head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')"
+    LAB_STAFF_PASSWORD="${rand:0:20}"
+  fi
+  if [ -z "${LAB_STAFF_TOTP_SECRET:-}" ]; then
+    rand="$(head -c 512 /dev/urandom | LC_ALL=C tr -dc 'A-Z2-7')"
+    LAB_STAFF_TOTP_SECRET="${rand:0:32}"
+  fi
+  export LAB_STAFF_PASSWORD LAB_STAFF_TOTP_SECRET
+  STAFF_ENV=(-e LAB_STAFF_PASSWORD -e LAB_STAFF_TOTP_SECRET)
+fi
+
 # Record the lab in .factory/labs/<name>.json so the factory console can list, stop and delete
 # it (and close its tunnel) later. Best effort: a lab runs fine without it.
 STATE_DIR="${FACTORY_STATE_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.factory/labs}"
@@ -188,7 +204,7 @@ else
   while :; do
     docker rm -f -- "$NAME" >/dev/null 2>&1 || true
     if run_err="$(LAB_FLAG="$FLAG" docker run -d --name "$NAME" --label "vwf.lab=$NAME" \
-        -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" -e LAB_FLAG "$NAME" 2>&1 >/dev/null)"; then
+        -p "127.0.0.1:${HOST_PORT}:${CONTAINER_PORT}" -e LAB_FLAG ${STAFF_ENV[@]+"${STAFF_ENV[@]}"} "$NAME" 2>&1 >/dev/null)"; then
       break
     fi
     printf '%s\n' "$run_err" >&2
@@ -216,6 +232,9 @@ if [ "$healthy" -ne 1 ]; then
   die "app did not become healthy on ${LOCAL_URL} (check: docker ps / logs)"
 fi
 echo "app is up: ${LOCAL_URL}"
+if [ -d "$LAB_DIR/src/portal" ]; then
+  echo "  staff  : officer@northgate.example and admin@northgate.example, password ${LAB_STAFF_PASSWORD}, authenticator key ${LAB_STAFF_TOTP_SECRET}"
+fi
 write_state "" ""
 
 if [ "$WANT_TUNNEL" -eq 0 ]; then

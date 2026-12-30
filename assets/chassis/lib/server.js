@@ -18,6 +18,17 @@ const KIT = path.join(CHASSIS, 'kit');
 const THEMES = new Set(fs.readdirSync(path.join(KIT, 'themes')).map((f) => f.replace(/\.css$/, '')));
 const FLAG_SHAPE = /^FLAG\{[A-Za-z0-9_-]{24,}\}$/;
 
+// Browsers say where a request came from: Sec-Fetch-Site on secure origins, Origin on POSTs.
+// Clients that send neither are not browsers and cannot be used to forge a user's request.
+function fromElsewhere(req) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return false;
+  const site = req.get('sec-fetch-site');
+  if (site) return site !== 'same-origin' && site !== 'none';
+  const origin = req.get('origin');
+  if (!origin) return false;
+  try { return new URL(origin).host !== req.get('host'); } catch { return true; } // includes "null"
+}
+
 function money(cents, currency = 'USD') {
   return (cents / 100).toLocaleString('en-US', { style: 'currency', currency });
 }
@@ -86,12 +97,17 @@ function createApp(lab, labDir) {
 
   app.use((req, res, next) => {
     res.setHeader('Content-Security-Policy',
-      "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'");
+      "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; " +
+      "object-src 'none'; base-uri 'none'; form-action 'self'");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.locals.user = null;
     next();
   });
+  // A request from another origin may not change state, on any route, sign-in and sign-out included.
+  app.use((req, res, next) => (fromElsewhere(req)
+    ? res.status(403).render('error', { title: 'Request from another site refused', code: 403 })
+    : next()));
   app.use(express.urlencoded({ extended: false, limit: '16kb' }));
   app.use(express.json({ limit: '16kb' }));
   if (fs.existsSync(publicDir)) app.use(express.static(publicDir, { index: false }));

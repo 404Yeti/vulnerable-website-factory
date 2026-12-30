@@ -124,6 +124,7 @@ def verify(lab: Path, *, keep: bool = False, quiet_build: bool = True) -> dict:
                 images.append(image)
             result["build_seconds"] = round(time.monotonic() - started, 1)
 
+            oracle_started = time.monotonic()
             for variant, expect in variants:
                 name = f"vwf-verify-{slug}-{variant}"
                 run = None
@@ -162,6 +163,7 @@ def verify(lab: Path, *, keep: bool = False, quiet_build: bool = True) -> dict:
                     "logs_flag_free": log_clean,
                     "failed_checks": [ln[6:] for ln in text.splitlines() if ln.startswith("FAIL  ")],
                 }
+            result["oracle_seconds"] = round(time.monotonic() - oracle_started, 1)
             result["passed"] = all(p["oracle_passed"] and p["logs_flag_free"] for p in result["passes"].values())
             return result
         finally:
